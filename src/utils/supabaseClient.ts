@@ -770,7 +770,7 @@ export async function syncWaitlistToSupabase(entry: {
       .from("waitlist")
       .insert({
         email: normalizedEmail,
-        full_name: entry.fullName || "Nexa User",
+        full_name: entry.fullName || "Imbris User",
         plan: entry.plan || "Premium"
       })
       .select("*");

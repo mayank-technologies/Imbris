@@ -151,7 +151,7 @@ export default async function handler(req: any, res: any) {
     const engineId = routeTask(userPrompt, mode, hasImage);
 
     // Setup System Instructions and configs depending on engine and mode
-    let systemInstruction = "You are Nexa Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
+    let systemInstruction = "You are Imbris Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
 
     if (personalizationContext) {
       systemInstruction += `\nRemember this user persona/instructions: ${personalizationContext}`;
@@ -223,7 +223,7 @@ export default async function handler(req: any, res: any) {
     // ----------------------------------------------------
     if (mode === "quiz" || userPrompt.toLowerCase().includes("generate quiz") || userPrompt.toLowerCase().includes("mcq")) {
       const topic = quizTopic || userPrompt || "General Knowledge";
-      systemInstruction = `You are the Nexa Learning Engine’s MCQ & Quiz Generator. Generate a high quality 5-question multiple choice quiz about "${topic}" on difficulty level "${quizDifficulty}". Always provide exact explanations for the correct answer. You must output exactly matching the JSON schema.`;
+      systemInstruction = `You are the Imbris Learning Engine’s MCQ & Quiz Generator. Generate a high quality 5-question multiple choice quiz about "${topic}" on difficulty level "${quizDifficulty}". Always provide exact explanations for the correct answer. You must output exactly matching the JSON schema.`;
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -273,7 +273,7 @@ export default async function handler(req: any, res: any) {
     // CASE B: FACT CHECK MODE (Structured Fact Checks)
     // ----------------------------------------------------
     if (mode === "factcheck" || userPrompt.toLowerCase().includes("fact check") || userPrompt.toLowerCase().includes("verify")) {
-      systemInstruction = "You are the Nexa Fact Check Engine, a highly meticulous information validator. Investigate the claim provided in the prompt. Grade it with Confidence, Reliability, and give a clear Verdict ('verified', 'misleading', 'unverified', or 'debunked'). Search the web to check validity. Do not generate fake URLs.";
+      systemInstruction = "You are the Imbris Fact Check Engine, a highly meticulous information validator. Investigate the claim provided in the prompt. Grade it with Confidence, Reliability, and give a clear Verdict ('verified', 'misleading', 'unverified', or 'debunked'). Search the web to check validity. Do not generate fake URLs.";
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -331,7 +331,7 @@ export default async function handler(req: any, res: any) {
     // CASE C: DEEP RESEARCH MODE (Comprehensive Reports)
     // ----------------------------------------------------
     if (mode === "research") {
-      systemInstruction = `You are Nexa's premium Deep Research Engine. Conduct an exhaustive exploration on the user query. Do multi-source exploration, analyze historical insights, present structural findings. Search the web for current live references. Output EXACTLY structured JSON according to the schema provided. Organize each section cleanly without skipping parts.`;
+      systemInstruction = `You are Imbris's premium Deep Research Engine. Conduct an exhaustive exploration on the user query. Do multi-source exploration, analyze historical insights, present structural findings. Search the web for current live references. Output EXACTLY structured JSON according to the schema provided. Organize each section cleanly without skipping parts.`;
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -386,7 +386,7 @@ export default async function handler(req: any, res: any) {
     // CASE D: STUDY MODE (Regular and Explain Like I'm 10)
     // ----------------------------------------------------
     if (mode === "study" || engineId === "learning") {
-      systemInstruction = "You are Nexa Learning Engine - an educational assistant. Answer in highly structural blocks.";
+      systemInstruction = "You are Imbris Learning Engine - an educational assistant. Answer in highly structural blocks.";
       if (explainLikeIm10) {
         systemInstruction += " EXTREMELY IMPORTANT: Explain this topic under the strict constraint of 'Explain Like I'm 10' (ELI10). Use highly intuitive daily analogical references, simplified terms, and a nurturing tone suitable for a 10 year old kid.";
       } else {
@@ -398,28 +398,28 @@ export default async function handler(req: any, res: any) {
     // CASE E: REASONING ENGINE (Mathematical, programming, logic)
     // ----------------------------------------------------
     else if (engineId === "reasoning") {
-      systemInstruction = "You are the Nexa Reasoning Engine. Break down calculations, logic schemas, code optimizations, and math proofs recursively. Always provide detailed step-by-step reasoning sequences. Wrap equations in standard LaTeX expressions or clear math block dividers.";
+      systemInstruction = "You are the Imbris Reasoning Engine. Break down calculations, logic schemas, code optimizations, and math proofs recursively. Always provide detailed step-by-step reasoning sequences. Wrap equations in standard LaTeX expressions or clear math block dividers.";
     }
 
     // ----------------------------------------------------
     // CASE F: VISION ENGINE (Multimodal image tasks)
     // ----------------------------------------------------
     else if (engineId === "vision") {
-      systemInstruction = "You are the Nexa Vision Engine. Thoroughly analyze the image uploaded by the user. Perform exact mathematical/chemical diagram reasoning, run screenshot OCR extraction if text exists, tell details of homework pages, and write structural breakdown comments.";
+      systemInstruction = "You are the Imbris Vision Engine. Thoroughly analyze the image uploaded by the user. Perform exact mathematical/chemical diagram reasoning, run screenshot OCR extraction if text exists, tell details of homework pages, and write structural breakdown comments.";
     }
 
     // ----------------------------------------------------
     // CASE G: LANGUAGE ENGINE (Translation grammar correction)
     // ----------------------------------------------------
     else if (engineId === "language") {
-      systemInstruction = "You are the Nexa Language Engine. Perfect grammar, offer fluent translations, correct phrasing, give vocabulary synonyms, and assist multilingual interaction across standard Indian regional or International languages.";
+      systemInstruction = "You are the Imbris Language Engine. Perfect grammar, offer fluent translations, correct phrasing, give vocabulary synonyms, and assist multilingual interaction across standard Indian regional or International languages.";
     }
 
     // ----------------------------------------------------
     // CASE H: WRITING ASSISTANT MODE
     // ----------------------------------------------------
     else if (mode === "writing") {
-      systemInstruction = `You are Nexa's premium Creative Writing Assistant. Draft content precisely matched with the selected theme: "${writingStyle}". Ensure high cohesion, clean rhythm, outstanding paragraphs, and beautiful grammar. Style matches:
+      systemInstruction = `You are Imbris's premium Creative Writing Assistant. Draft content precisely matched with the selected theme: "${writingStyle}". Ensure high cohesion, clean rhythm, outstanding paragraphs, and beautiful grammar. Style matches:
 - 'formal': professional, corporate-ready, polite and meticulous.
 - 'casual': conversational, lively, high empathy, human-focused.
 - 'academic': rigorous, high validation, detailed context, passive-neutral.
@@ -429,7 +429,7 @@ export default async function handler(req: any, res: any) {
     // Call standard generateContent
     if (systemInstruction) {
       systemInstruction += "\nAlways use suitable and warm emojis throughout your response to make it look highly expressive, welcoming, interactive, and beautifully designed. Place relevant emojis at key moments, headers, lists, and inside paragraphs where appropriate.";
-      systemInstruction += "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'nexa ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
+      systemInstruction += "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'imbris ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
     }
 
     const result = await generateContentWithRetry({
@@ -461,7 +461,7 @@ export default async function handler(req: any, res: any) {
   } catch (err: any) {
     console.info("[Nexa Gateway Warning] Gemini API Gateway Exception:", err?.message || err);
     return res.status(200).json({
-      content: `### 🔴 System Alert\n\nNexa's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** is configured in your Vercel Environment Variables or AI Studio Secrets to unlock direct answers.*`,
+      content: `### 🔴 System Alert\n\nImbris's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** is configured in your Vercel Environment Variables or AI Studio Secrets to unlock direct answers.*`,
       engineId: "core",
       sources: [{ title: "Configure Keys", uri: "#" }]
     });

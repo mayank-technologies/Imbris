@@ -52,7 +52,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
       return;
     }
     if (isSignUp && !fullName.trim()) {
-      setErrorFlag("Please enter your Full Name to create your Nexa account.");
+      setErrorFlag("Please enter your Full Name to create your Imbris account.");
       return;
     }
     if (!password) {
@@ -235,7 +235,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
                 Google Secure Login Bridge
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                As this is a sandboxed dynamic URL, standard Google Popups can be restricted. We have activated Nexa's secure Google auth bridge for your convenience.
+                As this is a sandboxed dynamic URL, standard Google Popups can be restricted. We have activated Imbris's secure Google auth bridge for your convenience.
               </p>
             </div>
 
@@ -400,10 +400,10 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
               >
                 {loading
                   ? isSignUp
-                    ? "Creating Nexa Account..."
-                    : "Establishing Nexa Link..."
+                    ? "Creating Imbris Account..."
+                    : "Establishing Imbris Link..."
                   : isSignUp
-                  ? "Create Nexa Account"
+                  ? "Create Imbris Account"
                   : "Sign In"}
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -427,7 +427,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
                 </p>
               ) : (
                 <p className="text-xs text-slate-500">
-                  New to Nexa?{" "}
+                  New to Imbris?{" "}
                   <button
                     type="button"
                     onClick={() => {
@@ -491,8 +491,8 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
         )}
 
         <p className="mt-5 text-center text-xs text-slate-400 font-normal leading-relaxed">
-          Nexa upholds the highest privacy & security protocols.
-          <br /> By clicking authenticate, you accept our premium terms.
+          Imbris Intelligence upholds the highest privacy &amp; security protocols.
+          <br /> By clicking authenticate, you accept our terms.
         </p>
       </div>
     </div>

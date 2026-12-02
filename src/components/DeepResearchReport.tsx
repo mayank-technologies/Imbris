@@ -31,7 +31,7 @@ export function DeepResearchReport({ report, onExport }: DeepResearchReportProps
               Deep Investigation
             </span>
             <h4 className="text-lg font-bold text-[#14213D] dark:text-white mt-1 leading-tight font-sans">
-              Nexa Proprietary Research findings
+              Imbris Proprietary Research findings
             </h4>
           </div>
         </div>

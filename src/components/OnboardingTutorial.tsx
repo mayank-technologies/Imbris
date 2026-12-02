@@ -56,9 +56,9 @@ export function OnboardingTutorial({
   // Define steps
   const steps: TourStep[] = [
     {
-      title: "Welcome to Nexa Intelligence",
+      title: "Welcome to Imbris Intelligence",
       subtitle: "The next-generation autonomous AI suite",
-      description: "Welcome! Nexa is powered by unified reasoning models and adaptive engine pipelines. Let's take a quick 1-minute visual walkthrough to supercharge your experience.",
+      description: "Welcome! Imbris is powered by unified reasoning models and adaptive engine pipelines. Let's take a quick 1-minute visual walkthrough to supercharge your experience.",
       align: "center",
       icon: <Sparkles className="w-8 h-8 text-[#C96A3D] animate-pulse" />,
     },
@@ -73,7 +73,7 @@ export function OnboardingTutorial({
     {
       title: "Meet the Plus Action Hub",
       subtitle: "Expandable Quick-Actions menu",
-      description: "Click the '+' button to expand Nexa's multi-modal dock. It contains file uploads, real-time snapshot capture, specialized AI modes, and core logic engine overrides.",
+      description: "Click the '+' button to expand Imbris's multi-modal dock. It contains file uploads, real-time snapshot capture, specialized AI modes, and core logic engine overrides.",
       targetId: "nexa-plus-button",
       align: "bottom-right",
       icon: <Zap className="w-6 h-6 text-yellow-500 animate-bounce" />,
@@ -89,7 +89,7 @@ export function OnboardingTutorial({
     {
       title: "You're Fully Certified!",
       subtitle: "Unlock your cognitive booster",
-      description: "That's it! Your Nexa Intelligence companion is primed and ready. We've populated a clean sandbox with safe initial states so you can begin.",
+      description: "That's it! Your Imbris Intelligence companion is primed and ready. We've populated a clean sandbox with safe initial states so you can begin.",
       align: "center",
       icon: <Sparkles className="w-10 h-10 text-[#C96A3D] animate-spin-slow" />,
     },

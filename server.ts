@@ -15,17 +15,42 @@ import { createClient } from "@supabase/supabase-js";
 
 dotenv.config();
 
-// Helper to get Supabase Client lazily on server-side
+// Helper to detect transient network/DNS fetch errors from Supabase client
+function isSupabaseNetworkError(err: any): boolean {
+  if (!err) return false;
+  const msg = String(err?.message || err || "").toLowerCase();
+  const details = String(err?.details || "").toLowerCase();
+  return (
+    msg.includes("fetch failed") ||
+    msg.includes("enotfound") ||
+    msg.includes("econnrefused") ||
+    msg.includes("etimedout") ||
+    msg.includes("network") ||
+    details.includes("enotfound") ||
+    details.includes("fetch failed")
+  );
+}
+
+// Helper to get Supabase Client lazily on server-side with offline cooldown
 let supabaseServerClient: any = null;
+let supabaseOfflineUntil = 0;
+
+function markSupabaseOffline(cooldownMs: number = 5 * 60 * 1000) {
+  supabaseOfflineUntil = Date.now() + cooldownMs;
+}
+
 function getSupabaseServer(): any {
+  if (Date.now() < supabaseOfflineUntil) {
+    return null;
+  }
   if (!supabaseServerClient) {
-    const url = process.env.VITE_SUPABASE_URL || "https://pfblkhotgrsabagnyxgn.supabase.co";
-    const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
+    const url = (process.env.VITE_SUPABASE_URL || "https://pfblkhotgrsabagnyxgn.supabase.co").trim();
+    const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || "").trim();
     if (url && anonKey) {
       supabaseServerClient = createClient(url, anonKey);
       console.log("[Nexa Server] Supabase server-side client initialized successfully.");
     } else {
-      console.warn("[Nexa Server] Supabase credentials not found in env. Server-side Supabase features disabled.");
+      console.info("[Nexa Server] Supabase env credentials not configured; using local JSON persistence.");
     }
   }
   return supabaseServerClient;
@@ -237,7 +262,7 @@ async function fetchUrlMetadataAndContent(url: string): Promise<{
 
         try {
           const apiRes = await fetch(gitHubApiUrl, {
-            headers: { "User-Agent": "Nexa-Link-Analyzer" },
+            headers: { "User-Agent": "Imbris-Link-Analyzer" },
             signal: AbortSignal.timeout(3000),
           });
           if (apiRes.ok) {
@@ -513,7 +538,7 @@ async function startServer() {
 
         return res.status(200).json({
           success: true,
-          message: isGoogleAuth ? "Google account registered! Welcome to Nexa." : "Registration successful! Welcome to Nexa.",
+          message: isGoogleAuth ? "Google account registered! Welcome to Imbris." : "Registration successful! Welcome to Imbris.",
           user: {
             email: normalizedEmail,
             fullName: db[normalizedEmail].fullName,
@@ -599,7 +624,7 @@ async function startServer() {
     const port = parseInt(process.env.SMTP_PORT || "587", 10);
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `Nexa <${user}>`;
+    const from = process.env.SMTP_FROM || `Imbris <${user}>`;
 
     const maskedUser = user ? (user.includes("@") ? `${user.split("@")[0].slice(0, 3)}***@${user.split("@")[1]}` : `${user.slice(0, 3)}***`) : "UNDEFINED";
     const passExists = pass ? "YES (defined)" : "NO (undefined)";
@@ -660,24 +685,24 @@ async function startServer() {
         from,
         to: toEmail,
         replyTo: from,
-        subject: "You're on the Nexa Premium Waitlist 🎉",
-        text: `Hi there,\n\nThank you for joining the Nexa Premium Waitlist! We are absolutely thrilled to have you with us.\n\nYou are officially on the list and will be among the first to gain early access when Nexa Premium officially launches.\n\nExclusive features you will unlock with Nexa Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features\n\nWe will reach out to you as soon as early access slots open up for your spot in line.\n\nBest regards,\n\nThe Nexa Team`,
+        subject: "You're on the Imbris Premium Waitlist 🎉",
+        text: `Hi there,\n\nThank you for joining the Imbris Premium Waitlist! We are absolutely thrilled to have you with us.\n\nYou are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.\n\nExclusive features you will unlock with Imbris Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features\n\nWe will reach out to you as soon as early access slots open up for your spot in line.\n\nBest regards,\n\nThe Imbris Team`,
         html: `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nexa Premium Waitlist</title>
+  <title>Imbris Premium Waitlist</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Arial, sans-serif; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
   <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f8fafc;">
     <tr>
       <td align="center" style="padding: 20px 0;">
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-          <!-- Header (Nexa Branding) -->
+          <!-- Header (Imbris Branding) -->
           <tr>
             <td align="center" style="background-color: #0f172a; padding: 30px 20px;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Nexa</h1>
+              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Imbris</h1>
               <p style="color: #94a3b8; margin: 5px 0 0 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase;">Premium Waitlist</p>
             </td>
           </tr>
@@ -685,14 +710,14 @@ async function startServer() {
           <tr>
             <td style="padding: 40px 30px; background-color: #ffffff;">
               <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 24px; color: #334155;">Hi there,</p>
-              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Nexa Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
-              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Nexa Premium officially launches.</p>
+              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Imbris Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
+              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.</p>
               
               <!-- Features Box -->
               <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 30px;">
                 <tr>
                   <td style="padding: 20px;">
-                    <p style="margin: 0 0 15px 0; font-size: 15px; font-weight: bold; color: #0f172a;">Exclusive features you will unlock with Nexa Premium:</p>
+                    <p style="margin: 0 0 15px 0; font-size: 15px; font-weight: bold; color: #0f172a;">Exclusive features you will unlock with Imbris Premium:</p>
                     <ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 22px; color: #475569;">
                       <li style="margin-bottom: 8px;"><strong>Faster AI Responses</strong> - Priority speed with zero delay.</li>
                       <li style="margin-bottom: 8px;"><strong>Unlimited Deep Research</strong> - In-depth reports on any topic.</li>
@@ -712,13 +737,13 @@ async function startServer() {
               <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 30px 0;">
               
               <p style="margin: 0 0 5px 0; font-size: 16px; line-height: 24px; color: #334155;">Best regards,</p>
-              <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Nexa Team</p>
+              <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Imbris Team</p>
             </td>
           </tr>
           <!-- Footer -->
           <tr>
             <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
-              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Nexa. All rights reserved.</p>
+              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
               <p style="margin: 5px 0 0 0; font-size: 11px; color: #cbd5e1; line-height: 16px;">If you did not sign up for this waitlist, please ignore this email.</p>
             </td>
           </tr>
@@ -912,7 +937,7 @@ async function startServer() {
         return res.status(200).json({
           success: true,
           status: "joined",
-          message: "🎉 You're officially on the Nexa Premium Waitlist!\n\nA confirmation email has been sent to your email address."
+          message: "🎉 You're officially on the Imbris Premium Waitlist!\n\nA confirmation email has been sent to your email address."
         });
       } else {
         console.error(`[Nexa SMTP Diagnostic] [Stage: Email send failure] sendWaitlistEmail reported failure for: ${normalizedEmail}. Error: ${emailResult.error}`);
@@ -949,7 +974,7 @@ async function startServer() {
       // Client-side deletes from Supabase directly, so we just return success: true.
       return res.status(200).json({
         success: true,
-        message: "You've successfully left the Nexa Premium Waitlist.\n\nYou can join again anytime."
+        message: "You've successfully left the Imbris Premium Waitlist.\n\nYou can join again anytime."
       });
 
     } catch (error: any) {
@@ -967,7 +992,7 @@ async function startServer() {
     const port = parseInt(process.env.SMTP_PORT || "587", 10);
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `Nexa <${user}>`;
+    const from = process.env.SMTP_FROM || `Imbris <${user}>`;
 
     if (!user || !pass) {
       return res.status(500).json({
@@ -1004,24 +1029,24 @@ async function startServer() {
         from,
         to: recipients.join(", "),
         replyTo: from,
-        subject: "Nexa SMTP Test",
-        text: `Hello! This is a test email from Nexa. Thank you for joining our waitlist!\n\nExclusive features you will unlock with Nexa Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features`,
+        subject: "Imbris SMTP Test",
+        text: `Hello! This is a test email from Imbris. Thank you for joining our waitlist!\n\nExclusive features you will unlock with Imbris Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features`,
         html: `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nexa Premium Waitlist</title>
+  <title>Imbris Premium Waitlist</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Arial, sans-serif; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
   <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f8fafc;">
     <tr>
       <td align="center" style="padding: 20px 0;">
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-          <!-- Header (Nexa Branding) -->
+          <!-- Header (Imbris Branding) -->
           <tr>
             <td align="center" style="background-color: #0f172a; padding: 30px 20px;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Nexa</h1>
+              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Imbris</h1>
               <p style="color: #94a3b8; margin: 5px 0 0 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase;">Premium Waitlist</p>
             </td>
           </tr>
@@ -1029,14 +1054,14 @@ async function startServer() {
           <tr>
             <td style="padding: 40px 30px; background-color: #ffffff;">
               <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 24px; color: #334155;">Hi there,</p>
-              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Nexa Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
-              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Nexa Premium officially launches.</p>
+              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Imbris Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
+              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.</p>
               
               <!-- Features Box -->
               <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 30px;">
                 <tr>
                   <td style="padding: 20px;">
-                    <p style="margin: 0 0 15px 0; font-size: 15px; font-weight: bold; color: #0f172a;">Exclusive features you will unlock with Nexa Premium:</p>
+                    <p style="margin: 0 0 15px 0; font-size: 15px; font-weight: bold; color: #0f172a;">Exclusive features you will unlock with Imbris Premium:</p>
                     <ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 22px; color: #475569;">
                       <li style="margin-bottom: 8px;"><strong>Faster AI Responses</strong> - Priority speed with zero delay.</li>
                       <li style="margin-bottom: 8px;"><strong>Unlimited Deep Research</strong> - In-depth reports on any topic.</li>
@@ -1056,13 +1081,13 @@ async function startServer() {
               <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 30px 0;">
               
               <p style="margin: 0 0 5px 0; font-size: 16px; line-height: 24px; color: #334155;">Best regards,</p>
-              <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Nexa Team</p>
+              <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Imbris Team</p>
             </td>
           </tr>
           <!-- Footer -->
           <tr>
             <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
-              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Nexa. All rights reserved.</p>
+              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
               <p style="margin: 5px 0 0 0; font-size: 11px; color: #cbd5e1; line-height: 16px;">If you did not sign up for this waitlist, please ignore this email.</p>
             </td>
           </tr>
@@ -1163,7 +1188,7 @@ async function startServer() {
 
         const nonPdfResults = analysisResults.filter(r => !r.pdfData);
         if (nonPdfResults.length > 0) {
-          linkAnalyzerContext = `\n\n[NEXA UNIVERSAL LINK ANALYZER - RAW CONTENT & METADATA FEED]
+          linkAnalyzerContext = `\n\n[IMBRIS UNIVERSAL LINK ANALYZER - RAW CONTENT & METADATA FEED]
 The user is requesting an analysis of one or more URLs. Below is the parsed, server-side content & metadata for the requested link(s). Use these raw details, combined with Google Search grounding, to fulfill the request.
 
 ${nonPdfResults.map((res, i) => `
@@ -1201,11 +1226,11 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       const ai = getGeminiClient();
 
       // Setup System Instructions and configs depending on engine and mode
-      let systemInstruction = "You are Nexa Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
+      let systemInstruction = "You are Imbris Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
 
       if (hasUrls) {
         systemInstruction += "\n\nUNIVERSAL LINK ANALYZER SYSTEM MODULE:\n" +
-          "You have been activated as the Nexa Universal Link Analyzer. For every link provided by the user, perform a comprehensive, intelligent, high-fidelity analysis. Do NOT use lazy placeholders. " +
+          "You have been activated as the Imbris Universal Link Analyzer. For every link provided by the user, perform a comprehensive, intelligent, high-fidelity analysis. Do NOT use lazy placeholders. " +
           "Provide the following structured sections (use emojis, headings, bullet points, and tables beautifully):\n" +
           "1. 🌐 LINK OVERVIEW: Title, URL, Content Type, Domain Reputation.\n" +
           "2. 📝 EXECUTIVE SUMMARY: A concise summary of the page/content.\n" +
@@ -1340,7 +1365,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // ----------------------------------------------------
       if (mode === "quiz" || userPrompt.toLowerCase().includes("generate quiz") || userPrompt.toLowerCase().includes("mcq")) {
         const topic = quizTopic || userPrompt || "General Knowledge";
-        systemInstruction = `You are the Nexa Learning Engine’s MCQ & Quiz Generator. Generate a high quality 5-question multiple choice quiz about "${topic}" on difficulty level "${quizDifficulty}". Always provide exact explanations for the correct answer. You must output exactly matching the JSON schema.`;
+        systemInstruction = `You are the Imbris Learning Engine’s MCQ & Quiz Generator. Generate a high quality 5-question multiple choice quiz about "${topic}" on difficulty level "${quizDifficulty}". Always provide exact explanations for the correct answer. You must output exactly matching the JSON schema.`;
 
         const responseSchema = {
           type: Type.OBJECT,
@@ -1391,7 +1416,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // CASE B: FACT CHECK MODE (Structured Fact Checks)
       // ----------------------------------------------------
       if (mode === "factcheck" || userPrompt.toLowerCase().includes("fact check") || userPrompt.toLowerCase().includes("verify")) {
-        systemInstruction = "You are the Nexa Fact Check Engine, a highly meticulous information validator. Investigate the claim provided in the prompt. Grade it with Confidence, Reliability, and give a clear Verdict ('verified', 'misleading', 'unverified', or 'debunked'). Search the web to check validity. Do not generate fake URLs.";
+        systemInstruction = "You are the Imbris Fact Check Engine, a highly meticulous information validator. Investigate the claim provided in the prompt. Grade it with Confidence, Reliability, and give a clear Verdict ('verified', 'misleading', 'unverified', or 'debunked'). Search the web to check validity. Do not generate fake URLs.";
 
         const responseSchema = {
           type: Type.OBJECT,
@@ -1450,7 +1475,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // CASE C: DEEP RESEARCH MODE (Comprehensive Reports)
       // ----------------------------------------------------
       if (mode === "research") {
-        systemInstruction = `You are Nexa's premium Deep Research Engine. Conduct an exhaustive exploration on the user query. Do multi-source exploration, analyze historical insights, present structural findings. Search the web for current live references. Output EXACTLY structured JSON according to the schema provided. Organize each section cleanly without skipping parts.`;
+        systemInstruction = `You are Imbris's premium Deep Research Engine. Conduct an exhaustive exploration on the user query. Do multi-source exploration, analyze historical insights, present structural findings. Search the web for current live references. Output EXACTLY structured JSON according to the schema provided. Organize each section cleanly without skipping parts.`;
 
         const responseSchema = {
           type: Type.OBJECT,
@@ -1506,7 +1531,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // CASE D: STUDY MODE (Regular and Explain Like I'm 10)
       // ----------------------------------------------------
       if (mode === "study" || engineId === "learning") {
-        systemInstruction = "You are Nexa Learning Engine - an educational assistant. Answer in highly structural blocks.";
+        systemInstruction = "You are Imbris Learning Engine - an educational assistant. Answer in highly structural blocks.";
         if (explainLikeIm10) {
           systemInstruction += " EXTREMELY IMPORTANT: Explain this topic under the strict constraint of 'Explain Like I'm 10' (ELI10). Use highly intuitive daily analogical references, simplified terms, and a nurturing tone suitable for a 10 year old kid.";
         } else {
@@ -1518,28 +1543,28 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // CASE E: REASONING ENGINE (Mathematical, programming, logic)
       // ----------------------------------------------------
       else if (engineId === "reasoning") {
-        systemInstruction = "You are the Nexa Reasoning Engine. Break down calculations, logic schemas, code optimizations, and math proofs recursively. Always provide detailed step-by-step reasoning sequences. Wrap equations in standard LaTeX expressions or clear math block dividers.";
+        systemInstruction = "You are the Imbris Reasoning Engine. Break down calculations, logic schemas, code optimizations, and math proofs recursively. Always provide detailed step-by-step reasoning sequences. Wrap equations in standard LaTeX expressions or clear math block dividers.";
       }
 
       // ----------------------------------------------------
       // CASE F: VISION ENGINE (Multimodal image tasks)
       // ----------------------------------------------------
       else if (engineId === "vision") {
-        systemInstruction = "You are the Nexa Vision Engine. Thoroughly analyze the image uploaded by the user. Perform exact mathematical/chemical diagram reasoning, run screenshot OCR extraction if text exists, tell details of homework pages, and write structural breakdown comments.";
+        systemInstruction = "You are the Imbris Vision Engine. Thoroughly analyze the image uploaded by the user. Perform exact mathematical/chemical diagram reasoning, run screenshot OCR extraction if text exists, tell details of homework pages, and write structural breakdown comments.";
       }
 
       // ----------------------------------------------------
       // CASE G: LANGUAGE ENGINE (Translation grammar correction)
       // ----------------------------------------------------
       else if (engineId === "language") {
-        systemInstruction = "You are the Nexa Language Engine. Perfect grammar, offer fluent translations, correct phrasing, give vocabulary synonyms, and assist multilingual interaction across standard Indian regional or International languages.";
+        systemInstruction = "You are the Imbris Language Engine. Perfect grammar, offer fluent translations, correct phrasing, give vocabulary synonyms, and assist multilingual interaction across standard Indian regional or International languages.";
       }
 
       // ----------------------------------------------------
       // CASE H: WRITING ASSISTANT MODE
       // ----------------------------------------------------
       else if (mode === "writing") {
-        systemInstruction = `You are Nexa's premium Creative Writing Assistant. Draft content precisely matched with the selected theme: "${writingStyle}". Ensure high cohesion, clean rhythm, outstanding paragraphs, and beautiful grammar. Style matches:
+        systemInstruction = `You are Imbris's premium Creative Writing Assistant. Draft content precisely matched with the selected theme: "${writingStyle}". Ensure high cohesion, clean rhythm, outstanding paragraphs, and beautiful grammar. Style matches:
 - 'formal': professional, corporate-ready, polite and meticulous.
 - 'casual': conversational, lively, high empathy, human-focused.
 - 'academic': rigorous, high validation, detailed context, passive-neutral.
@@ -1558,7 +1583,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           "6. Plain text use tabhi karo jab user explicitly plain text maange.";
 
         systemInstruction += "\nAlways use suitable and warm emojis throughout your response (unless copying format or code block format is requested) to make it look highly expressive, welcoming, interactive, and beautifully designed. Place relevant emojis at key moments, headers, lists, and inside paragraphs where appropriate.";
-        systemInstruction += "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'nexa ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
+        systemInstruction += "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'imbris ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
       }
 
       const result = await generateContentWithRetry({
@@ -1592,7 +1617,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       console.info("[Nexa Gateway Warning] Gemini API Gateway Exception:", err?.message || err);
       // Fallback clean mock-less response when API fails or Key is absent
       return res.status(200).json({
-        content: `### 🔴 System Alert\n\nNexa's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** is configured in AI Studio's **Settings > Secrets** or in your environment '.env' file to unlock direct real-time answers.*`,
+        content: `### 🔴 System Alert\n\nImbris's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** is configured in AI Studio's **Settings > Secrets** or in your environment '.env' file to unlock direct real-time answers.*`,
         engineId: "core",
         sources: [{ title: "Configure Keys", uri: "#" }]
       });
@@ -1672,7 +1697,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
     const supabase = getSupabaseServer();
     if (!supabase || !config || !config.id) return;
     try {
-      await supabase.from("shared_conversations").upsert({
+      const { error: convErr } = await supabase.from("shared_conversations").upsert({
         id: config.id,
         chat_id: config.id,
         owner_email: config.ownerEmail,
@@ -1682,7 +1707,13 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         expires_at: config.expiresAt || null,
         default_permission: config.defaultPermission || "chat",
         updated_at: new Date().toISOString()
-      }, { onConflict: "id" }).catch(() => {});
+      }, { onConflict: "id" });
+
+      if (convErr && isSupabaseNetworkError(convErr)) {
+        markSupabaseOffline();
+        console.info("[Nexa Server] Cloud store offline during share sync; local DB remains active.");
+        return;
+      }
 
       if (Array.isArray(config.participants)) {
         for (const p of config.participants) {
@@ -1692,7 +1723,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
             name: p.name,
             role: p.role || "editor",
             joined_at: p.joinedAt || new Date().toISOString()
-          }, { onConflict: "chat_id,email" }).catch(() => {});
+          }, { onConflict: "chat_id,email" });
         }
       }
 
@@ -1704,10 +1735,13 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           expires_at: config.accessCodeExpiresAt || null,
           permission: config.accessCodePermission || "chat",
           duration_type: config.accessCodeDurationType || "never"
-        }, { onConflict: "chat_id" }).catch(() => {});
+        }, { onConflict: "chat_id" });
       }
     } catch (e: any) {
-      console.warn("[Nexa Server] Notice during Supabase share sync:", e.message);
+      if (isSupabaseNetworkError(e)) {
+        markSupabaseOffline();
+      }
+      console.info("[Nexa Server] Share sync using local persistence.");
     }
   };
 
@@ -1880,7 +1914,10 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           }
         }
       } catch (supaErr: any) {
-        console.warn("[Nexa Server] Notice during Supabase share query:", supaErr.message);
+        if (isSupabaseNetworkError(supaErr)) {
+          markSupabaseOffline();
+        }
+        console.info("[Nexa Server] Share query using local persistence.");
       }
     }
 
@@ -1889,7 +1926,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
     if (targetChatId && (targetChatId.startsWith("session-") || targetChatId.length >= 8)) {
       const userDb = readDB();
       let ownerEmail = "guest@nexa.ai";
-      let ownerName = "Nexa User";
+      let ownerName = "Imbris User";
       let chatFound = false;
 
       for (const email of Object.keys(userDb)) {
@@ -2725,7 +2762,11 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
               .order("timestamp", { ascending: true });
 
             if (messagesError) {
-              console.warn(`[Nexa Server] [share/session] Supabase messages query notice (${messagesError.code}): ${messagesError.message}`);
+              if (isSupabaseNetworkError(messagesError)) {
+                markSupabaseOffline();
+              } else {
+                console.info(`[Nexa Server] [share/session] Supabase messages query notice (${messagesError.code || "NO_CODE"}).`);
+              }
             }
 
             session = {
@@ -2754,15 +2795,23 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
             };
             console.log(`[Nexa Server] [share/session] Loaded from Supabase: "${session.title}" with ${session.messages.length} messages.`);
           } else if (chatError) {
-            console.warn(`[Nexa Server] [share/session] Supabase table/schema notice (${chatError.code || 'NO_CODE'}): ${chatError.message}. Falling back to local storage.`);
+            if (isSupabaseNetworkError(chatError)) {
+              markSupabaseOffline();
+              console.info("[Nexa Server] [share/session] Cloud store offline; falling back to local storage.");
+            } else {
+              console.info(`[Nexa Server] [share/session] Supabase record unavailable (${chatError.code || "NO_CODE"}). Falling back to local storage.`);
+            }
           } else {
-            console.warn(`[Nexa Server] [share/session] Chat record "${actualChatId}" not found in Supabase table "chats". Falling back to local storage.`);
+            console.info(`[Nexa Server] [share/session] Chat record "${actualChatId}" not found in Supabase table "chats". Falling back to local storage.`);
           }
         } catch (supaErr: any) {
-          console.warn(`[Nexa Server] [share/session] Exception while connecting to Supabase: ${supaErr.message || supaErr}. Falling back to local storage.`);
+          if (isSupabaseNetworkError(supaErr)) {
+            markSupabaseOffline();
+          }
+          console.info("[Nexa Server] [share/session] Cloud store unavailable; falling back to local storage.");
         }
       } else {
-        console.warn(`[Nexa Server] [share/session] Supabase client is not available on server-side. Skipping Supabase query.`);
+        console.info("[Nexa Server] [share/session] Using local session storage.");
       }
 
       // 2. Fallback to local user DB if not found in Supabase
@@ -2777,7 +2826,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
             console.log(`[Nexa Server] [share/session] Session successfully resolved from local DB of owner: "${config.ownerEmail}"`);
           }
         } else {
-          console.warn(`[Nexa Server] [share/session] Owner record not found or has no chats in local database.`);
+          console.info(`[Nexa Server] [share/session] Owner record not found or has no chats in local database.`);
         }
       }
 
@@ -3243,7 +3292,7 @@ async function sendStartupTestEmail() {
   const port = parseInt(process.env.SMTP_PORT || "587", 10);
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
-  const from = process.env.SMTP_FROM || `Nexa <${user}>`;
+  const from = process.env.SMTP_FROM || `Imbris <${user}>`;
   const recipient = "mayanktechnologies00@gmail.com";
 
   console.log("[Nexa SMTP Startup Test] Configuration details:");
@@ -3297,9 +3346,9 @@ async function sendStartupTestEmail() {
     const mailOptions = {
       from,
       to: recipient,
-      subject: "Nexa SMTP Diagnostic Test Email",
-      text: "This is a simple startup test email to verify that Nexa SMTP is configured and working correctly.",
-      html: "<p>This is a simple startup test email to verify that Nexa SMTP is configured and working correctly.</p>"
+      subject: "Imbris SMTP Diagnostic Test Email",
+      text: "This is a simple startup test email to verify that Imbris SMTP is configured and working correctly.",
+      html: "<p>This is a simple startup test email to verify that Imbris SMTP is configured and working correctly.</p>"
     };
 
     console.log("[Nexa SMTP Startup Test] Sending email...");

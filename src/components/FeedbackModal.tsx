@@ -264,7 +264,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                       🎉 Thank you for your feedback!
                     </h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed mx-auto">
-                      Your feedback has been received and will help us improve Nexa.
+                      Your feedback has been received and will help us improve Imbris.
                       <br />
                       We truly appreciate your support.
                     </p>
@@ -286,7 +286,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                       💬 Send Feedback
                     </h3>
                     <p className="text-xs text-slate-450 dark:text-slate-400 mt-1 leading-relaxed">
-                      Help us improve Nexa by sharing your thoughts.
+                      Help us improve Imbris by sharing your thoughts.
                     </p>
                   </div>
 
@@ -348,7 +348,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                       <textarea
                         value={message}
                         onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
-                        placeholder="Tell us what happened, what you'd like to see, or how we can improve Nexa..."
+                        placeholder="Tell us what happened, what you'd like to see, or how we can improve Imbris..."
                         disabled={isLoading}
                         rows={4}
                         required

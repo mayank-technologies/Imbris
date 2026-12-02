@@ -6,12 +6,14 @@
 import React from "react";
 import { FileText, Image, Paperclip, X, Eye, FilePieChart } from "lucide-react";
 
-interface DocumentAttachment {
+export interface DocumentAttachment {
   name: string;
   type: string; // "pdf" | "docx" | "image" | "txt"
   size: string;
   dataUrl?: string; // base64
   textPreview?: string;
+  storagePath?: string;
+  signedUrl?: string;
 }
 
 interface DocPreviewProps {

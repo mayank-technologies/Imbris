@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { Message, GroundingSource, NexaEngineId } from "../types";
 import { EngineBadge } from "./EngineBadge";
+import { Logo } from "./Logo";
 import { FactCheckWidget } from "./FactCheckWidget";
 import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
@@ -223,13 +224,8 @@ export function MessageList({
             <div className="flex justify-between items-center select-none mb-1">
               <div className="flex items-center gap-2.5">
                 {isModel ? (
-                  <div className="w-8 h-8 flex items-center justify-center shrink-0">
-                    <img
-                      src="https://i.ibb.co/LdwTKxL5/Nexa-App.png"
-                      alt="Nexa-App"
-                      className="w-7 h-7 object-contain select-none"
-                      referrerPolicy="no-referrer"
-                    />
+                  <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 shadow-3xs">
+                    <Logo size={22} showText={false} animate={false} />
                   </div>
                 ) : (
                   <div
@@ -241,7 +237,7 @@ export function MessageList({
                 <div>
                   <h5 className="text-xs font-black text-[#14213D] dark:text-white capitalize leading-tight flex items-center gap-1.5">
                     {isModel ? (
-                      "Nexa Intelligence"
+                      "Imbris Intelligence"
                     ) : (
                       <>
                         <span>{msg.senderName || userName || "User Account"}</span>
@@ -863,17 +859,12 @@ export function MessageList({
           {/* Header */}
           <div className="flex justify-between items-center select-none mb-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 flex items-center justify-center shrink-0">
-                <img
-                  src="https://i.ibb.co/LdwTKxL5/Nexa-App.png"
-                  alt="Nexa-App"
-                  className="w-7 h-7 object-contain select-none animate-pulse"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 animate-pulse">
+                <Logo size={22} showText={false} animate={false} />
               </div>
               <div>
                 <h5 className="text-xs font-black text-[#14213D] dark:text-white capitalize leading-tight">
-                  Nexa Intelligence
+                  Imbris Intelligence
                 </h5>
                 <div className="flex items-center gap-1 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                   <Clock className="w-3 h-3 shrink-0 animate-spin [animation-duration:3s]" />
@@ -903,7 +894,7 @@ export function MessageList({
                 transition={{ duration: 0.8, repeat: Infinity, ease: "easeInOut", delay: 0.3 }}
               />
               <span className="text-xs text-slate-400 dark:text-slate-505 font-medium ml-2 select-none">
-                Nexa is thinking...
+                Imbris is thinking...
               </span>
             </div>
           </div>

@@ -59,6 +59,8 @@ export interface Message {
     size: string;
     dataUrl?: string; // base64 representation
     textPreview?: string;
+    storagePath?: string;
+    signedUrl?: string;
   };
   reaction?: string;
   senderName?: string;
@@ -106,6 +108,7 @@ export interface UserProfile {
   fullName: string;
   isGuest: boolean;
   avatarUrl?: string;
+  avatarStoragePath?: string;
   isPremium?: boolean;
   plan?: string;
   preferences?: {

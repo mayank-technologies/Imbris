@@ -71,7 +71,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
             {currentVerdict.label}
           </span>
           <h4 className="text-base font-extrabold text-[#14213D] dark:text-white leading-tight">
-            Nexa Core Verdict: <span className="capitalize">{details.verdict}</span>
+            Imbris Core Verdict: <span className="capitalize">{details.verdict}</span>
           </h4>
           <p className="text-xs text-slate-550 dark:text-slate-400 font-normal leading-relaxed">
             {currentVerdict.desc}

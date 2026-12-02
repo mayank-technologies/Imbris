@@ -134,5 +134,35 @@
     "accessCodePermission": "chat",
     "accessCodeIsActive": true,
     "accessCodeDurationType": "never"
+  },
+  "session-1786536861415": {
+    "id": "session-1786536861415",
+    "ownerEmail": "guest@nexa.ai",
+    "ownerName": "Nexa User",
+    "isSharingActive": true,
+    "shareToken": "sh_idbn27m504citaq0wtptzm",
+    "expiresAt": null,
+    "defaultPermission": "chat",
+    "participants": [],
+    "accessCode": "CHAT-NVTV",
+    "accessCodeExpiresAt": null,
+    "accessCodePermission": "chat",
+    "accessCodeIsActive": true,
+    "accessCodeDurationType": "never"
+  },
+  "session-test": {
+    "id": "session-test",
+    "ownerEmail": "guest@nexa.ai",
+    "ownerName": "Nexa User",
+    "isSharingActive": true,
+    "shareToken": "sh_kx3iyyw7obs8k2kk8s84df",
+    "expiresAt": null,
+    "defaultPermission": "chat",
+    "participants": [],
+    "accessCode": "CHAT-P2ML",
+    "accessCodeExpiresAt": null,
+    "accessCodePermission": "chat",
+    "accessCodeIsActive": true,
+    "accessCodeDurationType": "never"
   }
 }

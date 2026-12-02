@@ -72,7 +72,7 @@ export function Navbar({
           onClick={onLogoClick}
           onDoubleClick={onLogoDoubleClick}
           className="flex items-center text-left bg-transparent border-none p-0 cursor-pointer focus:outline-none transition-all hover:opacity-90 active:scale-98"
-          title="Return to Nexa Homepage (Double click for Admin)"
+          title="Return to Imbris Homepage (Double click for Admin)"
         >
           <Logo size={40} showText={true} textClass="text-lg font-black" animate={false} />
         </button>
@@ -91,7 +91,7 @@ export function Navbar({
         <button
           onClick={onOpenPremium}
           className="relative overflow-hidden flex items-center gap-1.5 bg-gradient-to-r from-[#C96A3D] via-[#e25714] to-[#f47c36] hover:brightness-110 text-white font-extrabold py-2 px-3 sm:px-4 rounded-full text-[10.5px] sm:text-xs shadow-md hover:shadow-lg transition-all cursor-pointer hover:scale-105 active:scale-98 select-none shrink-0 animate-premium-glow"
-          title="Upgrade to Nexa Premium Waitlist"
+          title="Upgrade to Imbris Premium Waitlist"
           id="navbar-premium-upgrade-btn"
         >
           {/* Inner sliding shine animation */}

@@ -112,7 +112,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">🔑 Join Shared Chat</h3>
-              <p className="text-[10.5px] text-slate-400 font-bold mt-0.5">Access a shared Nexa Intelligence chat room</p>
+              <p className="text-[10.5px] text-slate-400 font-bold mt-0.5">Access a shared Imbris Intelligence chat room</p>
             </div>
           </div>
           <button

@@ -134,7 +134,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
             </div>
             <div>
               <div className="text-xl font-bold font-sans tracking-tight">
-                {user.fullName || "Nexa Explorer"}
+                {user.fullName || "Imbris Explorer"}
               </div>
               <div className="text-xs text-slate-450 flex items-center gap-1.5 mt-0.5">
                 <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -145,7 +145,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
           
           <div className="text-right sm:text-right shrink-0">
             <span className="text-[10px] font-bold tracking-widest bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-full uppercase">
-              Rank: Nexa Professional
+              Rank: Imbris Professional
             </span>
           </div>
         </div>
@@ -309,7 +309,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
 function getBadgeRequirementText(badgeId: string): string {
   switch (badgeId) {
     case "first-chat":
-      return "Initiate your dynamic journey by completing your first conversational prompt thread with Nexa.";
+      return "Initiate your dynamic journey by completing your first conversational prompt thread with Imbris.";
     case "completed-10":
       return "Express persistent interests by keeping active threads and generating 10 or more message prompts.";
     case "deep-researcher":
@@ -325,6 +325,6 @@ function getBadgeRequirementText(badgeId: string): string {
     case "fact-checker":
       return "Evaluate a social claim or search update in the Fact Checker workspace module.";
     default:
-      return "Interact with other educational and semantic modules inside Nexa Intelligence.";
+      return "Interact with other educational and semantic modules inside Imbris Intelligence.";
   }
 }

@@ -47,7 +47,7 @@ export function StudyModeCenter({
           </div>
           <div>
             <h4 className="text-base font-extrabold text-[#14213D] dark:text-white leading-tight font-sans">
-              Nexa Academic Hub
+              Imbris Academic Hub
             </h4>
             <span className="text-[10px] text-slate-450 font-normal leading-none block mt-0.5">
               Assisting homework solving, note generation, and exam prep.
@@ -115,7 +115,7 @@ function ELI10ExplainerText(explainLikeIm10: boolean) {
       <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs text-amber-705 dark:text-amber-400 flex items-start gap-3">
         <HelpCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <p className="leading-relaxed font-normal">
-          <strong>ELI10 Active:</strong> Nexa will now transform all complex terms, math limits, and academic algorithms into highly simplified playground references, everyday food metaphors, and fun stories matching a 10 year old kid's intuition.
+          <strong>ELI10 Active:</strong> Imbris will now transform all complex terms, math limits, and academic algorithms into highly simplified playground references, everyday food metaphors, and fun stories matching a 10 year old kid's intuition.
         </p>
       </div>
     );

@@ -154,7 +154,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
       console.log("[PremiumModal] handleLeaveWaitlist - auth state:", user && !user.isGuest ? "authenticated" : "not authenticated");
 
       if (!user || user.isGuest) {
-        setErrorMessage("Please sign in to join the Nexa Premium Waitlist.");
+        setErrorMessage("Please sign in to join the Imbris Premium Waitlist.");
         setWaitlistStatus("error");
         setShowConfirmLeave(false);
         setIsSubmitting(false);
@@ -239,7 +239,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
       console.log("[PremiumModal] handleSubmit - auth state:", user && !user.isGuest ? "authenticated" : "not authenticated");
 
       if (!user || user.isGuest) {
-        setErrorMessage("Please sign in to join the Nexa Premium Waitlist.");
+        setErrorMessage("Please sign in to join the Imbris Premium Waitlist.");
         setWaitlistStatus("error");
         playUiSound("error");
         setIsSubmitting(false);
@@ -254,7 +254,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
         userId: user?.uid,
         timestamp: new Date().toISOString(),
         source: source,
-        fullName: user?.fullName || "Nexa User",
+        fullName: user?.fullName || "Imbris User",
         plan: "Premium",
       };
 
@@ -352,7 +352,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
     {
       icon: <Brain className="w-5 h-5 text-[#C96A3D]" />,
       title: "Long-Term Memory",
-      desc: "Nexa remembers your context, unique voice, and preferences across separate conversations."
+      desc: "Imbris remembers your context, unique voice, and preferences across separate conversations."
     },
     {
       icon: <Globe className="w-5 h-5 text-cyan-500" />,
@@ -428,7 +428,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
 
             <h1 id="premium-title" className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white flex items-center justify-center gap-3">
               <span className="bg-gradient-to-r from-[#C96A3D] via-amber-500 to-orange-500 bg-clip-text text-transparent">
-                {isShareContext ? "Share Chat is a Premium Feature" : "🚀 Nexa Premium"}
+                {isShareContext ? "Share Chat is a Premium Feature" : "🚀 Imbris Premium"}
               </span>
             </h1>
 
@@ -440,8 +440,8 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
 
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-4 leading-relaxed font-normal">
               {isShareContext
-                ? "Share your AI conversations using secure links or access codes, collaborate with others in real time, and manage shared conversations with Nexa Premium."
-                : "Nexa Premium is currently under development. Join the waitlist today and be among the first users to experience premium AI tools, exclusive companion experiences, advanced productivity features and future innovations."}
+                ? "Share your AI conversations using secure links or access codes, collaborate with others in real time, and manage shared conversations with Imbris Premium."
+                : "Imbris Premium is currently under development. Join the waitlist today and be among the first users to experience premium AI tools, exclusive companion experiences, advanced productivity features and future innovations."}
             </p>
           </div>
 
@@ -517,7 +517,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                   </div>
 
                   <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                    ✨ Nexa Companion
+                    ✨ Imbris Companion
                   </h3>
                   <p className="text-sm font-bold text-slate-700 dark:text-slate-350 mt-1">
                     Your Personal AI Companion
@@ -525,7 +525,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                 </div>
 
                 <p className="text-xs text-slate-500 dark:text-slate-400 md:max-w-md leading-relaxed font-normal">
-                  Nexa Companion transforms Nexa into a more natural, intelligent and human-like AI experience designed for conversations, creativity, companionship and productivity.
+                  Imbris Companion transforms Imbris into a more natural, intelligent and human-like AI experience designed for conversations, creativity, companionship and productivity.
                 </p>
               </div>
 
@@ -570,7 +570,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <span className="text-lg">🚀</span>
               <p className="text-sm font-semibold text-slate-700 dark:text-slate-350">
-                <strong>Nexa Premium is currently under development.</strong> Join the waitlist today and receive early access when Premium launches.
+                <strong>Imbris Premium is currently under development.</strong> Join the waitlist today and receive early access when Premium launches.
               </p>
             </div>
           </div>
@@ -630,13 +630,13 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                         </div>
                       )}
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
-                        We'll notify you as soon as Nexa Premium launches.
+                        We'll notify you as soon as Imbris Premium launches.
                       </p>
                     </>
                   ) : (
                     <>
                       <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight leading-snug">
-                        🎉 You're on the Nexa Premium Waitlist!
+                        🎉 You're on the Imbris Premium Waitlist!
                       </h3>
                       {waitlistPosition !== null && (
                         <div className="my-3.5 p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/60 dark:border-emerald-900/30 rounded-2xl inline-block px-8">
@@ -649,7 +649,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                         </div>
                       )}
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
-                        Thank you for joining. We'll notify you as soon as Nexa Premium launches.
+                        Thank you for joining. We'll notify you as soon as Imbris Premium launches.
                       </p>
                     </>
                   )}
@@ -682,7 +682,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                     <span className="text-xl">🗑</span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white whitespace-pre-line">
-                    You've successfully left the Nexa Premium Waitlist.
+                    You've successfully left the Imbris Premium Waitlist.
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto whitespace-pre-line">
                     You can join again anytime.
@@ -779,10 +779,10 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                       <X className="w-6 h-6 animate-pulse" />
                     </div>
                     <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                      Leave Nexa Premium Waitlist?
+                      Leave Imbris Premium Waitlist?
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-6">
-                      Are you sure you want to leave the Nexa Premium Waitlist?
+                      Are you sure you want to leave the Imbris Premium Waitlist?
                       <br />
                       <br />
                       You won't receive launch updates or early access notifications unless you join again.

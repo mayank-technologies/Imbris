@@ -61,7 +61,7 @@ export function WritingAssistantCenter({ onDraft, loading }: WritingAssistantCen
         </div>
         <div>
           <h4 className="text-base font-extrabold text-[#14213D] dark:text-white leading-tight font-sans">
-            Nexa Writing Assistant
+            Imbris Writing Assistant
           </h4>
           <span className="text-[10px] text-slate-400 font-normal block mt-0.5">
             Optimize essays, corporate letters, analytical summaries, and grammatical drafts quickly.

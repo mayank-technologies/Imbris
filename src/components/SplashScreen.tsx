@@ -48,7 +48,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           ease: "easeOut",
         }}
       >
-        {/* Centered logo showing the high-fidelity 8-pointed star, drawing itself in */}
+        {/* Centered logo showing the Imbris Intelligence aperture prism drawing itself in */}
         <Logo
           size={140}
           showText={false}

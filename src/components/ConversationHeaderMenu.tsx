@@ -236,13 +236,13 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
     const content = activeSession.messages
       .map(
         (m) =>
-          `[${m.role.toUpperCase()}] ${m.senderName || (m.role === "user" ? "User" : "Nexa Assistant")} (${new Date(
+          `[${m.role.toUpperCase()}] ${m.senderName || (m.role === "user" ? "User" : "Imbris Assistant")} (${new Date(
             m.timestamp
           ).toLocaleString()})\n${m.content}`
       )
       .join("\n\n----------------------------------------\n\n");
 
-    const header = `NEXA INTELLIGENCE CONVERSATION EXPORT\n`;
+    const header = `IMBRIS INTELLIGENCE CONVERSATION EXPORT\n`;
     const meta = `Title: ${activeSession.title}\nMode: ${activeSession.mode.toUpperCase()} Workspace\nID: ${activeSession.id}\nExported At: ${new Date().toLocaleString()}\n========================================\n\n`;
     
     const blob = new Blob([header + meta + content], { type: "text/plain;charset=utf-8" });
@@ -259,7 +259,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
   const handleExportMd = () => {
     const messagesMd = activeSession.messages
       .map((m) => {
-        const sender = m.senderName || (m.role === "user" ? "User" : "Nexa Assistant");
+        const sender = m.senderName || (m.role === "user" ? "User" : "Imbris Assistant");
         const roleHeader = m.role === "user" ? `### **${sender}**` : `### 🌟 **${sender}**`;
         const time = new Date(m.timestamp).toLocaleString();
         return `${roleHeader} *(${time})*\n\n${m.content}\n\n---`;
@@ -268,7 +268,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
 
     const meta = `# ${activeSession.title}\n\n* **Workspace Mode:** \`${activeSession.mode.toUpperCase()}\`\n* **Conversation ID:** \`${activeSession.id}\`\n* **Exported At:** ${new Date().toLocaleString()}\n\n---\n\n`;
     
-    const blob = new Blob([meta + messagesMd + `\n\n*Generated via Nexa Intelligence*`], { type: "text/markdown;charset=utf-8" });
+    const blob = new Blob([meta + messagesMd + `\n\n*Generated via Imbris Intelligence*`], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -285,7 +285,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
 
     const messagesHtml = activeSession.messages
       .map((m) => {
-        const sender = m.senderName || (m.role === "user" ? "User" : "Nexa Assistant");
+        const sender = m.senderName || (m.role === "user" ? "User" : "Imbris Assistant");
         const roleClass = m.role === "user" ? "user-msg" : "assistant-msg";
         const time = new Date(m.timestamp).toLocaleString();
         
@@ -310,7 +310,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
     printWindow.document.write(`
       <html>
         <head>
-          <title>Nexa Export - ${activeSession.title}</title>
+          <title>Imbris Export - ${activeSession.title}</title>
           <style>
             body {
               font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -396,7 +396,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
             ${messagesHtml}
           </div>
           <div class="footer">
-            Generated and compiled dynamically via Nexa Intelligence Workspace
+            Generated and compiled dynamically via Imbris Intelligence Workspace
           </div>
           <script>
             window.onload = function() {

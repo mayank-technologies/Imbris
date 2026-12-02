@@ -918,7 +918,7 @@ export default function App() {
           id: "feed-1",
           userEmail: "prof.chemistry@edu.in",
           rating: 5,
-          comment: "The Nexa Learning Engine simplified nuclear stoichiometry perfectly using ELI10 analogies! Outstanding design.",
+          comment: "The Imbris Learning Engine simplified nuclear stoichiometry perfectly using ELI10 analogies! Outstanding design.",
           timestamp: "2026-06-08T07:11:30Z",
         },
         {
@@ -933,7 +933,7 @@ export default function App() {
         {
           id: "err-201a",
           message: "Gemini rate quota threshold limit close warning",
-          engine: "Nexa Core Engine",
+          engine: "Imbris Core Engine",
           timestamp: "2026-06-08T06:14:02Z",
           severity: "low" as const,
         },
@@ -3154,7 +3154,7 @@ export default function App() {
 
   const handleSimulateError = () => {
     const list = [
-      { id: `err-${Math.floor(Math.random()*1000)}`, msg: "OpenAI rate check threshold warning", eng: "Nexa Core Engine" },
+      { id: `err-${Math.floor(Math.random()*1000)}`, msg: "OpenAI rate check threshold warning", eng: "Imbris Core Engine" },
       { id: `err-${Math.floor(Math.random()*1000)}`, msg: "Citation Grounding metadata mismatch", eng: "Deep Research Engine" },
       { id: `err-${Math.floor(Math.random()*1000)}`, msg: "Failed OCR screenshot canvas load", eng: "Vision Engine" },
     ];
@@ -3383,7 +3383,7 @@ export default function App() {
             const updatedMsgs = [...s.messages];
             updatedMsgs[idx] = {
               ...updatedMsgs[idx],
-              content: `### 🔴 Connection Error\n\nNexa's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+              content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
               timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
               engineId: "core",
             };
@@ -3413,12 +3413,12 @@ export default function App() {
 
     const formattedThread = activeSession.messages
       .map((msg) => {
-        const sender = msg.role === "user" ? (user?.fullName || "User Account") : "Nexa Intelligence";
+        const sender = msg.role === "user" ? (user?.fullName || "User Account") : "Imbris Intelligence";
         return `[${sender}] (${msg.timestamp}):\n${msg.content}`;
       })
       .join("\n\n----------------------------------------\n\n");
 
-    const fullContent = `Conversation Title: ${activeSession.title}\nMode: ${activeSession.mode}\n========================================\n\n${formattedThread}\n\n========================================\nGenerated via Nexa Intelligence`;
+    const fullContent = `Conversation Title: ${activeSession.title}\nMode: ${activeSession.mode}\n========================================\n\n${formattedThread}\n\n========================================\nGenerated via Imbris Intelligence`;
 
     try {
       copyToClipboard(fullContent);
@@ -3448,8 +3448,8 @@ export default function App() {
       const msg = activeSession.messages.find((m) => m.id === msgId);
       if (!msg) return;
 
-      const title = `Nexa_Intelligence_Report_${msgId.substring(0, 5)}`;
-      const fileContent = `====================================================\nNEXA PROPIRITARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: gemini-3.6-flash\n\n${msg.content}\n\n====================================================\nEnd of Nexa Report Document\nGenerated in Secures Sandboxes\n====================================================`;
+      const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
+      const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: gemini-3.6-flash\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
       
       const blob = new Blob([fileContent], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -3467,7 +3467,7 @@ export default function App() {
       const targetMsg = activeSession.messages.find((m) => m.id === id);
       if (!targetMsg) return;
 
-      setInputPrompt(`Translate the above Nexa output into fluent ${lang}. Keep markdown styling and structural boldings intact.`);
+      setInputPrompt(`Translate the above Imbris output into fluent ${lang}. Keep markdown styling and structural boldings intact.`);
       // Form submit will take this content
     } else if (action === "regenerate") {
       handleRegenerateMessage(msgId);
@@ -3723,7 +3723,7 @@ export default function App() {
             if (aIdx !== -1) {
               currentMsgs[aIdx] = {
                 ...currentMsgs[aIdx],
-                content: `### 🔴 Connection Error\n\nNexa's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+                content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
                 timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
                 engineId: "core",
               };
@@ -4291,7 +4291,7 @@ export default function App() {
       const errorMsg: Message = {
         id: `ast-${Date.now()}`,
         role: "assistant",
-        content: `### 🔴 Connection Error\n\nNexa's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+        content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         engineId: "core",
       };
@@ -4579,7 +4579,7 @@ export default function App() {
                       className="text-slate-900 dark:text-white tracking-tight leading-tight"
                       style={{ fontFamily: 'Times New Roman', fontStyle: 'italic', fontSize: '50px' }}
                     >
-                      Meet Nexa Intelligence
+                      Meet Imbris Intelligence
                     </h1>
                     <button
                       onClick={() => setShowOnboarding(true)}
@@ -4808,7 +4808,7 @@ export default function App() {
                     <div className="flex-1 text-left min-w-0">
                       <div className="text-[9px] font-black uppercase tracking-widest text-[#C96A3D] leading-none mb-1">Feedback Logged</div>
                       <p className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300 leading-snug">
-                        Thank you! Your feedback helps Nexa learn & provide better answers.
+                        Thank you! Your feedback helps Imbris learn & provide better answers.
                       </p>
                     </div>
                     <button
@@ -4977,10 +4977,10 @@ export default function App() {
                           transition={{ duration: 0.2 }}
                           className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 overflow-hidden"
                         >
-                          {/* Category B: Change Nexa Intelligence Mode */}
+                          {/* Category B: Change Imbris Intelligence Mode */}
                           <div id="nexa-tour-modes">
                             <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2 flex justify-between items-center">
-                              <span>Nexa Intelligence Modes</span>
+                              <span>Imbris Intelligence Modes</span>
                               <span className="text-[9px] uppercase text-[#C96A3D] font-mono font-bold bg-[#C96A3D]/10 px-1.5 py-0.5 rounded">
                                 {activeMode}
                               </span>
@@ -5106,7 +5106,7 @@ export default function App() {
                       : voiceState === "listening"
                       ? "Stop Voice Mode"
                       : voiceState === "processing"
-                      ? "Nexa is thinking..."
+                      ? "Imbris is thinking..."
                       : "Stop AI voice playback"
                   }
                 >
@@ -5206,7 +5206,7 @@ export default function App() {
                   isSharedSession && sharedRole === 'viewer'
                     ? "You have View Only access to this shared conversation."
                     : activeMode === "general"
-                    ? "Ask Nexa anything..."
+                    ? "Ask Imbris anything..."
                     : activeMode === "research"
                     ? "Specify search topic for Deep Research reports..."
                     : activeMode === "factcheck"
@@ -5371,7 +5371,7 @@ export default function App() {
                 Admin Console Authentication
               </h3>
               <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                Unlock the Nexa Operations Monitor. Please input your secure admin passcode below.
+                Unlock the Imbris Operations Monitor. Please input your secure admin passcode below.
               </p>
             </div>
 

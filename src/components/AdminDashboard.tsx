@@ -214,7 +214,7 @@ export function AdminDashboard({
               ● SYSTEM ONLINE
             </span>
             <h3 className="text-xl font-bold text-[#14213D] dark:text-white mt-1 leading-none font-sans">
-              Nexa Ops Intelligence Dashboard
+              Imbris Ops Intelligence Dashboard
             </h3>
           </div>
         </div>
@@ -341,7 +341,7 @@ export function AdminDashboard({
                   Engine Routing Breakdown
                 </h4>
                 <p className="text-[10px] text-slate-400 mt-1 leading-relaxed font-normal">
-                  Identifies automated query classifications from Nexa's proprietary smart task router.
+                  Identifies automated query classifications from Imbris's proprietary smart task router.
                 </p>
               </div>
 
@@ -824,7 +824,7 @@ export function AdminDashboard({
                 <Cpu className="w-6 h-6 shrink-0" />
               </div>
               <div className="space-y-1 text-left leading-normal">
-                <h5 className="font-bold text-slate-700 dark:text-slate-200">Cluster: Nexa-Asia-SE1</h5>
+                <h5 className="font-bold text-slate-700 dark:text-slate-200">Cluster: Imbris-Asia-SE1</h5>
                 <p className="text-[10px] text-slate-450 leading-relaxed font-normal">
                   Serving micro-nodes via sandboxed docker containers.
                   <br />
@@ -842,7 +842,7 @@ export function AdminDashboard({
       {/* Footer system diagnostics */}
       <div className="text-[10px] text-slate-400 font-bold border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-between tracking-wide uppercase select-none">
         <span>Diagnostics: SSL ACTIVE</span>
-        <span>Version: Nexa-V1.0.4-CloudRun</span>
+        <span>Version: Imbris-V1.0.4-CloudRun</span>
       </div>
 
     </div>

@@ -108,7 +108,7 @@ export function RecentlyDeleted({
         const userQuery = last3.find(m => m.role === 'user')?.content || "";
         
         if (userQuery && assistantReply) {
-          summaryText = `User asked: "${userQuery.slice(0, 50)}${userQuery.length > 50 ? '...' : ''}". Nexa responded outlining instructions${topicsStr}: "${assistantReply.slice(0, 75)}${assistantReply.length > 75 ? '...' : ''}"`;
+          summaryText = `User asked: "${userQuery.slice(0, 50)}${userQuery.length > 50 ? '...' : ''}". Imbris responded outlining instructions${topicsStr}: "${assistantReply.slice(0, 75)}${assistantReply.length > 75 ? '...' : ''}"`;
         } else if (userQuery) {
           summaryText = `An inquiry session centering on user query: "${userQuery.slice(0, 85)}${userQuery.length > 85 ? '...' : ''}"`;
         } else if (assistantReply) {

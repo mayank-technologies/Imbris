@@ -103,7 +103,7 @@ export function PermissionsModal({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              Nexa platform requires simulated container hardware routing access to parse your attached documents, process photos, and transcribing voice streams.
+              Imbris platform requires simulated container hardware routing access to parse your attached documents, process photos, and transcribe voice streams.
             </p>
           </div>
         </div>
@@ -275,7 +275,7 @@ export function PermissionsModal({
         <div className="flex gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border border-amber-200/25">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <p className="text-[10px] leading-relaxed">
-            Please make sure relevant permissions are allowed so Nexa can process file streams. Submissions remain entirely inside your sandboxed web browser window (fully off-grid).
+            Please make sure relevant permissions are allowed so Imbris can process file streams. Submissions remain entirely inside your sandboxed web browser window (fully off-grid).
           </p>
         </div>
 

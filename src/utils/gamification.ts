@@ -17,8 +17,8 @@ export interface Badge {
 export const BADGES: Badge[] = [
   {
     id: "first-chat",
-    title: "Nexa Pioneer",
-    description: "Initiated your first chat session with Nexa.",
+    title: "Imbris Pioneer",
+    description: "Initiated your first chat session with Imbris.",
     icon: "Sparkles",
     rarity: "bronze",
     pointsAwarded: 25,

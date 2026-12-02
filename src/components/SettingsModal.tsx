@@ -314,7 +314,7 @@ export function SettingsModal({
                     <div className="flex items-center justify-between p-2.5 bg-white/50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-850 rounded-xl">
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                        <span className="text-xs font-semibold text-[#14213D] dark:text-slate-200">Nexa Turbo Mode</span>
+                        <span className="text-xs font-semibold text-[#14213D] dark:text-slate-200">Imbris Turbo Mode</span>
                       </div>
                       <input
                         type="checkbox"
@@ -412,7 +412,7 @@ export function SettingsModal({
                       <option value="general">General AI Assistant</option>
                       <option value="research">Deep Research Specialist</option>
                       <option value="study">Study Guide & Tutor</option>
-                      <option value="factcheck">Nexa Fact Checker</option>
+                      <option value="factcheck">Imbris Fact Checker</option>
                       <option value="writing">Creative Writing Expert</option>
                       <option value="quiz">Interactive MCQ Quiz Arena</option>
                     </select>
@@ -557,7 +557,7 @@ export function SettingsModal({
                     <textarea
                       value={personalization}
                       onChange={(e) => setPersonalization(e.target.value)}
-                      placeholder="Tell Nexa who you are (e.g. 'I am a 10yo student learning coding.') or specify your preference styles."
+                      placeholder="Tell Imbris who you are (e.g. 'I am a 10yo student learning coding.') or specify your preference styles."
                       rows={3}
                       className="w-full text-xs py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-colors placeholder:text-slate-400 leading-snug"
                     />

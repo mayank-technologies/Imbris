@@ -71,7 +71,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
             Quiz Complete on {quiz.topic}
           </h4>
           <p className="text-xs text-slate-400 font-normal">
-            You evaluated your knowledge using Nexa Learning Engine algorithms.
+            You evaluated your knowledge using Imbris Learning Engine algorithms.
           </p>
         </div>
 
