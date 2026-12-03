@@ -36,9 +36,6 @@ import {
   Users,
   Link,
   Archive,
-  History,
-  RotateCcw,
-  Clock,
   SquarePen,
   User,
   LifeBuoy,
@@ -47,32 +44,11 @@ import {
   Gift,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
-import { ChatSession, UserProfile, SearchHistoryItem } from "../types";
+import { ChatSession, UserProfile } from "../types";
 import { isPremiumUser } from "../utils/premium";
 import { Logo } from "./Logo";
-import { copyToClipboard, safeStorage } from "../utils/storage";
+import { copyToClipboard } from "../utils/storage";
 import { SettingsSectionId } from "./SettingsModal";
-
-function formatRelativeTime(isoString: string): string {
-  try {
-    const d = new Date(isoString);
-    const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
-    const diffSecs = Math.floor(diffMs / 1000);
-    const diffMins = Math.floor(diffSecs / 60);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffSecs < 30) return "Just now";
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays}d ago`;
-    return d.toLocaleDateString([], { month: "short", day: "numeric" });
-  } catch (e) {
-    return "";
-  }
-}
 
 interface SidebarProps {
   sessions: ChatSession[];
@@ -103,6 +79,8 @@ interface SidebarProps {
   onToggleCollapse?: () => void;
   onOpenShare?: (sessionId: string) => void;
   onReRunQuery?: (query: string) => void;
+  onAddSearchQuery?: (query: string) => void;
+  requestedSearchFilter?: { query: string; nonce: number } | null;
 }
 
 export function Sidebar({
@@ -126,14 +104,11 @@ export function Sidebar({
   onOpenPremium,
   onOpenFeedback,
   onOpenAbout,
-  onSelectRecentlyDeleted,
-  isRecentlyDeletedActive = false,
-  onSelectArchive,
-  isArchiveActive = false,
   isCollapsed = false,
   onToggleCollapse,
   onOpenShare,
-  onReRunQuery,
+  onAddSearchQuery,
+  requestedSearchFilter,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -186,9 +161,6 @@ export function Sidebar({
   }, [activeMenu]);
   const [isRecentChatsExpanded, setIsRecentChatsExpanded] = useState(true);
   const [isMoreModesExpanded, setIsMoreModesExpanded] = useState(false);
-  const [isRecentlyDeletedExpanded, setIsRecentlyDeletedExpanded] = useState(false);
-  const [isArchiveExpanded, setIsArchiveExpanded] = useState(false);
-  const [isSearchHistoryExpanded, setIsSearchHistoryExpanded] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const recentChatsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -382,84 +354,17 @@ export function Sidebar({
     console.log("[Archive] Sidebar rebuilt");
   }, [sessions]);
 
-  // Search History local storage state
-  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>(() => {
-    const saved = safeStorage.getItem("nexa_search_history");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (e) {
-        console.warn("[Nexa Sidebar] Failed to parse search history:", e);
-      }
-    }
-    return [];
-  });
-
-  const saveSearchHistory = (items: SearchHistoryItem[]) => {
-    setSearchHistory(items);
-    safeStorage.setItem("nexa_search_history", JSON.stringify(items));
-  };
-
-  const addSearchQuery = (query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-
-    const existingIndex = searchHistory.findIndex(
-      (item) => item.query.toLowerCase() === trimmed.toLowerCase()
-    );
-
-    let updated: SearchHistoryItem[];
-    if (existingIndex >= 0) {
-      const existingItem = searchHistory[existingIndex];
-      const newItem: SearchHistoryItem = {
-        ...existingItem,
-        query: trimmed,
-        timestamp: new Date().toISOString(),
-        count: (existingItem.count || 1) + 1,
-      };
-      updated = [newItem, ...searchHistory.filter((_, idx) => idx !== existingIndex)];
-    } else {
-      const newItem: SearchHistoryItem = {
-        id: "sh_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
-        query: trimmed,
-        timestamp: new Date().toISOString(),
-        count: 1,
-      };
-      updated = [newItem, ...searchHistory];
-    }
-
-    if (updated.length > 50) {
-      updated = updated.slice(0, 50);
-    }
-
-    saveSearchHistory(updated);
-  };
-
-  const deleteSearchQuery = (id: string) => {
-    const updated = searchHistory.filter((item) => item.id !== id);
-    saveSearchHistory(updated);
-  };
-
-  const clearSearchHistory = () => {
-    saveSearchHistory([]);
-  };
-
-  const handleApplySearchFilter = (query: string) => {
-    setSearchQuery(query);
-    setIsSearchOpen(true);
-    addSearchQuery(query);
-  };
-
-  const handleReRunQueryInChat = (query: string) => {
-    addSearchQuery(query);
-    if (onReRunQuery) {
-      onReRunQuery(query);
-      onCloseMobile?.();
-    } else {
-      setSearchQuery(query);
+  useEffect(() => {
+    if (requestedSearchFilter?.query) {
+      setSearchQuery(requestedSearchFilter.query);
       setIsSearchOpen(true);
     }
+  }, [requestedSearchFilter]);
+
+  const recordSearchQuery = (query: string) => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    onAddSearchQuery?.(trimmed);
   };
 
   const touchStartTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -898,12 +803,12 @@ export function Sidebar({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && searchQuery.trim()) {
-                          addSearchQuery(searchQuery);
+                          recordSearchQuery(searchQuery);
                         }
                       }}
                       onBlur={() => {
                         if (searchQuery.trim().length >= 2) {
-                          addSearchQuery(searchQuery);
+                          recordSearchQuery(searchQuery);
                         }
                       }}
                       className="w-full text-xs py-2 pl-8 pr-12 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/60 focus:border-[#C96A3D] focus:ring-1 focus:ring-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-all font-medium h-9"
@@ -1140,207 +1045,6 @@ export function Sidebar({
                         </p>
                       )
                     )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* 3. Clean Collapsible Search History Section */}
-            <div className="space-y-1.5 w-full pt-2 border-t border-slate-100 dark:border-slate-800/60">
-              <div className="flex items-center justify-between px-2.5 py-1">
-                <button
-                  type="button"
-                  onClick={() => setIsSearchHistoryExpanded(!isSearchHistoryExpanded)}
-                  className="flex-1 flex items-center justify-between text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none pr-2"
-                >
-                  <span className="flex items-center gap-2">
-                    <History className="w-3.5 h-3.5 shrink-0" />
-                    <span>Search History</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                    {searchHistory.length > 0 && <span>{searchHistory.length}</span>}
-                    {isSearchHistoryExpanded ? (
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                    )}
-                  </span>
-                </button>
-
-                {searchHistory.length > 0 && isSearchHistoryExpanded && (
-                  <button
-                    type="button"
-                    onClick={clearSearchHistory}
-                    className="text-[11px] font-medium text-slate-400 hover:text-rose-500 transition-colors px-1.5 py-0.5 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                    title="Clear search history"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-
-              <AnimatePresence initial={false}>
-                {isSearchHistoryExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
-                    className="overflow-hidden space-y-1 w-full px-1"
-                  >
-                    {searchHistory.length > 0 ? (
-                      <div className="space-y-1 max-h-52 overflow-y-auto pr-1">
-                        {searchHistory.map((item) => (
-                          <div
-                            key={item.id}
-                            className="group/item flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors duration-150 text-xs"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleApplySearchFilter(item.query)}
-                              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer outline-none pr-1"
-                              title={`Filter conversations for: "${item.query}"`}
-                            >
-                              <div className="flex flex-col min-w-0">
-                                <span className="truncate font-medium text-slate-700 dark:text-slate-200 group-hover/item:text-[#C96A3D] transition-colors text-[12px]">
-                                  {item.query}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-normal">
-                                  {formatRelativeTime(item.timestamp)}
-                                </span>
-                              </div>
-                            </button>
-
-                            <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover/item:opacity-100 transition-opacity">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleReRunQueryInChat(item.query);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-[#C96A3D]/10 transition-colors cursor-pointer"
-                                title="Re-run query with AI assistant"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  deleteSearchQuery(item.id);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                                title="Delete search item"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 px-2 py-1.5">
-                        No recent searches yet.
-                      </p>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* 4. Clean Collapsible Recently Deleted */}
-            <div className="space-y-1 w-full pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
-              <button
-                type="button"
-                onClick={() => setIsRecentlyDeletedExpanded(!isRecentlyDeletedExpanded)}
-                className="w-full flex items-center justify-between px-2.5 py-1 text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none"
-              >
-                <span className="flex items-center gap-2">
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Recently Deleted</span>
-                </span>
-                {isRecentlyDeletedExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                )}
-              </button>
-
-              <AnimatePresence initial={false}>
-                {isRecentlyDeletedExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
-                    className="overflow-hidden w-full"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectRecentlyDeleted?.();
-                        onCloseMobile?.();
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[12.5px] font-medium select-none transition-colors cursor-pointer ${
-                        isRecentlyDeletedActive
-                          ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white"
-                      }`}
-                    >
-                      <span>View Deleted Logs</span>
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* 5. Clean Collapsible Archive */}
-            <div className="space-y-1 w-full pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
-              <button
-                type="button"
-                onClick={() => setIsArchiveExpanded(!isArchiveExpanded)}
-                className="w-full flex items-center justify-between px-2.5 py-1 text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none"
-              >
-                <span className="flex items-center gap-2">
-                  <Archive className="w-3.5 h-3.5 shrink-0" />
-                  <span>Archive</span>
-                </span>
-                <span className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                  {sessions.filter((s) => (s as any).isArchived).length > 0 && (
-                    <span>{sessions.filter((s) => (s as any).isArchived).length}</span>
-                  )}
-                  {isArchiveExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  )}
-                </span>
-              </button>
-
-              <AnimatePresence initial={false}>
-                {isArchiveExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
-                    className="overflow-hidden w-full"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectArchive?.();
-                        onCloseMobile?.();
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[12.5px] font-medium select-none transition-colors cursor-pointer ${
-                        isArchiveActive
-                          ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white"
-                      }`}
-                    >
-                      <span>View Archived Chats</span>
-                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>

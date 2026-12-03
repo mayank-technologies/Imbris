@@ -43,8 +43,10 @@ import {
   Cpu,
   Gift,
   ChevronLeft,
+  History,
+  CornerDownLeft,
 } from "lucide-react";
-import { AppSettings, ChatSession, GamificationState, UserProfile } from "../types";
+import { AppSettings, ChatSession, GamificationState, SearchHistoryItem, UserProfile } from "../types";
 import { playUiSound } from "../utils/sounds";
 import { BADGES, getLevelAndProgress, INITIAL_GAMIFICATION_STATE } from "../utils/gamification";
 import { isPremiumUser } from "../utils/premium";
@@ -58,6 +60,8 @@ export type SettingsSectionId =
   | "appearance"
   | "personalization"
   | "archived"
+  | "recently-deleted"
+  | "search-history"
   | "storage"
   | "data-controls";
 
@@ -82,10 +86,18 @@ interface SettingsModalProps {
   focusSection?: SettingsSectionId | null;
   sessions?: ChatSession[];
   deletedSessions?: ChatSession[];
+  searchHistory?: SearchHistoryItem[];
   onSelectSession?: (id: string) => void;
   onRestoreArchivedSession?: (id: string) => void;
   onDeleteArchivedSession?: (id: string) => void;
+  onRestoreDeletedSession?: (id: string, session?: ChatSession) => void;
+  onDeleteDeletedSessionForever?: (id: string) => void;
   onEmptyRecycleBin?: () => void;
+  onRefreshDeletedChats?: () => void;
+  onDeleteSearchQuery?: (id: string) => void;
+  onClearSearchHistory?: () => void;
+  onFilterChatsFromSearch?: (query: string) => void;
+  onReRunSearchQuery?: (query: string) => void;
   onOpenPremium?: () => void;
 }
 
@@ -139,6 +151,20 @@ const NAV_ITEMS: NavItemConfig[] = [
     group: "Data & Privacy",
     keywords: "archived chats unarchive restore conversations",
     icon: Archive,
+  },
+  {
+    id: "recently-deleted",
+    label: "Recently deleted",
+    group: "Data & Privacy",
+    keywords: "recently deleted trash recycle bin restore permanent delete empty",
+    icon: Trash2,
+  },
+  {
+    id: "search-history",
+    label: "Search history",
+    group: "Data & Privacy",
+    keywords: "search history recent queries filter re-run clear",
+    icon: History,
   },
   {
     id: "storage",
@@ -237,6 +263,36 @@ function getBadgeRequirementText(badgeId: string): string {
   }
 }
 
+function formatRelativeTime(isoString: string): string {
+  try {
+    const d = new Date(isoString);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffSecs = Math.floor(diffMs / 1000);
+    const diffMins = Math.floor(diffSecs / 60);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffSecs < 30) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+function getRemainingRetentionDays(deletedAtStr?: string, autoDeleteAtStr?: string): number {
+  const baseDate = deletedAtStr ? new Date(deletedAtStr) : new Date();
+  const autoDeleteAt = autoDeleteAtStr
+    ? new Date(autoDeleteAtStr).getTime()
+    : baseDate.getTime() + 30 * 24 * 60 * 60 * 1000;
+  const diffDays = Math.ceil((autoDeleteAt - Date.now()) / (1000 * 60 * 60 * 24));
+  return Math.max(0, diffDays);
+}
+
 export function SettingsModal({
   isOpen,
   onClose,
@@ -253,16 +309,28 @@ export function SettingsModal({
   focusSection = null,
   sessions = [],
   deletedSessions = [],
+  searchHistory = [],
   onSelectSession,
   onRestoreArchivedSession,
   onDeleteArchivedSession,
+  onRestoreDeletedSession,
+  onDeleteDeletedSessionForever,
   onEmptyRecycleBin,
+  onRefreshDeletedChats,
+  onDeleteSearchQuery,
+  onClearSearchHistory,
+  onFilterChatsFromSearch,
+  onReRunSearchQuery,
   onOpenPremium,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("general");
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [navSearch, setNavSearch] = useState("");
   const [archiveSearch, setArchiveSearch] = useState("");
+  const [deletedSearch, setDeletedSearch] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [confirmDeleteForeverId, setConfirmDeleteForeverId] = useState<string | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   // Editable Profile & Personalization states
   const [profileName, setProfileName] = useState(user.fullName);
@@ -295,7 +363,11 @@ export function SettingsModal({
     setPersonalization(settings.personalizationNotes);
     setConfirmEmptyBin(false);
     setConfirmPurgeAll(false);
+    setConfirmDeleteForeverId(null);
+    setConfirmClearHistory(false);
     setNavSearch("");
+    setDeletedSearch("");
+    setHistorySearch("");
 
     const initialSection: SettingsSectionId = focusSection || "general";
     setActiveSection(initialSection);
@@ -306,6 +378,12 @@ export function SettingsModal({
       return () => clearTimeout(t);
     }
   }, [isOpen, focusSection, user.fullName, user.avatarUrl, settings.personalizationNotes]);
+
+  useEffect(() => {
+    if (isOpen && activeSection === "recently-deleted") {
+      onRefreshDeletedChats?.();
+    }
+  }, [isOpen, activeSection]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -349,6 +427,27 @@ export function SettingsModal({
       (s) => s.title.toLowerCase().includes(q) || s.mode.toLowerCase().includes(q)
     );
   }, [archivedSessions, archiveSearch]);
+
+  const filteredDeleted = useMemo(() => {
+    const q = deletedSearch.trim().toLowerCase();
+    const sorted = [...deletedSessions].sort((a, b) => {
+      const tA = a.deletedAt ? new Date(a.deletedAt).getTime() : 0;
+      const tB = b.deletedAt ? new Date(b.deletedAt).getTime() : 0;
+      return tB - tA;
+    });
+    if (!q) return sorted;
+    return sorted.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.messages?.some((m) => m.content.toLowerCase().includes(q))
+    );
+  }, [deletedSessions, deletedSearch]);
+
+  const filteredSearchHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return searchHistory;
+    return searchHistory.filter((item) => item.query.toLowerCase().includes(q));
+  }, [searchHistory, historySearch]);
 
   const attachmentsList = useMemo(() => {
     const items: Array<{
@@ -451,6 +550,8 @@ export function SettingsModal({
     setMobileShowDetail(true);
     setConfirmEmptyBin(false);
     setConfirmPurgeAll(false);
+    setConfirmDeleteForeverId(null);
+    setConfirmClearHistory(false);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -492,7 +593,11 @@ export function SettingsModal({
   };
 
   const handleClearSearchHistory = () => {
-    safeStorage.removeItem("nexa_search_history");
+    if (onClearSearchHistory) {
+      onClearSearchHistory();
+    } else {
+      safeStorage.removeItem("nexa_search_history");
+    }
     setStorageTick((t) => t + 1);
     setStorageActionMsg("Search history cleared from browser storage.");
     try {
@@ -1659,6 +1764,332 @@ export function SettingsModal({
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Delete</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ==================== RECENTLY DELETED ==================== */}
+            {activeSection === "recently-deleted" && (
+              <section className="space-y-6">
+                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
+                      Recently deleted
+                    </h2>
+                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                      Deleted chats stay recoverable for 30 days before permanent removal.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {deletedSessions.length} deleted
+                    </span>
+                    {deletedSessions.length > 0 && onEmptyRecycleBin && (
+                      !confirmEmptyBin ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmEmptyBin(true)}
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/25 text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Empty bin</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onEmptyRecycleBin();
+                              setConfirmEmptyBin(false);
+                              setStorageTick((t) => t + 1);
+                            }}
+                            className="py-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-medium cursor-pointer"
+                          >
+                            Confirm empty
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmEmptyBin(false)}
+                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </header>
+
+                {deletedSessions.length > 0 && (
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={deletedSearch}
+                      onChange={(e) => setDeletedSearch(e.target.value)}
+                      placeholder="Search deleted chats..."
+                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
+                    />
+                    {deletedSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletedSearch("")}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {filteredDeleted.length === 0 ? (
+                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                    <Trash2 className="w-7 h-7 text-slate-400 mx-auto" />
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {deletedSearch ? "No matching deleted chats" : "Recycle bin is empty"}
+                    </h3>
+                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                      {deletedSearch
+                        ? "Try a different keyword or clear the filter."
+                        : "Conversations you delete will appear here for 30 days."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                    {filteredDeleted.map((session) => {
+                      const remainingDays = getRemainingRetentionDays(
+                        session.deletedAt,
+                        session.autoDeleteAt
+                      );
+                      const isConfirming = confirmDeleteForeverId === session.id;
+                      return (
+                        <div
+                          key={session.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate">
+                              {session.title}
+                            </div>
+                            <div className="text-[12px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 tabular-nums">
+                              <span>
+                                {remainingDays} {remainingDays === 1 ? "day" : "days"} left
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{session.messages?.length || 0} messages</span>
+                              {session.deletedAt && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    Deleted {new Date(session.deletedAt).toLocaleDateString()}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {onRestoreDeletedSession && !isConfirming && (
+                              <button
+                                type="button"
+                                onClick={() => onRestoreDeletedSession(session.id, session)}
+                                className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Restore</span>
+                              </button>
+                            )}
+                            {onDeleteDeletedSessionForever && (
+                              !isConfirming ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteForeverId(session.id)}
+                                  className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Delete forever</span>
+                                </button>
+                              ) : (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDeleteDeletedSessionForever(session.id);
+                                      setConfirmDeleteForeverId(null);
+                                    }}
+                                    className="py-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                                  >
+                                    Confirm
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteForeverId(null)}
+                                    className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ==================== SEARCH HISTORY ==================== */}
+            {activeSection === "search-history" && (
+              <section className="space-y-6">
+                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
+                      Search history
+                    </h2>
+                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                      Re-run past searches in chat, filter your sidebar list, or remove saved queries.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {searchHistory.length} saved
+                    </span>
+                    {searchHistory.length > 0 && (
+                      !confirmClearHistory ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearHistory(true)}
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/25 text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Clear all</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleClearSearchHistory();
+                              setConfirmClearHistory(false);
+                            }}
+                            className="py-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-medium cursor-pointer"
+                          >
+                            Confirm clear
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearHistory(false)}
+                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </header>
+
+                {searchHistory.length > 0 && (
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      placeholder="Filter saved queries..."
+                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
+                    />
+                    {historySearch && (
+                      <button
+                        type="button"
+                        onClick={() => setHistorySearch("")}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {filteredSearchHistory.length === 0 ? (
+                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                    <History className="w-7 h-7 text-slate-400 mx-auto" />
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {historySearch ? "No matching search queries" : "No search history yet"}
+                    </h3>
+                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                      {historySearch
+                        ? "Try a different keyword or clear the filter."
+                        : "Queries you enter in the sidebar chat search bar will appear here."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                    {filteredSearchHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate">
+                            {item.query}
+                          </div>
+                          <div className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-2 tabular-nums">
+                            <span>{formatRelativeTime(item.timestamp)}</span>
+                            {(item.count || 1) > 1 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{item.count} searches</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onReRunSearchQuery && (
+                            <button
+                              type="button"
+                              onClick={() => onReRunSearchQuery(item.query)}
+                              className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg bg-[#C96A3D]/10 text-[#C96A3D] hover:bg-[#C96A3D]/20 text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                              title="Ask Imbris with this query"
+                            >
+                              <CornerDownLeft className="w-3.5 h-3.5" />
+                              <span>Re-run</span>
+                            </button>
+                          )}
+                          {onFilterChatsFromSearch && (
+                            <button
+                              type="button"
+                              onClick={() => onFilterChatsFromSearch(item.query)}
+                              className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                              title="Filter sidebar chats with this query"
+                            >
+                              <Search className="w-3.5 h-3.5" />
+                              <span>Filter chats</span>
+                            </button>
+                          )}
+                          {onDeleteSearchQuery && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteSearchQuery(item.id);
+                                setStorageTick((t) => t + 1);
+                              }}
+                              aria-label={`Delete query ${item.query}`}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                              title="Delete search item"
+                            >
+                              <X className="w-4 h-4" />
                             </button>
                           )}
                         </div>

@@ -51,6 +51,7 @@ import {
   AdminMetrics,
   Message,
   NexaEngineId,
+  SearchHistoryItem,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -263,6 +264,69 @@ export default function App() {
       }
       return newVal;
     });
+  };
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>(() => {
+    const saved = safeStorage.getItem("nexa_search_history");
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (e) {
+        console.warn("[Nexa App] Failed to parse search history:", e);
+      }
+    }
+    return [];
+  });
+  const [requestedSidebarSearch, setRequestedSidebarSearch] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
+
+  const handleAddSearchQuery = (query: string) => {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setSearchHistory((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) => item.query.toLowerCase() === trimmed.toLowerCase()
+      );
+      let updated: SearchHistoryItem[];
+      if (existingIndex >= 0) {
+        const existingItem = prev[existingIndex];
+        const newItem: SearchHistoryItem = {
+          ...existingItem,
+          query: trimmed,
+          timestamp: new Date().toISOString(),
+          count: (existingItem.count || 1) + 1,
+        };
+        updated = [newItem, ...prev.filter((_, idx) => idx !== existingIndex)];
+      } else {
+        const newItem: SearchHistoryItem = {
+          id: "sh_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6),
+          query: trimmed,
+          timestamp: new Date().toISOString(),
+          count: 1,
+        };
+        updated = [newItem, ...prev];
+      }
+      if (updated.length > 50) {
+        updated = updated.slice(0, 50);
+      }
+      safeStorage.setItem("nexa_search_history", JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleDeleteSearchQuery = (id: string) => {
+    setSearchHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      safeStorage.setItem("nexa_search_history", JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const handleClearSearchHistory = () => {
+    setSearchHistory([]);
+    safeStorage.setItem("nexa_search_history", JSON.stringify([]));
   };
   const [dragActive, setDragActive] = useState(false);
   const [showUploadOptions, setShowUploadOptions] = useState(false);
@@ -4442,6 +4506,8 @@ export default function App() {
               setCurrentView("chat");
               handleChatSubmit(query);
             }}
+            onAddSearchQuery={handleAddSearchQuery}
+            requestedSearchFilter={requestedSidebarSearch}
           />
         </div>
 
@@ -4528,6 +4594,8 @@ export default function App() {
                     setIsMobileSidebarOpen(false);
                     handleChatSubmit(query);
                   }}
+                  onAddSearchQuery={handleAddSearchQuery}
+                  requestedSearchFilter={requestedSidebarSearch}
                 />
               </motion.div>
             </>
@@ -5331,13 +5399,38 @@ export default function App() {
         focusSection={settingsFocusSection}
         sessions={sessions}
         deletedSessions={deletedSessions}
+        searchHistory={searchHistory}
         onSelectSession={(id) => {
           setActiveSessionId(id);
           setCurrentView("chat");
         }}
         onRestoreArchivedSession={(id) => handleToggleArchive(id)}
         onDeleteArchivedSession={(id) => handleDeleteSession(id)}
+        onRestoreDeletedSession={handleRestoreSession}
+        onDeleteDeletedSessionForever={handleDeleteSessionForever}
         onEmptyRecycleBin={handleEmptyAllRecentlyDeleted}
+        onRefreshDeletedChats={() => loadDeletedChats()}
+        onDeleteSearchQuery={handleDeleteSearchQuery}
+        onClearSearchHistory={handleClearSearchHistory}
+        onFilterChatsFromSearch={(query) => {
+          handleAddSearchQuery(query);
+          setShowSettings(false);
+          setSettingsFocusSection(null);
+          setCurrentView("chat");
+          setIsSidebarCollapsed(false);
+          safeStorage.setItem("nexa-sidebar-collapsed", "false");
+          if (typeof window !== "undefined" && window.innerWidth < 768) {
+            setIsMobileSidebarOpen(true);
+          }
+          setRequestedSidebarSearch({ query, nonce: Date.now() });
+        }}
+        onReRunSearchQuery={(query) => {
+          handleAddSearchQuery(query);
+          setShowSettings(false);
+          setSettingsFocusSection(null);
+          setCurrentView("chat");
+          handleChatSubmit(query);
+        }}
         onOpenPremium={() => {
           setShowSettings(false);
           setSettingsFocusSection(null);
