@@ -48,7 +48,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           ease: "easeOut",
         }}
       >
-        {/* Centered logo showing the Imbris Intelligence aperture prism drawing itself in */}
+        {/* Centered Imbris Intelligence logo emblem */}
         <Logo
           size={140}
           showText={false}

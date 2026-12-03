@@ -61,7 +61,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SuggestedPrompts } from "./components/SuggestedPrompts";
 import { OnboardingTutorial } from "./components/OnboardingTutorial";
 import { AuthModal } from "./components/AuthModal";
-import { SettingsModal } from "./components/SettingsModal";
+import { SettingsModal, SettingsSectionId } from "./components/SettingsModal";
 import { DocPreview } from "./components/DocPreview";
 import { MessageList } from "./components/MessageList";
 import { AdminDashboard } from "./components/AdminDashboard";
@@ -71,6 +71,7 @@ import { CameraModal } from "./components/CameraModal";
 import { PermissionsModal } from "./components/PermissionsModal";
 import { PremiumModal } from "./components/PremiumModal";
 import { FeedbackModal } from "./components/FeedbackModal";
+import { AboutModal } from "./components/AboutModal";
 import { RecentlyDeleted } from "./components/RecentlyDeleted";
 import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
@@ -114,7 +115,7 @@ function GoogleAuthBridgeView() {
     <div className="min-h-screen bg-[#0a0f1d] text-white flex flex-col items-center justify-center p-6 font-sans">
       <div className="w-full max-w-md bg-[#11192e] rounded-3xl p-8 border border-slate-800 shadow-2xl text-center space-y-6">
         <div className="flex justify-center">
-          <Logo size={48} showText={true} textClass="text-3xl font-bold" animate={true} />
+          <Logo size={48} showText={true} textClass="text-3xl font-bold" animate={true} onDark={true} />
         </div>
 
         {status === "connecting" && (
@@ -236,6 +237,8 @@ export default function App() {
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
   const [isShaking, setIsShaking] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | null>(null);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [showPremium, setShowPremium] = useState(false);
@@ -4406,7 +4409,10 @@ export default function App() {
               handleNewSession(mode);
             }}
             onOpenAuth={() => setShowAuth(true)}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={(section) => {
+              setSettingsFocusSection(section || null);
+              setShowSettings(true);
+            }}
             onLogout={handleLogout}
             isMobileOpen={false}
             onOpenPremium={() => {
@@ -4414,6 +4420,7 @@ export default function App() {
               setPremiumSource("sidebar");
             }}
             onOpenFeedback={() => setIsFeedbackOpen(true)}
+            onOpenAbout={() => setShowAboutModal(true)}
             onSelectRecentlyDeleted={() => {
               setCurrentView("recently_deleted");
               loadDeletedChats();
@@ -4481,7 +4488,10 @@ export default function App() {
                     handleNewSession(mode);
                   }}
                   onOpenAuth={() => setShowAuth(true)}
-                  onOpenSettings={() => setShowSettings(true)}
+                  onOpenSettings={(section) => {
+                    setSettingsFocusSection(section || null);
+                    setShowSettings(true);
+                  }}
                   onLogout={handleLogout}
                   isMobileOpen={true}
                   onCloseMobile={() => setIsMobileSidebarOpen(false)}
@@ -4490,6 +4500,7 @@ export default function App() {
                     setPremiumSource("sidebar");
                   }}
                   onOpenFeedback={() => setIsFeedbackOpen(true)}
+                  onOpenAbout={() => setShowAboutModal(true)}
                   onSelectRecentlyDeleted={() => {
                     setCurrentView("recently_deleted");
                     setIsMobileSidebarOpen(false);
@@ -4575,6 +4586,7 @@ export default function App() {
                 <div className="w-full my-auto space-y-12">
                   {/* Greeting */}
                   <div className="space-y-4 flex flex-col items-center justify-center">
+                    <Logo size={60} showText={false} animate={true} />
                     <h1 
                       className="text-slate-900 dark:text-white tracking-tight leading-tight"
                       style={{ fontFamily: 'Times New Roman', fontStyle: 'italic', fontSize: '50px' }}
@@ -5295,7 +5307,10 @@ export default function App() {
       {/* Settings Modal */}
       <SettingsModal
         isOpen={showSettings}
-        onClose={() => setShowSettings(false)}
+        onClose={() => {
+          setShowSettings(false);
+          setSettingsFocusSection(null);
+        }}
         settings={settings}
         user={user}
         onUpdateSettings={handleUpdateSettings}
@@ -5309,9 +5324,32 @@ export default function App() {
         onLogout={handleLogout}
         onOpenFeedback={() => {
           setShowSettings(false);
+          setSettingsFocusSection(null);
           setIsFeedbackOpen(true);
         }}
         onOpenAuth={() => setShowAuth(true)}
+        focusSection={settingsFocusSection}
+        sessions={sessions}
+        deletedSessions={deletedSessions}
+        onSelectSession={(id) => {
+          setActiveSessionId(id);
+          setCurrentView("chat");
+        }}
+        onRestoreArchivedSession={(id) => handleToggleArchive(id)}
+        onDeleteArchivedSession={(id) => handleDeleteSession(id)}
+        onEmptyRecycleBin={handleEmptyAllRecentlyDeleted}
+        onOpenPremium={() => {
+          setShowSettings(false);
+          setSettingsFocusSection(null);
+          setPremiumSource("settings");
+          setShowPremium(true);
+        }}
+      />
+
+      <AboutModal
+        isOpen={showAboutModal}
+        onClose={() => setShowAboutModal(false)}
+        onOpenFeedback={() => setIsFeedbackOpen(true)}
       />
 
       {/* Premium Waitlist Modal */}

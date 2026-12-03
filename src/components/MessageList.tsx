@@ -225,7 +225,7 @@ export function MessageList({
               <div className="flex items-center gap-2.5">
                 {isModel ? (
                   <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 shadow-3xs">
-                    <Logo size={22} showText={false} animate={false} />
+                    <Logo size={24} showText={false} animate={false} />
                   </div>
                 ) : (
                   <div
@@ -860,7 +860,7 @@ export function MessageList({
           <div className="flex justify-between items-center select-none mb-1">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 animate-pulse">
-                <Logo size={22} showText={false} animate={false} />
+                <Logo size={24} showText={false} animate={false} />
               </div>
               <div>
                 <h5 className="text-xs font-black text-[#14213D] dark:text-white capitalize leading-tight">
