@@ -286,7 +286,7 @@ export function AdminDashboard({
             {metrics.averageResponseTimeMs} <span className="text-xs text-slate-400 font-normal">ms</span>
           </div>
           <span className="text-[9px] font-bold text-indigo-500 bg-indigo-500/10 px-1.5 py-0.5 rounded-sm inline-block mt-1">
-            Gemini 3.5 Core
+            Gemini + Claude Core
           </span>
         </div>
 
@@ -830,7 +830,7 @@ export function AdminDashboard({
                   <br />
                   Ingress routing: Nginx reverse-proxy on Port 3000.
                   <br />
-                  Engine Host: models/gemini-3.6-flash (Google GenAI)
+                  Engine Host: Gemini 4 Hydrogen + Claude Sonnet 5.5 (Dual Core)
                 </p>
               </div>
             </div>

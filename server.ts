@@ -7,13 +7,24 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import { Type } from "@google/genai";
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
 import { WebSocketServer, WebSocket } from "ws";
 import { createClient } from "@supabase/supabase-js";
+import {
+  generateUnifiedContent,
+  extractJsonFromText,
+  getProviderAvailability,
+  normalizeProviderPreference,
+  GroundingSource,
+} from "./server/aiProvider";
 
 dotenv.config();
+const initialProviders = getProviderAvailability();
+console.info(
+  `[Nexa Server] AI Providers -> Gemini: ${initialProviders.gemini ? "configured" : "missing"}, Anthropic: ${initialProviders.anthropic ? "configured" : "missing"}`
+);
 
 // Helper to detect transient network/DNS fetch errors from Supabase client
 function isSupabaseNetworkError(err: any): boolean {
@@ -56,85 +67,7 @@ function getSupabaseServer(): any {
   return supabaseServerClient;
 }
 
-interface GroundingSource {
-  title: string;
-  uri: string;
-}
-
-// Helper to get Gemini Client lazily
-let aiClient: GoogleGenAI | null = null;
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY environment variable is not defined. Please set it in Settings > Secrets or .env.");
-  }
-  if (!aiClient) {
-    aiClient = new GoogleGenAI({
-      apiKey: apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
-  }
-  return aiClient;
-}
-
-// Robust wrapper to handle transient 503, 429 errors, spike demands and provide live model fallback
-async function generateContentWithRetry(params: {
-  contents: any[];
-  config?: any;
-  initialModel?: string;
-  turboMode?: boolean;
-}): Promise<any> {
-  const modelsToTry = [
-    params.initialModel || "gemini-3.6-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-flash-latest"
-  ];
-  let lastError: any = null;
-
-  for (const model of modelsToTry) {
-    try {
-      console.info(`[Nexa Core Server] Querying content generation via model ${model}...`);
-      const ai = getGeminiClient();
-
-      // Create a copy of the configuration to decorate
-      const currentConfig = { ...params.config };
-
-      // Set thinkingLevel based on turboMode
-      const isGemini3 = model.includes("gemini-3");
-      if (isGemini3) {
-        if (params.turboMode !== false) {
-          // Bypasses thinking phase completely for near-instant responses
-          currentConfig.thinkingConfig = {
-            thinkingLevel: ThinkingLevel.MINIMAL
-          };
-        }
-      } else {
-        // Legacy or other fallback models don't support thinkingConfig
-        if (currentConfig.thinkingConfig) {
-          delete currentConfig.thinkingConfig;
-        }
-      }
-
-      const result = await ai.models.generateContent({
-        model: model,
-        contents: params.contents,
-        config: currentConfig,
-      });
-      return result;
-    } catch (err: any) {
-      lastError = err;
-      const errorMessage = String(err?.message || err);
-      // Log using neutral console.info to ensure transient retry exceptions do not trigger environment warnings or alarm flags
-      console.info(`[Nexa Core Server Support] Model ${model} returned expected gateway exception: ${errorMessage.substring(0, 150)}... Transitioning immediately to active backup.`);
-    }
-  }
-
-  throw lastError || new Error("Failed to generate content with all configured models.");
-}
+// Unified AI generation (Gemini + Anthropic Claude) is handled by ./server/aiProvider.ts
 
 // Router to classify task automatically (Smart Task Router)
 function routeTask(
@@ -1148,6 +1081,11 @@ async function startServer() {
   });
 
 
+  // Expose safe boolean availability of configured AI providers (never exposes keys)
+  app.get("/api/ai/providers", (_req, res) => {
+    return res.json(getProviderAvailability());
+  });
+
   // Nexa Core Smart Chat API Gateway
   app.post("/api/chat", async (req, res) => {
     try {
@@ -1160,8 +1098,11 @@ async function startServer() {
         quizDifficulty = "medium",
         personalizationContext = "",
         turboMode = true,
-        otherSessions = []
+        otherSessions = [],
+        aiProvider = "auto"
       } = req.body;
+
+      const requestedProvider = normalizeProviderPreference(aiProvider);
 
       if (!messages || messages.length === 0) {
         return res.status(400).json({ error: "No messages provided" });
@@ -1222,9 +1163,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
       // Smart Route classification
       const engineId = routeTask(userPrompt, mode, hasImage);
 
-      // Lazily get Gemini Client
-      const ai = getGeminiClient();
-
       // Setup System Instructions and configs depending on engine and mode
       let systemInstruction = "You are Imbris Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
 
@@ -1261,9 +1199,8 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         systemInstruction += pastChatsSummary;
       }
 
-      // Configure tools - enable Google Search grounding for real-time mode, Deep Research, Fact Checker, or when URLs are present
+      // Configure search grounding - enabled for Deep Research, Fact Checker, URLs, or live queries
       const useSearch = mode === "research" || mode === "factcheck" || hasUrls || userPrompt.toLowerCase().includes("search") || userPrompt.toLowerCase().includes("live") || userPrompt.toLowerCase().includes("news") || userPrompt.toLowerCase().includes("current");
-      const tools = useSearch ? [{ googleSearch: {} }] : undefined;
 
       if (useSearch) {
         systemInstruction += "\n\n🌐 CITED ANSWERS & GROUNDED WEB SEARCH MODULE:\n" +
@@ -1355,9 +1292,8 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         }
       }
 
-      // Choose speed-optimized model: gemini-3.6-flash handles link analysis and complex content better
-      const modelName = (mode === "research" || mode === "factcheck" || mode === "quiz" || hasUrls)
-        ? "gemini-3.6-flash"
+      const preferredGeminiModel = (mode === "research" || mode === "factcheck" || mode === "quiz" || hasUrls)
+        ? "gemini-4-hydrogen"
         : "gemini-3.1-flash-lite";
 
       // ----------------------------------------------------
@@ -1393,21 +1329,30 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           required: ["topic", "difficulty", "questions"]
         };
 
-        const result = await generateContentWithRetry({
-          initialModel: modelName,
-          contents: contents,
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema
-          },
-          turboMode: turboMode
+        const result = await generateUnifiedContent({
+          taskType: "chat",
+          mode,
+          engineId,
+          hasUrls,
+          requestedProvider,
+          preferredGeminiModel,
+          contents,
+          systemInstruction,
+          responseSchema,
+          turboMode,
         });
 
-        const quizData = JSON.parse(result.text || "{}");
+        const parsedQuiz = extractJsonFromText<any>(result.text, {});
+        const quizData = {
+          topic: parsedQuiz.topic || topic,
+          difficulty: parsedQuiz.difficulty || quizDifficulty,
+          questions: Array.isArray(parsedQuiz.questions) ? parsedQuiz.questions : [],
+        };
         return res.json({
           content: `I've successfully generated a custom quiz on **${quizData.topic}** (${quizData.difficulty} level) for you! Use the interface to answer and test your knowledge.`,
           engineId: "learning",
+          providerUsed: result.provider,
+          modelUsed: result.model,
           quiz: quizData
         });
       }
@@ -1434,39 +1379,36 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           required: ["contentMarkdown", "confidenceScore", "reliabilityScore", "verdict", "explanation", "sourcesChecked"]
         };
 
-        const result = await generateContentWithRetry({
-          initialModel: modelName,
-          contents: contents,
-          config: {
-            systemInstruction,
-            tools,
-            responseMimeType: "application/json",
-            responseSchema
-          },
-          turboMode: turboMode
+        const result = await generateUnifiedContent({
+          taskType: "chat",
+          mode,
+          engineId,
+          hasUrls,
+          requestedProvider,
+          preferredGeminiModel,
+          contents,
+          systemInstruction,
+          useSearch,
+          responseSchema,
+          turboMode,
         });
 
-        const factData = JSON.parse(result.text || "{}");
-        const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
-        const sources: GroundingSource[] = [];
-        if (grounding) {
-          grounding.forEach((c: any) => {
-            if (c.web) {
-              sources.push({ title: c.web.title, uri: c.web.uri });
-            }
-          });
-        }
+        const parsedFact = extractJsonFromText<any>(result.text, {});
+        const sourcesChecked: string[] = Array.isArray(parsedFact.sourcesChecked) ? parsedFact.sourcesChecked : [];
+        const sources: GroundingSource[] = result.sources || [];
 
         return res.json({
-          content: factData.contentMarkdown,
+          content: parsedFact.contentMarkdown || result.text,
           engineId: "core",
-          sources: sources.length > 0 ? sources : factData.sourcesChecked.map((s: string) => ({ title: s, uri: "#" })),
+          providerUsed: result.provider,
+          modelUsed: result.model,
+          sources: sources.length > 0 ? sources : sourcesChecked.map((s: string) => ({ title: s, uri: "#" })),
           factCheck: {
-            confidenceScore: factData.confidenceScore,
-            reliabilityScore: factData.reliabilityScore,
-            verdict: factData.verdict,
-            explanation: factData.explanation,
-            sourcesChecked: factData.sourcesChecked
+            confidenceScore: typeof parsedFact.confidenceScore === "number" ? parsedFact.confidenceScore : 70,
+            reliabilityScore: typeof parsedFact.reliabilityScore === "number" ? parsedFact.reliabilityScore : 70,
+            verdict: parsedFact.verdict || "unverified",
+            explanation: parsedFact.explanation || "Verification completed.",
+            sourcesChecked
           }
         });
       }
@@ -1491,37 +1433,36 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           required: ["executiveSummary", "detailedFindings", "keyInsights"]
         };
 
-        const result = await generateContentWithRetry({
-          initialModel: modelName,
-          contents: contents,
-          config: {
-            systemInstruction,
-            tools,
-            responseMimeType: "application/json",
-            responseSchema
-          },
-          turboMode: turboMode
+        const result = await generateUnifiedContent({
+          taskType: "chat",
+          mode,
+          engineId,
+          hasUrls,
+          requestedProvider,
+          preferredGeminiModel,
+          contents,
+          systemInstruction,
+          useSearch,
+          responseSchema,
+          turboMode,
         });
 
-        const reportData = JSON.parse(result.text || "{}");
-        const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
-        const sources: GroundingSource[] = [];
-        if (grounding) {
-          grounding.forEach((c: any) => {
-            if (c.web) {
-              sources.push({ title: c.web.title, uri: c.web.uri });
-            }
-          });
-        }
+        const parsedReport = extractJsonFromText<any>(result.text, {});
+        const executiveSummary = parsedReport.executiveSummary || "Research summary generated.";
+        const detailedFindings = parsedReport.detailedFindings || result.text;
+        const keyInsights = Array.isArray(parsedReport.keyInsights) ? parsedReport.keyInsights : [];
+        const sources: GroundingSource[] = result.sources || [];
 
         return res.json({
-          content: `### Executive Summary\n${reportData.executiveSummary}\n\n### Detailed Findings\n${reportData.detailedFindings}`,
+          content: `### Executive Summary\n${executiveSummary}\n\n### Detailed Findings\n${detailedFindings}`,
           engineId: "core",
+          providerUsed: result.provider,
+          modelUsed: result.model,
           sources,
           researchReport: {
-            executiveSummary: reportData.executiveSummary,
-            detailedFindings: reportData.detailedFindings,
-            keyInsights: reportData.keyInsights,
+            executiveSummary,
+            detailedFindings,
+            keyInsights,
             references: sources
           }
         });
@@ -1571,7 +1512,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
 - 'professional': outcome-driven, key-point bullets, highly actionable.`;
       }
 
-      // Call standard generateContent
+      // Call unified provider
       if (systemInstruction) {
         // Appending response formatting rules as requested by user
         systemInstruction += "\n\nRESPONSE FORMATTING DIRECTIVES:\n" +
@@ -1586,38 +1527,32 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         systemInstruction += "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'imbris ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
       }
 
-      const result = await generateContentWithRetry({
-        initialModel: modelName,
-        contents: contents,
-        config: {
-          systemInstruction,
-          tools,
-        },
-        turboMode: turboMode
+      const result = await generateUnifiedContent({
+        taskType: "chat",
+        mode,
+        engineId,
+        hasUrls,
+        requestedProvider,
+        preferredGeminiModel,
+        contents,
+        systemInstruction,
+        useSearch,
+        turboMode,
       });
 
-      const responseText = result.text || "";
-      const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
-      const sources: GroundingSource[] = [];
-      if (grounding) {
-        grounding.forEach((c: any) => {
-          if (c.web) {
-            sources.push({ title: c.web.title, uri: c.web.uri });
-          }
-        });
-      }
-
       return res.json({
-        content: responseText,
+        content: result.text || "",
         engineId: engineId,
-        sources: sources.length > 0 ? sources : undefined
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        sources: result.sources.length > 0 ? result.sources : undefined
       });
 
     } catch (err: any) {
-      console.info("[Nexa Gateway Warning] Gemini API Gateway Exception:", err?.message || err);
-      // Fallback clean mock-less response when API fails or Key is absent
+      console.info("[Nexa Gateway Warning] AI Gateway Exception:", err?.message || err);
+      // Fallback clean mock-less response when API fails or Keys are absent
       return res.status(200).json({
-        content: `### 🔴 System Alert\n\nImbris's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** is configured in AI Studio's **Settings > Secrets** or in your environment '.env' file to unlock direct real-time answers.*`,
+        content: `### 🔴 System Alert\n\nImbris's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** and/or **ANTHROPIC_API_KEY** are configured in AI Studio's **Settings > Secrets** or in your environment '.env' file to unlock direct real-time answers.*`,
         engineId: "core",
         sources: [{ title: "Configure Keys", uri: "#" }]
       });
@@ -1627,7 +1562,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
   // Automated Title Generation from Prompt and Response
   app.post("/api/generate-title", async (req, res) => {
     try {
-      const { prompt, response } = req.body;
+      const { prompt, response, aiProvider = "auto" } = req.body;
       if (!prompt) {
         return res.status(400).json({ error: "No prompt provided" });
       }
@@ -1643,23 +1578,23 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         "- Respond ONLY with the title itself, with no extra text or pleasantries.\n" +
         "- Keep it in the same language/script as the prompt (e.g. if prompt is in Hindi/Hinglish, summarize in Hinglish or simple Hindi; otherwise English).";
 
-      const result = await generateContentWithRetry({
-        initialModel: "gemini-3.1-flash-lite", // Speed-optimized
+      const result = await generateUnifiedContent({
+        taskType: "title",
+        requestedProvider: normalizeProviderPreference(aiProvider),
+        preferredGeminiModel: "gemini-3.1-flash-lite",
         contents: [
           {
             role: "user",
             parts: [{ text: `Prompt: ${prompt}\n\nResponse: ${response || ""}\n\nGenerate Title:` }]
           }
         ],
-        config: {
-          systemInstruction,
-          temperature: 0.7,
-        },
+        systemInstruction,
+        temperature: 0.7,
         turboMode: true
       });
 
       const title = (result.text || "").trim().replace(/^["']|["']$/g, "").replace(/[#*_`]/g, "");
-      console.info(`[Nexa Core Server] Generated title: "${title}"`);
+      console.info(`[Nexa Core Server] Generated title via ${result.provider} (${result.model}): "${title}"`);
       
       return res.json({ title: title || "New Chat" });
     } catch (err: any) {

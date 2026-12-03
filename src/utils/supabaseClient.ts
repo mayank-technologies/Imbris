@@ -50,14 +50,18 @@ export function isMissingTableError(error: any): boolean {
 export function isFetchOrNetworkError(error: any): boolean {
   if (!error) return false;
   const msg = typeof error === "string" ? error.toLowerCase() : (error.message || "").toLowerCase();
-  const name = (error.name || "").toLowerCase();
+  const details = typeof error === "object" ? (error.details || "").toLowerCase() : "";
+  const name = typeof error === "object" ? (error.name || "").toLowerCase() : "";
+  const combined = `${msg} ${details} ${name}`;
   return (
-    msg.includes("failed to fetch") ||
-    msg.includes("fetcherror") ||
-    msg.includes("networkerror") ||
-    msg.includes("network error") ||
-    name.includes("typeerror") ||
-    msg.includes("typeerror")
+    combined.includes("failed to fetch") ||
+    combined.includes("fetcherror") ||
+    combined.includes("networkerror") ||
+    combined.includes("network error") ||
+    combined.includes("network request failed") ||
+    combined.includes("load failed") ||
+    combined.includes("typeerror") ||
+    combined.includes("offline")
   );
 }
 
@@ -221,7 +225,11 @@ export async function updateChatPinStatusInSupabase(
       .select("id,user_id,title,is_pinned,pin_order");
 
     if (error) {
-      console.error("[Nexa Supabase] Failed explicit pin update:", error.message, error.code);
+      if (isFetchOrNetworkError(error)) {
+        console.warn("[Nexa Supabase] Network unavailable during pin update:", error.message);
+      } else {
+        console.error("[Nexa Supabase] Failed explicit pin update:", error.message, error.code);
+      }
       return { success: false, error: error.message };
     }
 
@@ -295,7 +303,11 @@ export async function updateChatPinStatusInSupabase(
 
     return { success: true, data };
   } catch (err: any) {
-    console.error("[Nexa Supabase] Exception in updateChatPinStatusInSupabase:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network exception in updateChatPinStatusInSupabase:", err?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Exception in updateChatPinStatusInSupabase:", err);
+    }
     return { success: false, error: err?.message || String(err) };
   }
 }
@@ -565,6 +577,11 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
     return false;
   }
 
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    console.warn("[Nexa Supabase] Browser is offline; skipping message sync for:", message.id);
+    return false;
+  }
+
   try {
     const effectiveUserId = userId || "guest";
 
@@ -578,11 +595,21 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         updated_at: new Date().toISOString(),
         user_email: "guest@nexa.ai"
       };
-      await supabase.from("chats").upsert(parentPayload, { onConflict: "id", ignoreDuplicates: true });
+      const { error: parentErr } = await supabase
+        .from("chats")
+        .upsert(parentPayload, { onConflict: "id", ignoreDuplicates: true });
+      if (parentErr && isFetchOrNetworkError(parentErr)) {
+        console.warn("[Nexa Supabase] Network connection to Supabase unavailable when syncing message; keeping local copy:", parentErr.message);
+        return false;
+      }
       try {
         await supabase.from("conversations").upsert(parentPayload, { onConflict: "id", ignoreDuplicates: true });
       } catch (e) {}
-    } catch (e) {
+    } catch (e: any) {
+      if (isFetchOrNetworkError(e)) {
+        console.warn("[Nexa Supabase] Network connection to Supabase unavailable when syncing message; keeping local copy:", e?.message || e);
+        return false;
+      }
       console.warn("[Nexa Supabase] Non-blocking parent chat pre-upsert warning:", e);
     }
 
@@ -618,6 +645,11 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
     let finalError = response.error;
 
     if (finalError) {
+      if (isFetchOrNetworkError(finalError)) {
+        console.warn("[Nexa Supabase] Network connection to Supabase unavailable when syncing message; keeping local copy:", finalError.message);
+        return false;
+      }
+
       console.warn("⚠️ [Nexa Supabase WARNING] Initial message upsert failed, code:", finalError.code, "msg:", finalError.message);
 
       // Fallback 1: Standard payload without complex JSON metadata
@@ -637,6 +669,10 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         console.log("✅ [Nexa Supabase SUCCESS] Message inserted with standard payload!");
         return true;
       }
+      if (isFetchOrNetworkError(fb.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during message fallback sync:", fb.error.message);
+        return false;
+      }
 
       // Fallback 2: Basic payload with user_id and timestamp
       const basicPayload: any = {
@@ -651,6 +687,10 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
       if (!fb.error) {
         console.log("✅ [Nexa Supabase SUCCESS] Basic fallback message inserted successfully!");
         return true;
+      }
+      if (isFetchOrNetworkError(fb.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during message fallback sync:", fb.error.message);
+        return false;
       }
 
       // Fallback 3: Basic payload with created_at instead of timestamp
@@ -667,6 +707,10 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         console.log("✅ [Nexa Supabase SUCCESS] Basic created_at message inserted successfully!");
         return true;
       }
+      if (isFetchOrNetworkError(fb.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during message fallback sync:", fb.error.message);
+        return false;
+      }
 
       // Fallback 4: Minimal payload with chat_id
       const minimalPayload: any = {
@@ -679,6 +723,10 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
       if (!fb.error) {
         console.log("✅ [Nexa Supabase SUCCESS] Minimal fallback message inserted successfully!");
         return true;
+      }
+      if (isFetchOrNetworkError(fb.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during message fallback sync:", fb.error.message);
+        return false;
       }
 
       // Fallback 5: Minimal payload with conversation_id
@@ -693,6 +741,10 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         console.log("✅ [Nexa Supabase SUCCESS] Conversation_id minimal message inserted successfully!");
         return true;
       }
+      if (isFetchOrNetworkError(fb.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during message fallback sync:", fb.error.message);
+        return false;
+      }
 
       // Fallback 6: Direct insert
       const directInsert = await supabase.from("messages").insert(minimalPayload).select();
@@ -700,15 +752,27 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         console.log("✅ [Nexa Supabase SUCCESS] Direct insert message succeeded!");
         return true;
       }
+      if (isFetchOrNetworkError(directInsert.error)) {
+        console.warn("[Nexa Supabase] Network unavailable during direct message insert:", directInsert.error.message);
+        return false;
+      }
 
-      console.error("❌ [Nexa Supabase FINAL ERROR] Unable to insert message into 'messages' table:", finalError?.message);
+      if (isMissingTableError(finalError)) {
+        console.warn("[Nexa Supabase] 'messages' table unavailable in schema cache:", finalError?.message);
+      } else {
+        console.error("❌ [Nexa Supabase FINAL ERROR] Unable to insert message into 'messages' table:", finalError?.message);
+      }
       return false;
     }
 
     console.log("✅ [Nexa Supabase SUCCESS] Message inserted/upserted into 'messages' table!");
     return true;
   } catch (err: any) {
-    console.error("❌ [Nexa Supabase UNCAUGHT EXCEPTION] Exception during message sync:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network exception during message sync:", err?.message || err);
+    } else {
+      console.error("❌ [Nexa Supabase UNCAUGHT EXCEPTION] Exception during message sync:", err);
+    }
     return false;
   }
 }
@@ -983,7 +1047,11 @@ export async function fetchChatsFromSupabase(userEmail: string, userId?: string)
       const { data: fallbackData, error: fallbackError } = await fallbackQuery.order("updated_at", { ascending: false });
       if (fallbackError) {
         if (!isMissingTableError(fallbackError)) {
-          console.error("[Nexa Supabase] Fallback fetch error:", fallbackError.message);
+          if (isFetchOrNetworkError(fallbackError)) {
+            console.warn("[Nexa Supabase] Network unavailable when fetching chats:", fallbackError.message);
+          } else {
+            console.error("[Nexa Supabase] Fallback fetch error:", fallbackError.message);
+          }
         }
         return [];
       }
@@ -1019,7 +1087,11 @@ export async function fetchChatsFromSupabase(userEmail: string, userId?: string)
       };
     }) as ChatSession[];
   } catch (err) {
-    console.error("[Nexa Supabase] Failed to fetch chats:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable when fetching chats:", (err as any)?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to fetch chats:", err);
+    }
     return [];
   }
 }
@@ -1124,7 +1196,11 @@ export async function fetchDeletedChatsFromSupabase(userEmail: string, userId?: 
 
     return Object.values(resultsMap);
   } catch (err) {
-    console.error("[Nexa Supabase] Failed to fetch deleted chats:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable when fetching deleted chats:", (err as any)?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to fetch deleted chats:", err);
+    }
     return [];
   }
 }
@@ -1146,7 +1222,11 @@ export async function fetchAllChatsWithMessagesFromSupabase(userEmail: string, u
             messages: msgs
           };
         } catch (err) {
-          console.error("[Nexa Supabase] Failed to load messages for chat:", chat.id, err);
+          if (isFetchOrNetworkError(err)) {
+            console.warn("[Nexa Supabase] Network unavailable loading messages for chat:", chat.id);
+          } else {
+            console.error("[Nexa Supabase] Failed to load messages for chat:", chat.id, err);
+          }
           return chat;
         }
       })
@@ -1154,7 +1234,11 @@ export async function fetchAllChatsWithMessagesFromSupabase(userEmail: string, u
 
     return chatsWithMessages;
   } catch (err) {
-    console.error("[Nexa Supabase] Failed to fetch all chats with messages:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable loading chats with messages:", (err as any)?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to fetch all chats with messages:", err);
+    }
     return [];
   }
 }
@@ -1334,7 +1418,11 @@ export async function softDeleteChatInSupabase(
     console.log("[Nexa Supabase] ✅ Soft delete completed successfully for chat:", chatId);
     return { success: true, data: fullDeletedRecord };
   } catch (err: any) {
-    console.error("[Nexa Supabase] Failed to soft delete chat in Supabase:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable during soft delete:", err?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to soft delete chat in Supabase:", err);
+    }
     return { success: false, error: err?.message || String(err) };
   }
 }
@@ -1352,6 +1440,11 @@ export async function restoreChatInSupabase(
   userEmail?: string
 ): Promise<{ success: boolean; error?: string; data?: any }> {
   if (!chatId) return { success: false, error: "Missing chatId" };
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    console.warn("[Nexa Supabase] Browser is offline; skipping Supabase restore for chat:", chatId);
+    return { success: false, error: "Offline" };
+  }
 
   try {
     const effectiveUserId = userId || (restoredChat as any)?.userId || "guest";
@@ -1387,6 +1480,10 @@ export async function restoreChatInSupabase(
       .select("*");
 
     if (chatUpdateErr) {
+      if (isFetchOrNetworkError(chatUpdateErr)) {
+        console.warn("[Nexa Supabase] Network unavailable restoring chat in Supabase:", chatUpdateErr.message);
+        return { success: false, error: chatUpdateErr.message };
+      }
       console.warn("[Nexa Supabase] Restore update to public.chats returned error:", chatUpdateErr.message);
     }
 
@@ -1417,7 +1514,11 @@ export async function restoreChatInSupabase(
         .select("*");
 
       if (upsertErr) {
-        console.error("[Nexa Supabase] Restore upsert fallback failed:", upsertErr.message);
+        if (isFetchOrNetworkError(upsertErr)) {
+          console.warn("[Nexa Supabase] Network unavailable during restore upsert:", upsertErr.message);
+        } else {
+          console.error("[Nexa Supabase] Restore upsert fallback failed:", upsertErr.message);
+        }
         return { success: false, error: upsertErr.message };
       }
       finalRow = upsertRows?.[0];
@@ -1431,14 +1532,18 @@ export async function restoreChatInSupabase(
       .maybeSingle();
 
     if (verifyErr || !verifyRow) {
-      console.error("[Nexa Supabase] Verification SELECT failed after restore:", verifyErr?.message);
+      if (isFetchOrNetworkError(verifyErr)) {
+        console.warn("[Nexa Supabase] Network unavailable verifying restored chat:", verifyErr?.message);
+      } else {
+        console.error("[Nexa Supabase] Verification SELECT failed after restore:", verifyErr?.message);
+      }
       return { success: false, error: verifyErr?.message || "Verification SELECT failed" };
     }
 
     console.log("[Nexa Supabase] Post-restore verified row in public.chats:", verifyRow);
 
     if (verifyRow.is_deleted !== false || verifyRow.deleted_at !== null || verifyRow.auto_delete_at !== null) {
-      console.error("[Nexa Supabase] Warning: DB row still had deleted flags, forcing clean update...");
+      console.warn("[Nexa Supabase] Warning: DB row still had deleted flags, forcing clean update...");
       await supabase
         .from("chats")
         .update({ is_deleted: false, deleted_at: null, auto_delete_at: null, updated_at: nowIso })
@@ -1481,7 +1586,11 @@ export async function restoreChatInSupabase(
     console.log("[Nexa Supabase] ✅ Chat restored successfully and verified in Supabase:", chatId);
     return { success: true, data: verifyRow };
   } catch (err: any) {
-    console.error("[Nexa Supabase] Failed to restore chat in Supabase:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable restoring chat in Supabase:", err?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to restore chat in Supabase:", err);
+    }
     return { success: false, error: err?.message || String(err) };
   }
 }
@@ -1548,14 +1657,22 @@ export async function deleteChatFromSupabase(
       .eq("id", chatId);
 
     if (error) {
-      console.error("[Nexa Supabase] Error deleting chat from public.chats:", error.message);
+      if (isFetchOrNetworkError(error)) {
+        console.warn("[Nexa Supabase] Network unavailable deleting chat from public.chats:", error.message);
+      } else {
+        console.error("[Nexa Supabase] Error deleting chat from public.chats:", error.message);
+      }
       return { success: false, error: error.message };
     }
 
     console.log("[Nexa Supabase] ✅ Chat successfully deleted from public.chats:", chatId);
     return { success: true };
   } catch (err: any) {
-    console.error("[Nexa Supabase] Failed to delete chat from Supabase:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable deleting chat from Supabase:", err?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to delete chat from Supabase:", err);
+    }
     return { success: false, error: err?.message || String(err) };
   }
 }
@@ -1574,6 +1691,8 @@ export async function deleteMessageFromSupabase(messageId: string): Promise<bool
     if (error) {
       if (isMissingTableError(error)) {
         console.warn("[Nexa Supabase] Table does not exist or not found in schema cache.");
+      } else if (isFetchOrNetworkError(error)) {
+        console.warn("[Nexa Supabase] Network unavailable deleting message:", error.message);
       } else {
         console.error("[Nexa Supabase] Error deleting message from Supabase:", error.message);
       }
@@ -1581,7 +1700,11 @@ export async function deleteMessageFromSupabase(messageId: string): Promise<bool
     }
     return true;
   } catch (err) {
-    console.error("[Nexa Supabase] Failed to delete message from Supabase:", err);
+    if (isFetchOrNetworkError(err)) {
+      console.warn("[Nexa Supabase] Network unavailable deleting message from Supabase:", (err as any)?.message || err);
+    } else {
+      console.error("[Nexa Supabase] Failed to delete message from Supabase:", err);
+    }
     return false;
   }
 }

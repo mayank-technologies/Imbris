@@ -47,6 +47,8 @@ export interface Message {
   content: string;
   timestamp: string;
   engineId?: NexaEngineId;
+  providerUsed?: "gemini" | "anthropic";
+  modelUsed?: string;
   sources?: GroundingSource[];
   factCheck?: FactCheckDetails;
   researchReport?: DeepResearchReport;
@@ -136,6 +138,7 @@ export interface AppSettings {
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
   defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  aiProvider?: "auto" | "gemini" | "anthropic";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;

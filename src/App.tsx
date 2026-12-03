@@ -78,7 +78,7 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { ConversationHeaderMenu } from "./components/ConversationHeaderMenu";
-import { supabase, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase } from "./utils/supabaseClient";
+import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
@@ -653,6 +653,7 @@ export default function App() {
           voiceSpeed: 1.0, 
           voiceLanguage: "en-US", 
           renderingSpeed: "turbo",
+          aiProvider: "auto",
           ...parsed 
         };
       }
@@ -669,6 +670,7 @@ export default function App() {
       isAdminVerified: false,
       soundEffectsActive: true,
       defaultAiMode: "general",
+      aiProvider: "auto",
       voiceSetting: "optimal-google",
       voiceAutoSend: true,
       voiceAutoPlay: true,
@@ -677,6 +679,26 @@ export default function App() {
       renderingSpeed: "turbo",
     };
   });
+
+  const [availableProviders, setAvailableProviders] = useState<{ gemini: boolean; anthropic: boolean }>({
+    gemini: true,
+    anthropic: true,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ai/providers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.gemini === "boolean" && typeof data.anthropic === "boolean") {
+          setAvailableProviders({ gemini: data.gemini, anthropic: data.anthropic });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const settingsRef = useRef(settings);
 
@@ -999,7 +1021,7 @@ export default function App() {
       recentErrors: [
         {
           id: "err-201a",
-          message: "Gemini rate quota threshold limit close warning",
+          message: "Dual-provider quota threshold limit close warning",
           engine: "Imbris Core Engine",
           timestamp: "2026-06-08T06:14:02Z",
           severity: "low" as const,
@@ -1099,20 +1121,27 @@ export default function App() {
           }
         }
 
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          return;
+        }
         console.log("[Nexa Client Background Sync] 📤 Syncing chat summary:", chatToSync.id, {
           isPinned: chatToSync.isPinned,
           pinOrder: chatToSync.pinOrder
         });
         const success = await syncChatToSupabase(chatToSync, email, uid);
-        if (!success && retries > 0) {
+        if (!success && retries > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
           console.warn(`[Nexa Sync] Chat sync failed for ${chatToSync.id}. Retrying in 2s... (${retries} retries left)`);
           setTimeout(() => syncChatSummaryToSupabase(chatToSync, retries - 1), 2000);
         } else if (success) {
           console.log("[Nexa Client Background Sync] ✅ Synced chat summary:", chatToSync.id);
         }
       } catch (e) {
-        console.error("[Nexa Client Background Sync] ❌ Failed to sync chat summary:", e);
-        if (retries > 0) {
+        if (isFetchOrNetworkError(e)) {
+          console.warn("[Nexa Client Background Sync] Network unavailable syncing chat summary:", (e as any)?.message || e);
+        } else {
+          console.error("[Nexa Client Background Sync] ❌ Failed to sync chat summary:", e);
+        }
+        if (retries > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
           setTimeout(() => syncChatSummaryToSupabase(chat, retries - 1), 2000);
         }
       }
@@ -1122,10 +1151,13 @@ export default function App() {
   const syncMessageSummaryToSupabase = (chatId: string, message: Message, retries = 2) => {
     (async () => {
       try {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          return;
+        }
         const effectiveUserId = user?.uid || "guest";
         console.log("[Nexa Client Background Sync] 🚀 Syncing message:", message?.id);
         const result = await syncMessageToSupabase(chatId, message, effectiveUserId);
-        if (!result && retries > 0) {
+        if (!result && retries > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
           console.warn(`[Nexa Sync] Message sync failed for ${message?.id}. Retrying in 2s... (${retries} retries left)`);
           setTimeout(() => syncMessageSummaryToSupabase(chatId, message, retries - 1), 2000);
         } else if (result) {
@@ -1143,8 +1175,12 @@ export default function App() {
           })
         }).catch((e) => console.warn("[Nexa Client] API share sync-messages failed non-blockingly:", e));
       } catch (e) {
-        console.error("[Nexa Client Background Sync] ❌ Exception in syncMessageSummaryToSupabase:", e);
-        if (retries > 0) {
+        if (isFetchOrNetworkError(e)) {
+          console.warn("[Nexa Client Background Sync] Network unavailable syncing message:", (e as any)?.message || e);
+        } else {
+          console.error("[Nexa Client Background Sync] ❌ Exception in syncMessageSummaryToSupabase:", e);
+        }
+        if (retries > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
           setTimeout(() => syncMessageSummaryToSupabase(chatId, message, retries - 1), 2000);
         }
       }
@@ -1157,7 +1193,11 @@ export default function App() {
       const res = await fetch("/api/generate-title", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, response }),
+        body: JSON.stringify({
+          prompt,
+          response,
+          aiProvider: settingsRef.current.aiProvider || "auto",
+        }),
       });
       const data = await res.json();
       if (data && data.title) {
@@ -2551,7 +2591,11 @@ export default function App() {
     console.log("[Nexa Restore] Restoring chat in Supabase:", cleanId, "effectiveUserId:", effectiveUserId);
     const restoreResult = await restoreChatInSupabase(cleanId, restoredSession, effectiveUserId, effectiveEmail);
     if (!restoreResult.success) {
-      console.error("[Nexa Restore] Supabase restore failed:", restoreResult.error);
+      if (isFetchOrNetworkError(restoreResult.error)) {
+        console.warn("[Nexa Restore] Network unavailable restoring chat in Supabase:", restoreResult.error);
+      } else {
+        console.error("[Nexa Restore] Supabase restore failed:", restoreResult.error);
+      }
     } else {
       console.log("[Nexa Restore] ✅ Supabase restore verified successfully:", restoreResult.data);
     }
@@ -3315,6 +3359,7 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
+        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
@@ -3335,6 +3380,8 @@ export default function App() {
         content: "",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         engineId: data.engineId || "core",
+        providerUsed: data.providerUsed,
+        modelUsed: data.modelUsed,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
@@ -3516,7 +3563,10 @@ export default function App() {
       if (!msg) return;
 
       const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
-      const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: gemini-3.6-flash\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
+      const engineHostLabel = `${msg.modelUsed || "Gemini 4 Hydrogen + Claude Sonnet 5.5"}${
+        msg.providerUsed ? ` (${msg.providerUsed === "anthropic" ? "Anthropic" : "Google Gemini"})` : ""
+      }`;
+      const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: ${engineHostLabel}\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
       
       const blob = new Blob([fileContent], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -3650,6 +3700,7 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
+        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
@@ -3671,6 +3722,8 @@ export default function App() {
         content: "",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         engineId: data.engineId || "core",
+        providerUsed: data.providerUsed,
+        modelUsed: data.modelUsed,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
@@ -4162,11 +4215,12 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
+        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
-      // 3. IMMEDIATELY start Gemini API request without waiting for database operations
-      const tGeminiRequestStarted = performance.now(); // 3. GEMINI REQUEST STARTED
+      // 3. IMMEDIATELY start AI API request without waiting for database operations
+      const tGeminiRequestStarted = performance.now(); // 3. AI REQUEST STARTED
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4184,7 +4238,7 @@ export default function App() {
         `↓\n` +
         `USER MESSAGE RENDERED: +${(tUserMsgRendered - tClick).toFixed(2)} ms\n` +
         `↓\n` +
-        `GEMINI REQUEST STARTED: +${(tGeminiRequestStarted - tClick).toFixed(2)} ms (Delta from render: ${(tGeminiRequestStarted - tUserMsgRendered).toFixed(2)} ms)\n` +
+        `AI REQUEST STARTED: +${(tGeminiRequestStarted - tClick).toFixed(2)} ms (Delta from render: ${(tGeminiRequestStarted - tUserMsgRendered).toFixed(2)} ms)\n` +
         `↓\n` +
         `FIRST TOKEN RECEIVED: +${(tFirstTokenReceived - tClick).toFixed(2)} ms (API latency: ${(tFirstTokenReceived - tGeminiRequestStarted).toFixed(2)} ms)\n` +
         `↓\n` +
@@ -4208,6 +4262,8 @@ export default function App() {
         content: "",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         engineId: data.engineId || "core",
+        providerUsed: data.providerUsed,
+        modelUsed: data.modelUsed,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
@@ -5330,6 +5386,43 @@ export default function App() {
               </AnimatePresence>
             </form>
 
+            <div className="mt-2 px-1 flex items-center justify-between gap-3">
+              <div
+                className="inline-flex items-center rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-100/80 dark:bg-[#0d1527] p-0.5 shrink-0"
+                role="group"
+                aria-label="AI provider selector"
+              >
+                {([
+                  { id: "auto", label: "Auto", disabled: false },
+                  { id: "gemini", label: "Gemini", disabled: !availableProviders.gemini },
+                  { id: "anthropic", label: "Claude", disabled: !availableProviders.anthropic },
+                ] as const).map((opt) => {
+                  const isActive = (settings.aiProvider || "auto") === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={opt.disabled}
+                      onClick={() => handleUpdateSettings({ aiProvider: opt.id })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        isActive
+                          ? "bg-white dark:bg-[#162038] text-[#C96A3D] dark:text-[#e08256] shadow-sm font-semibold"
+                          : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                {(settings.aiProvider || "auto") === "auto"
+                  ? "Smart routing · Gemini for search, Claude for reasoning & writing"
+                  : (settings.aiProvider || "auto") === "gemini"
+                  ? "Gemini primary · Claude automatic backup"
+                  : "Claude primary · Gemini automatic backup"}
+              </span>
+            </div>
 
           </div>
           </>
@@ -5437,6 +5530,7 @@ export default function App() {
           setPremiumSource("settings");
           setShowPremium(true);
         }}
+        availableProviders={availableProviders}
       />
 
       <AboutModal
