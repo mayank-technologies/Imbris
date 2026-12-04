@@ -138,7 +138,6 @@ export interface AppSettings {
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
   defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
-  aiProvider?: "auto" | "gemini" | "anthropic";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;

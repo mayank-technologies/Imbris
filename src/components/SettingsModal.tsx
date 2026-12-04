@@ -99,7 +99,6 @@ interface SettingsModalProps {
   onFilterChatsFromSearch?: (query: string) => void;
   onReRunSearchQuery?: (query: string) => void;
   onOpenPremium?: () => void;
-  availableProviders?: { gemini: boolean; anthropic: boolean };
 }
 
 interface NavItemConfig {
@@ -129,7 +128,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     id: "general",
     label: "General",
     group: "App",
-    keywords: "general language sound effects turbo speed default mode ai provider gemini anthropic claude routing camera photos docs mic permissions",
+    keywords: "general language sound effects turbo speed default mode camera photos docs mic permissions",
     icon: SettingsIcon,
   },
   {
@@ -323,7 +322,6 @@ export function SettingsModal({
   onFilterChatsFromSearch,
   onReRunSearchQuery,
   onOpenPremium,
-  availableProviders = { gemini: true, anthropic: true },
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("general");
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
@@ -1359,50 +1357,6 @@ export function SettingsModal({
                       <option value="writing">Creative Writing Expert</option>
                       <option value="quiz">Interactive MCQ Quiz Arena</option>
                     </select>
-                  </div>
-
-                  {/* AI Provider */}
-                  <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
-                        AI provider
-                      </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
-                        Smart routing across Gemini and Claude, or pick one manually.
-                      </div>
-                      <div className="text-[11.5px] text-slate-400 dark:text-slate-500 mt-1">
-                        {availableProviders.gemini ? "Gemini Ready" : "Gemini Not Set"} ·{" "}
-                        {availableProviders.anthropic ? "Claude Ready" : "Claude Not Set"}
-                      </div>
-                    </div>
-                    <div
-                      className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#0d1527] p-1 shrink-0 self-start sm:self-auto"
-                      role="group"
-                      aria-label="AI provider"
-                    >
-                      {([
-                        { id: "auto", label: "Auto", disabled: false },
-                        { id: "gemini", label: "Gemini", disabled: !availableProviders.gemini },
-                        { id: "anthropic", label: "Claude", disabled: !availableProviders.anthropic },
-                      ] as const).map((opt) => {
-                        const isActive = (settings.aiProvider || "auto") === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={opt.disabled}
-                            onClick={() => onUpdateSettings({ aiProvider: opt.id })}
-                            className={`px-3 py-1.5 rounded-lg text-[12.5px] font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                              isActive
-                                ? "bg-white dark:bg-[#162038] text-[#C96A3D] dark:text-[#e08256] shadow-sm font-semibold"
-                                : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   {/* Response Speed */}

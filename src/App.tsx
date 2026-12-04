@@ -653,7 +653,6 @@ export default function App() {
           voiceSpeed: 1.0, 
           voiceLanguage: "en-US", 
           renderingSpeed: "turbo",
-          aiProvider: "auto",
           ...parsed 
         };
       }
@@ -670,7 +669,6 @@ export default function App() {
       isAdminVerified: false,
       soundEffectsActive: true,
       defaultAiMode: "general",
-      aiProvider: "auto",
       voiceSetting: "optimal-google",
       voiceAutoSend: true,
       voiceAutoPlay: true,
@@ -679,26 +677,6 @@ export default function App() {
       renderingSpeed: "turbo",
     };
   });
-
-  const [availableProviders, setAvailableProviders] = useState<{ gemini: boolean; anthropic: boolean }>({
-    gemini: true,
-    anthropic: true,
-  });
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/ai/providers")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data && typeof data.gemini === "boolean" && typeof data.anthropic === "boolean") {
-          setAvailableProviders({ gemini: data.gemini, anthropic: data.anthropic });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const settingsRef = useRef(settings);
 
@@ -1196,7 +1174,6 @@ export default function App() {
         body: JSON.stringify({
           prompt,
           response,
-          aiProvider: settingsRef.current.aiProvider || "auto",
         }),
       });
       const data = await res.json();
@@ -3359,7 +3336,6 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
-        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
@@ -3700,7 +3676,6 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
-        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
@@ -4215,7 +4190,6 @@ export default function App() {
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
-        aiProvider: settingsRef.current.aiProvider || "auto",
         otherSessions: otherSessionsPayload,
       };
 
@@ -5386,44 +5360,6 @@ export default function App() {
               </AnimatePresence>
             </form>
 
-            <div className="mt-2 px-1 flex items-center justify-between gap-3">
-              <div
-                className="inline-flex items-center rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-100/80 dark:bg-[#0d1527] p-0.5 shrink-0"
-                role="group"
-                aria-label="AI provider selector"
-              >
-                {([
-                  { id: "auto", label: "Auto", disabled: false },
-                  { id: "gemini", label: "Gemini", disabled: !availableProviders.gemini },
-                  { id: "anthropic", label: "Claude", disabled: !availableProviders.anthropic },
-                ] as const).map((opt) => {
-                  const isActive = (settings.aiProvider || "auto") === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={opt.disabled}
-                      onClick={() => handleUpdateSettings({ aiProvider: opt.id })}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                        isActive
-                          ? "bg-white dark:bg-[#162038] text-[#C96A3D] dark:text-[#e08256] shadow-sm font-semibold"
-                          : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500 truncate">
-                {(settings.aiProvider || "auto") === "auto"
-                  ? "Smart routing · Gemini for search, Claude for reasoning & writing"
-                  : (settings.aiProvider || "auto") === "gemini"
-                  ? "Gemini primary · Claude automatic backup"
-                  : "Claude primary · Gemini automatic backup"}
-              </span>
-            </div>
-
           </div>
           </>
           )}
@@ -5530,7 +5466,6 @@ export default function App() {
           setPremiumSource("settings");
           setShowPremium(true);
         }}
-        availableProviders={availableProviders}
       />
 
       <AboutModal

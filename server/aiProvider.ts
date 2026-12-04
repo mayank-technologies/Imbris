@@ -106,47 +106,6 @@ export function getProviderAvailability(): { gemini: boolean; anthropic: boolean
   };
 }
 
-/**
- * Determines primary + backup provider order based on user preference and task type.
- * - "gemini": ["gemini", "anthropic"]
- * - "anthropic": ["anthropic", "gemini"]
- * - "auto": smart task routing:
- *   - Search / Deep Research / Fact Check / URLs -> Gemini first (Google Search grounding), Claude backup
- *   - Reasoning / Coding / Writing / Study / Quiz -> Claude Sonnet first, Gemini backup
- *   - General chat & titles -> Gemini first, Claude backup
- */
-function resolveProviderOrder(params: UnifiedGenerateParams): AIProviderName[] {
-  const { geminiKey, anthropicKey } = resolveProviderKeys();
-  const pref = normalizeProviderPreference(params.requestedProvider);
-
-  let desiredOrder: AIProviderName[];
-  if (pref === "gemini") {
-    desiredOrder = ["gemini", "anthropic"];
-  } else if (pref === "anthropic") {
-    desiredOrder = ["anthropic", "gemini"];
-  } else {
-    const isSearchHeavy =
-      Boolean(params.useSearch) ||
-      Boolean(params.hasUrls) ||
-      params.mode === "research" ||
-      params.mode === "factcheck";
-
-    const isClaudeSpecialty =
-      !isSearchHeavy &&
-      params.taskType !== "title" &&
-      (params.engineId === "reasoning" ||
-        params.mode === "writing" ||
-        params.mode === "study" ||
-        params.mode === "quiz");
-
-    desiredOrder = isClaudeSpecialty ? ["anthropic", "gemini"] : ["gemini", "anthropic"];
-  }
-
-  return desiredOrder.filter((provider) =>
-    provider === "gemini" ? Boolean(geminiKey) : Boolean(anthropicKey)
-  );
-}
-
 let cachedGeminiKey: string | null = null;
 let cachedGeminiClient: GoogleGenAI | null = null;
 
@@ -443,121 +402,178 @@ async function generateWithAnthropic(
   throw lastError || new Error("Failed to generate content with Anthropic Claude models.");
 }
 
-async function generateWithGemini(
-  apiKey: string,
-  params: UnifiedGenerateParams
-): Promise<UnifiedGenerateResult> {
-  const ai = getGeminiClient(apiKey);
-  const modelsToTry =
-    params.taskType === "title"
-      ? ["gemini-3.1-flash-lite", "gemini-4-hydrogen"]
-      : Array.from(
-          new Set([
-            params.preferredGeminiModel || "gemini-4-hydrogen",
-            "gemini-3.1-flash-lite",
-          ])
-        );
+export class DualProviderError extends Error {
+  geminiError?: string;
+  anthropicError?: string;
 
-  let lastError: any = null;
+  constructor(message: string, geminiError?: string, anthropicError?: string) {
+    super(message);
+    this.name = "DualProviderError";
+    this.geminiError = geminiError;
+    this.anthropicError = anthropicError;
+  }
+}
 
-  for (const model of modelsToTry) {
+function sanitizeProviderErrorMessage(err: any): string {
+  const raw = String(err?.message || err || "Unknown provider error").trim();
+  let formatted = raw;
+
+  // Extract readable nested JSON API error messages (e.g., Anthropic 400 or Gemini REST JSON)
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
     try {
-      console.info(`[Nexa Core Server] Querying Gemini model ${model}...`);
-      const config: any = {};
-
-      if (params.systemInstruction) {
-        config.systemInstruction = params.systemInstruction;
+      const parsed = JSON.parse(jsonMatch[0]);
+      const nestedMsg = parsed?.error?.message || parsed?.message;
+      if (typeof nestedMsg === "string" && nestedMsg.trim()) {
+        const statusPrefix = err?.status || err?.statusCode || raw.match(/^\d{3}/)?.[0];
+        formatted = statusPrefix ? `HTTP ${statusPrefix}: ${nestedMsg.trim()}` : nestedMsg.trim();
       }
-      if (params.useSearch) {
-        config.tools = [{ googleSearch: {} }];
-      }
-      if (params.responseSchema) {
-        config.responseMimeType = "application/json";
-        config.responseSchema = params.responseSchema;
-      }
-
-      if (model.includes("gemini-4")) {
-        if (params.turboMode !== false) {
-          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        }
-      } else if (model.includes("gemini-3")) {
-        if (params.turboMode !== false) {
-          config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-        }
-      }
-
-      const result = await ai.models.generateContent({
-        model,
-        contents: params.contents as any,
-        config,
-      });
-
-      const sources: GroundingSource[] = [];
-      const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
-      if (grounding) {
-        grounding.forEach((c: any) => {
-          if (c.web?.uri) {
-            sources.push({ title: c.web.title || c.web.uri, uri: c.web.uri });
-          }
-        });
-      }
-
-      return {
-        text: result.text || "",
-        provider: "gemini",
-        model,
-        sources,
-      };
-    } catch (err: any) {
-      lastError = err;
-      const errMsg = String(err?.message || err);
-      console.info(
-        `[Nexa Core Server Support] Gemini model ${model} failed: ${errMsg.substring(0, 150)}`
-      );
-      if (isAuthError(err)) {
-        throw err;
-      }
+    } catch {
+      // keep raw message if JSON parsing fails
     }
   }
 
-  throw lastError || new Error("Failed to generate content with Gemini models.");
+  // Never leak raw API keys or proxy placeholders in surfaced error strings
+  formatted = formatted
+    .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/sk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/__AISTUDIO_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]");
+
+  return formatted.length > 360 ? `${formatted.slice(0, 357)}...` : formatted;
+}
+
+async function generateGeminiSingleModel(
+  apiKey: string,
+  model: string,
+  params: UnifiedGenerateParams
+): Promise<UnifiedGenerateResult> {
+  const ai = getGeminiClient(apiKey);
+  console.info(`[Nexa Core Server] Querying Gemini model ${model}...`);
+  const config: any = {};
+
+  if (params.systemInstruction) {
+    config.systemInstruction = params.systemInstruction;
+  }
+  if (params.useSearch) {
+    config.tools = [{ googleSearch: {} }];
+  }
+  if (params.responseSchema) {
+    config.responseMimeType = "application/json";
+    config.responseSchema = params.responseSchema;
+  }
+
+  if (model.includes("gemini-4")) {
+    if (params.turboMode !== false) {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+  } else if (model.includes("gemini-3")) {
+    if (params.turboMode !== false) {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    }
+  }
+
+  const result = await ai.models.generateContent({
+    model,
+    contents: params.contents as any,
+    config,
+  });
+
+  const text = (result.text || "").trim();
+  if (!text) {
+    throw new Error(`Gemini model ${model} returned an empty response.`);
+  }
+
+  const sources: GroundingSource[] = [];
+  const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (grounding) {
+    grounding.forEach((c: any) => {
+      if (c.web?.uri) {
+        sources.push({ title: c.web.title || c.web.uri, uri: c.web.uri });
+      }
+    });
+  }
+
+  return {
+    text: result.text || "",
+    provider: "gemini",
+    model,
+    sources,
+  };
 }
 
 /**
- * Generates AI output across Gemini and Anthropic Claude using user preference,
- * task-aware smart routing (in "auto"), and automatic cross-provider backup failover.
+ * Generates AI output via a 3-stage resilient cascade:
+ * 1. Primary Gemini model
+ * 2. Instant failover to Anthropic Claude on any Gemini error or empty response
+ * 3. Secondary Gemini model fallback if Anthropic also fails (e.g., low credits) and Gemini was not an auth failure
  */
 export async function generateUnifiedContent(
   params: UnifiedGenerateParams
 ): Promise<UnifiedGenerateResult> {
   const { geminiKey, anthropicKey } = resolveProviderKeys();
-  const providerOrder = resolveProviderOrder(params);
 
-  if (providerOrder.length === 0) {
+  if (!geminiKey && !anthropicKey) {
     throw new Error(
       "Neither GEMINI_API_KEY nor ANTHROPIC_API_KEY is configured. Please add your API key(s) in Settings > Secrets or .env."
     );
   }
 
-  let lastError: any = null;
+  const primaryGeminiModel =
+    params.preferredGeminiModel ||
+    (params.taskType === "title" ? "gemini-3.1-flash-lite" : "gemini-4-hydrogen");
+  const secondaryGeminiModel =
+    primaryGeminiModel === "gemini-3.1-flash-lite" ? "gemini-4-hydrogen" : "gemini-3.1-flash-lite";
 
-  for (const provider of providerOrder) {
+  let geminiErrorMsg: string | undefined;
+  let anthropicErrorMsg: string | undefined;
+  let geminiAuthFailed = false;
+
+  // Stage 1: Primary Gemini model
+  if (geminiKey) {
     try {
-      if (provider === "gemini" && geminiKey) {
-        return await generateWithGemini(geminiKey, params);
-      }
-      if (provider === "anthropic" && anthropicKey) {
-        return await generateWithAnthropic(anthropicKey, params);
-      }
+      return await generateGeminiSingleModel(geminiKey, primaryGeminiModel, params);
     } catch (err: any) {
-      lastError = err;
+      geminiAuthFailed = isAuthError(err);
+      geminiErrorMsg = `${primaryGeminiModel} — ${sanitizeProviderErrorMessage(err)}`;
       console.info(
-        `[Nexa Core Server] Provider ${provider} unavailable (${String(err?.message || err).substring(0, 140)}).${
-          providerOrder.length > 1 ? " Failing over to backup provider..." : ""
+        `[Nexa Core Server] Gemini primary (${primaryGeminiModel}) failed: ${geminiErrorMsg}.${
+          anthropicKey ? " Failing over immediately to Anthropic Claude..." : ""
         }`
       );
     }
   }
 
-  throw lastError || new Error("All configured AI providers failed to respond.");
+  // Stage 2: Instant failover to Anthropic Claude
+  if (anthropicKey) {
+    try {
+      return await generateWithAnthropic(anthropicKey, params);
+    } catch (err: any) {
+      anthropicErrorMsg = sanitizeProviderErrorMessage(err);
+      console.info(`[Nexa Core Server] Anthropic Claude failed: ${anthropicErrorMsg}`);
+    }
+  }
+
+  // Stage 3: Secondary Gemini model rescue (when Anthropic failed/unavailable and Gemini key is not auth-rejected)
+  if (geminiKey && !geminiAuthFailed && secondaryGeminiModel !== primaryGeminiModel) {
+    try {
+      console.info(
+        `[Nexa Core Server] Trying secondary Gemini model (${secondaryGeminiModel}) as backup...`
+      );
+      return await generateGeminiSingleModel(geminiKey, secondaryGeminiModel, params);
+    } catch (err: any) {
+      const secondaryMsg = `${secondaryGeminiModel} — ${sanitizeProviderErrorMessage(err)}`;
+      geminiErrorMsg = geminiErrorMsg ? `${geminiErrorMsg}; ${secondaryMsg}` : secondaryMsg;
+      console.info(`[Nexa Core Server] Gemini secondary (${secondaryGeminiModel}) failed: ${secondaryMsg}`);
+    }
+  }
+
+  const combinedParts: string[] = [];
+  if (geminiErrorMsg) combinedParts.push(`Gemini: ${geminiErrorMsg}`);
+  if (anthropicErrorMsg) combinedParts.push(`Anthropic: ${anthropicErrorMsg}`);
+
+  throw new DualProviderError(
+    combinedParts.join(" | ") || "All configured AI providers failed to respond.",
+    geminiErrorMsg,
+    anthropicErrorMsg
+  );
 }

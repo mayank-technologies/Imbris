@@ -16,7 +16,6 @@ import {
   generateUnifiedContent,
   extractJsonFromText,
   getProviderAvailability,
-  normalizeProviderPreference,
   GroundingSource,
 } from "./server/aiProvider";
 
@@ -1098,11 +1097,8 @@ async function startServer() {
         quizDifficulty = "medium",
         personalizationContext = "",
         turboMode = true,
-        otherSessions = [],
-        aiProvider = "auto"
+        otherSessions = []
       } = req.body;
-
-      const requestedProvider = normalizeProviderPreference(aiProvider);
 
       if (!messages || messages.length === 0) {
         return res.status(400).json({ error: "No messages provided" });
@@ -1334,7 +1330,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           mode,
           engineId,
           hasUrls,
-          requestedProvider,
           preferredGeminiModel,
           contents,
           systemInstruction,
@@ -1384,7 +1379,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           mode,
           engineId,
           hasUrls,
-          requestedProvider,
           preferredGeminiModel,
           contents,
           systemInstruction,
@@ -1438,7 +1432,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
           mode,
           engineId,
           hasUrls,
-          requestedProvider,
           preferredGeminiModel,
           contents,
           systemInstruction,
@@ -1532,7 +1525,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
         mode,
         engineId,
         hasUrls,
-        requestedProvider,
         preferredGeminiModel,
         contents,
         systemInstruction,
@@ -1550,11 +1542,21 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
 
     } catch (err: any) {
       console.info("[Nexa Gateway Warning] AI Gateway Exception:", err?.message || err);
-      // Fallback clean mock-less response when API fails or Keys are absent
+      const reasonLines: string[] = [];
+      if (err?.geminiError) {
+        reasonLines.push(`- **Gemini Error:** ${err.geminiError}`);
+      }
+      if (err?.anthropicError) {
+        reasonLines.push(`- **Anthropic Backup Error:** ${err.anthropicError}`);
+      }
+      const reasonDetails =
+        reasonLines.length > 0
+          ? reasonLines.join("\n")
+          : `**Reason:** ${err?.message || "Unknown gateway timeout"}`;
+
       return res.status(200).json({
-        content: `### 🔴 System Alert\n\nImbris's secure core is active. The engine experienced a connectivity or configuration state issue.\n\n**Reason:** ${err.message || "Unknown gateway timeout"}\n\n*Please ensure your **GEMINI_API_KEY** and/or **ANTHROPIC_API_KEY** are configured in AI Studio's **Settings > Secrets** or in your environment '.env' file to unlock direct real-time answers.*`,
+        content: `### 🔴 System Alert\n\nImbris's secure core could not complete the request because the active AI provider(s) returned an error:\n\n${reasonDetails}\n\n*Please verify your **GEMINI_API_KEY** quota/validity and **ANTHROPIC_API_KEY** billing credits in AI Studio **Settings > Secrets** or your environment settings.*`,
         engineId: "core",
-        sources: [{ title: "Configure Keys", uri: "#" }]
       });
     }
   });
@@ -1562,7 +1564,7 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
   // Automated Title Generation from Prompt and Response
   app.post("/api/generate-title", async (req, res) => {
     try {
-      const { prompt, response, aiProvider = "auto" } = req.body;
+      const { prompt, response } = req.body;
       if (!prompt) {
         return res.status(400).json({ error: "No prompt provided" });
       }
@@ -1580,7 +1582,6 @@ ${res.isPrivateOrError ? `STATUS: Direct fetch blocked or failed (${res.errorMes
 
       const result = await generateUnifiedContent({
         taskType: "title",
-        requestedProvider: normalizeProviderPreference(aiProvider),
         preferredGeminiModel: "gemini-3.1-flash-lite",
         contents: [
           {
