@@ -52,3 +52,29 @@ export async function safeFetchJson<T = any>(
     };
   }
 }
+
+export async function safeParseJsonResponse<T = any>(response: Response): Promise<T> {
+  const rawText = await response.text();
+  if (!rawText || !rawText.trim()) {
+    throw new Error(`Server returned an empty response (HTTP ${response.status}).`);
+  }
+  try {
+    const parsed = JSON.parse(rawText) as T & { error?: string; content?: string };
+    if (!response.ok && !parsed?.content && parsed?.error) {
+      throw new Error(`HTTP ${response.status}: ${parsed.error}`);
+    }
+    return parsed;
+  } catch (err: any) {
+    if (err?.message?.startsWith(`HTTP ${response.status}:`)) {
+      throw err;
+    }
+    const cleanSnippet = rawText
+      .replace(/<[^>]*>?/gm, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .substring(0, 160);
+    throw new Error(
+      `Server returned a non-JSON response (HTTP ${response.status}): ${cleanSnippet || response.statusText || "Unknown server error"}`
+    );
+  }
+}

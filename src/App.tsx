@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { safeFetchJson } from "./utils/safeFetch";
+import { safeFetchJson, safeParseJsonResponse } from "./utils/safeFetch";
 import {
   Sparkles,
   Search,
@@ -1176,7 +1176,7 @@ export default function App() {
           response,
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJsonResponse(res);
       if (data && data.title) {
         const generatedTitle = data.title;
         console.log(`[Nexa Client] Setting automated title: "${generatedTitle}"`);
@@ -3346,7 +3346,7 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await safeParseJsonResponse(response);
 
       setIsLoading(false);
       setIsGenerating(true);
@@ -3686,7 +3686,7 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await safeParseJsonResponse(response);
 
       setIsLoading(false);
       setIsGenerating(true);
@@ -4202,7 +4202,7 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await safeParseJsonResponse(response);
       const tFirstTokenReceived = performance.now(); // 4. FIRST TOKEN RECEIVED
 
       // Print comprehensive pipeline timing report
