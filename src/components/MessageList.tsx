@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Edit2,
   Globe2,
-  Download,
   AlertCircle,
   Clock,
   Sparkles,
@@ -345,22 +344,44 @@ export function MessageList({
             ) : (
               // USER MESSAGE BOX (for user messages - inside a distinct premium box bubble)
               <div className="bg-slate-100 dark:bg-[#1a243a] text-slate-700 dark:text-slate-100 px-5 py-4 rounded-2xl rounded-tr-none border border-slate-200/55 dark:border-slate-800/80 shadow-xs mt-2 relative w-full self-end leading-relaxed" id={`user-msg-box-${msg.id}`}>
-                <div className="space-y-4 text-xs font-normal">
-                  {/* Attachment if present in box */}
+                <div className="space-y-3 text-xs font-normal">
+                  {/* Inline Image Preview or File Chip */}
                   {msg.attachment && (
-                    <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-slate-900 border border-slate-200/10 rounded-xl max-w-xs mb-2">
-                      <div className="p-1.5 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/25 rounded-lg shrink-0">
-                        <Link className="w-3.5 h-3.5 text-[#C96A3D]" />
+                    msg.attachment.type === "image" && (msg.attachment.dataUrl || msg.attachment.signedUrl) ? (
+                      <div className="space-y-1.5">
+                        <div className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-white/60 dark:bg-slate-900/60">
+                          <img
+                            src={msg.attachment.dataUrl || msg.attachment.signedUrl}
+                            alt={msg.attachment.name || "Attached image"}
+                            referrerPolicy="no-referrer"
+                            className="max-h-56 w-auto object-contain block"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="truncate max-w-[200px]">{msg.attachment.name}</span>
+                          {msg.attachment.size && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">{msg.attachment.size}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-left select-none min-w-0">
-                        <h6 className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
-                          {msg.attachment.name}
-                        </h6>
-                        <span className="text-[8px] font-mono font-bold text-slate-400 bg-slate-50 dark:bg-slate-800 px-1 rounded-sm capitalize">
-                          {msg.attachment.type}
-                        </span>
+                    ) : (
+                      <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-slate-900 border border-slate-200/10 rounded-xl max-w-xs mb-2">
+                        <div className="p-1.5 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/25 rounded-lg shrink-0">
+                          <Link className="w-3.5 h-3.5 text-[#C96A3D]" />
+                        </div>
+                        <div className="text-left select-none min-w-0">
+                          <h6 className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
+                            {msg.attachment.name}
+                          </h6>
+                          <span className="text-[8px] font-mono font-bold text-slate-400 bg-slate-50 dark:bg-slate-800 px-1 rounded-sm capitalize">
+                            {msg.attachment.type}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )
                   )}
 
                   <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">

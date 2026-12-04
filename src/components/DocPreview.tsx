@@ -151,13 +151,13 @@ export function DocPreview({
         <div className="flex items-center gap-1">
           {attachment.type === "image" && attachment.dataUrl && (
             <div
-              className="p-1 rounded-full text-slate-400 hover:bg-slate-55 hover:text-slate-600 dark:hover:bg-slate-800 shrink-0 select-none overflow-hidden"
-              title="Preview Visual"
+              className="p-0.5 rounded-xl shrink-0 select-none overflow-hidden"
+              title="Image ready for vision analysis"
             >
               <img
                 src={attachment.dataUrl}
-                alt="Thumbnail"
-                className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
+                alt={attachment.name || "Attached image preview"}
+                className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
               />
             </div>
           )}

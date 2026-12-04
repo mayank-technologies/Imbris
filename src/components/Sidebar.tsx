@@ -54,7 +54,7 @@ interface SidebarProps {
   sessions: ChatSession[];
   activeSessionId: string;
   user: UserProfile;
-  activeMode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  activeMode: ChatSession["mode"];
   onSelectSession: (id: string) => void;
   onNewSession: (mode?: ChatSession["mode"]) => void;
   onDeleteSession: (id: string) => void;

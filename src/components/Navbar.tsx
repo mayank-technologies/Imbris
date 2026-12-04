@@ -5,12 +5,12 @@
 
 import { Sun, Moon, Sliders, Settings, LogIn, LogOut, HelpCircle, GraduationCap, Search, CheckSquare, PencilLine, CheckCircle, Menu } from "lucide-react";
 import { Logo } from "./Logo";
-import { UserProfile, AppSettings } from "../types";
+import { UserProfile, AppSettings, ChatSession } from "../types";
 
 interface NavbarProps {
   user: UserProfile;
   settings: AppSettings;
-  activeMode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  activeMode: ChatSession["mode"];
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onOpenAuth: () => void;

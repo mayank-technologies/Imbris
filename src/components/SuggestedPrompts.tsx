@@ -4,9 +4,10 @@
  */
 
 import { Search, BrainCircuit, Sparkles, Binary, CheckSquare, GraduationCap } from "lucide-react";
+import { ChatSession } from "../types";
 
 interface SuggestedPromptsProps {
-  onSelectPrompt: (prompt: string, mode: "general" | "research" | "study" | "factcheck" | "writing") => void;
+  onSelectPrompt: (prompt: string, mode: ChatSession["mode"]) => void;
 }
 
 export function SuggestedPrompts({ onSelectPrompt }: SuggestedPromptsProps) {
@@ -28,7 +29,7 @@ export function SuggestedPrompts({ onSelectPrompt }: SuggestedPromptsProps) {
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full" id="nexa-suggested-prompts">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full" id="nexa-suggested-prompts">
       {prompts.map((item, index) => (
         <button
           key={index}
