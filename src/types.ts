@@ -25,6 +25,8 @@ export interface DeepResearchReport {
   detailedFindings: string;
   keyInsights: string[];
   references: GroundingSource[];
+  grounded?: boolean;
+  groundingNote?: string;
 }
 
 export interface QuizQuestion {
@@ -49,6 +51,14 @@ export interface Message {
   engineId?: NexaEngineId;
   providerUsed?: "gemini" | "anthropic";
   modelUsed?: string;
+  fallbackUsed?: boolean;
+  grounded?: boolean;
+  groundingUnavailableReason?: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+  };
   sources?: GroundingSource[];
   factCheck?: FactCheckDetails;
   researchReport?: DeepResearchReport;
@@ -61,6 +71,7 @@ export interface Message {
     size: string;
     dataUrl?: string; // base64 representation
     textPreview?: string;
+    unreadableReason?: string;
     storagePath?: string;
     signedUrl?: string;
   };

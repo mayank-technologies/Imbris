@@ -368,18 +368,25 @@ export function MessageList({
                         </div>
                       </div>
                     ) : (
-                      <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-slate-900 border border-slate-200/10 rounded-xl max-w-xs mb-2">
-                        <div className="p-1.5 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/25 rounded-lg shrink-0">
-                          <Link className="w-3.5 h-3.5 text-[#C96A3D]" />
+                      <div className="space-y-1.5 mb-2">
+                        <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-slate-900 border border-slate-200/10 rounded-xl max-w-xs">
+                          <div className="p-1.5 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/25 rounded-lg shrink-0">
+                            <Link className="w-3.5 h-3.5 text-[#C96A3D]" />
+                          </div>
+                          <div className="text-left select-none min-w-0">
+                            <h6 className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
+                              {msg.attachment.name}
+                            </h6>
+                            <span className="text-[8px] font-mono font-bold text-slate-400 bg-slate-50 dark:bg-slate-800 px-1 rounded-sm capitalize">
+                              {msg.attachment.type}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-left select-none min-w-0">
-                          <h6 className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
-                            {msg.attachment.name}
-                          </h6>
-                          <span className="text-[8px] font-mono font-bold text-slate-400 bg-slate-50 dark:bg-slate-800 px-1 rounded-sm capitalize">
-                            {msg.attachment.type}
-                          </span>
-                        </div>
+                        {msg.attachment.unreadableReason && (
+                          <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-snug">
+                            {msg.attachment.unreadableReason}
+                          </p>
+                        )}
                       </div>
                     )
                   )}
@@ -395,7 +402,10 @@ export function MessageList({
             {isModel && (
               (() => {
                 const isSearchExpected = activeEngine === "research" || activeEngine === "factcheck" || (msg.content && (msg.content.toLowerCase().includes("search") || msg.content.toLowerCase().includes("grounding")));
-                const hasSources = msg.sources && msg.sources.length > 0;
+                const validSources = (msg.sources || []).filter(
+                  (src) => typeof src?.uri === "string" && /^https?:\/\//i.test(src.uri)
+                );
+                const hasSources = validSources.length > 0;
                 
                 if (!hasSources && !isSearchExpected) return null;
                 
@@ -409,7 +419,7 @@ export function MessageList({
                     >
                       <h6 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
                         <Globe2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 group-hover:animate-pulse" /> 
-                        {hasSources ? `Sources used to answer (${msg.sources.length})` : 'Sources Check'}
+                        {hasSources ? `Sources used to answer (${validSources.length})` : 'Sources Check'}
                       </h6>
                       <button className="flex items-center gap-1 text-[10px] font-semibold text-indigo-500 hover:text-indigo-600 dark:text-indigo-400 dark:hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 px-2 py-0.5 rounded-md transition-all">
                         {isExpanded ? (
@@ -424,13 +434,19 @@ export function MessageList({
                       </button>
                     </div>
 
-                    {!hasSources && isSearchExpected ? (
+                    {!hasSources && (isSearchExpected || msg.grounded === false) ? (
                       <div className="border border-amber-500/15 bg-amber-500/5 rounded-xl p-3 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
                         <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-semibold text-slate-700 dark:text-slate-200">No reliable public source was found for this information.</p>
+                          <p className="font-semibold text-slate-700 dark:text-slate-200">
+                            {msg.grounded === false || msg.groundingUnavailableReason
+                              ? "Live web search grounding was unavailable for this response."
+                              : "No verified public web citations were attached to this response."}
+                          </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                            We searched official documentation, government, and educational databases but couldn't verify a definitive public reference.
+                            {msg.groundingUnavailableReason
+                              ? "Web search quota limits prevented live retrieval on this turn, so this answer reflects model synthesis without verified live web sources."
+                              : "This answer was synthesized without attached live web citations; double-check time-sensitive claims against primary sources."}
                           </p>
                         </div>
                       </div>
@@ -439,7 +455,7 @@ export function MessageList({
                         {/* 1. COMPACT COLLAPSED VIEW (Row of cards) */}
                         {!isExpanded ? (
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                            {msg.sources!.map((src, idx) => {
+                            {validSources.map((src, idx) => {
                               const domain = getDomain(src.uri);
                               const { website } = getWebsiteNameAndPublisher(src.uri, src.title);
                               return (
@@ -477,7 +493,7 @@ export function MessageList({
                         ) : (
                           /* 2. EXPANDED DETAILED VIEW (Rich list cards) */
                           <div className="space-y-2">
-                            {msg.sources!.map((src, idx) => {
+                            {validSources.map((src, idx) => {
                               const domain = getDomain(src.uri);
                               const { website, publisher } = getWebsiteNameAndPublisher(src.uri, src.title);
                               const pubDate = extractDate(src.uri, src.title);

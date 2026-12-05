@@ -12,6 +12,7 @@ export interface DocumentAttachment {
   size: string;
   dataUrl?: string; // base64
   textPreview?: string;
+  unreadableReason?: string;
   storagePath?: string;
   signedUrl?: string;
 }
@@ -52,21 +53,39 @@ export function DocPreview({
 
   const processFile = (file: File) => {
     const fileType = file.name.split(".").pop()?.toLowerCase() || "";
+    const textExtensions = new Set([
+      "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "css",
+      "js", "jsx", "ts", "tsx", "py", "java", "c", "cpp", "h", "go", "rs",
+      "sql", "yaml", "yml", "toml", "ini", "env", "log", "sh"
+    ]);
     let systemType = "txt";
 
     if (["jpg", "jpeg", "png", "webp", "gif"].includes(fileType)) {
       systemType = "image";
-    } else if (["pdf"].includes(fileType)) {
+    } else if (fileType === "pdf") {
       systemType = "pdf";
     } else if (["docx", "doc"].includes(fileType)) {
       systemType = "docx";
     } else if (["ppt", "pptx"].includes(fileType)) {
       systemType = "ppt";
+    } else if (!textExtensions.has(fileType) && file.type && !file.type.startsWith("text/")) {
+      systemType = fileType || "file";
+    }
+
+    const maxInlineBytes = 10 * 1024 * 1024;
+    if ((systemType === "image" || systemType === "pdf") && file.size > maxInlineBytes) {
+      onUpload({
+        name: file.name,
+        type: systemType,
+        size: formatBytes(file.size),
+        unreadableReason: `${file.name} (${formatBytes(file.size)}) exceeds the 10 MB inline processing limit.`,
+      });
+      return;
     }
 
     const reader = new FileReader();
 
-    if (systemType === "image") {
+    if (systemType === "image" || systemType === "pdf") {
       reader.onload = (e) => {
         onUpload({
           name: file.name,
@@ -75,19 +94,33 @@ export function DocPreview({
           dataUrl: e.target?.result as string,
         });
       };
+      reader.onerror = () => {
+        onUpload({
+          name: file.name,
+          type: systemType,
+          size: formatBytes(file.size),
+          unreadableReason: `Failed to read ${file.name} in browser.`,
+        });
+      };
       reader.readAsDataURL(file);
-    } else {
-      // PDF or text doc content parsing simulation
+    } else if (textExtensions.has(fileType) || !fileType || file.type?.startsWith("text/")) {
       reader.onload = (e) => {
         const textStr = (e.target?.result as string) || "";
         onUpload({
           name: file.name,
           type: systemType,
           size: formatBytes(file.size),
-          textPreview: textStr.substring(0, 15000), // pass structured text preview as context
+          textPreview: textStr.substring(0, 15000),
         });
       };
       reader.readAsText(file);
+    } else {
+      onUpload({
+        name: file.name,
+        type: systemType,
+        size: formatBytes(file.size),
+        unreadableReason: `Binary document format (.${fileType}) cannot be parsed directly in the browser without text extraction. Export to PDF or TXT, or paste the relevant text.`,
+      });
     }
   };
 

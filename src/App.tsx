@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { safeFetchJson, safeParseJsonResponse } from "./utils/safeFetch";
+import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, ChatResponsePayload } from "./utils/safeFetch";
 import {
   Sparkles,
   Search,
@@ -15,7 +15,6 @@ import {
   Brain,
   Trash2,
   Bookmark,
-  Share2,
   FileText,
   Clock,
   Briefcase,
@@ -39,9 +38,6 @@ import {
   ThumbsUp,
   AlertTriangle,
   Square,
-  Check,
-  Copy,
-  Wifi,
   ChevronDown
 } from "lucide-react";
 import {
@@ -77,12 +73,81 @@ import { RecentlyDeleted } from "./components/RecentlyDeleted";
 import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
-import { ConversationHeaderMenu } from "./components/ConversationHeaderMenu";
+import { ChatSearchModal } from "./components/ChatSearchModal";
 import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
 import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
+
+function isTransientOrErrorContent(content?: string): boolean {
+  const trimmed = (content || "").trim();
+  if (!trimmed) return true;
+  return (
+    trimmed === "⏳ *Regenerating response...*" ||
+    trimmed.startsWith("### 🔴 System Alert") ||
+    trimmed.startsWith("### 🔴 Connection Error")
+  );
+}
+
+function buildFeedMessages(msgs: Message[], maxTurns = 24): Message[] {
+  const cleaned: Message[] = [];
+  let prevId: string | null = null;
+  for (const m of msgs) {
+    if (!m) continue;
+    if (m.id && m.id === prevId) continue;
+    if (m.role === "assistant" && isTransientOrErrorContent(m.content)) {
+      continue;
+    }
+    prevId = m.id || null;
+    cleaned.push(m);
+  }
+  const sliced = cleaned.slice(-maxTurns);
+  return sliced.map((msg, i) => {
+    if (!msg.attachment) return msg;
+    if (!msg.attachment.unreadableReason && i >= sliced.length - 2) {
+      return msg;
+    }
+    const { dataUrl: _omitted, ...lightAttachment } = msg.attachment;
+    return {
+      ...msg,
+      attachment: lightAttachment,
+    };
+  });
+}
+
+function buildOtherSessionsContext(
+  allSessions: ChatSession[],
+  activeChatId: string,
+  activeUser: any
+) {
+  const activeEmail =
+    activeUser && !activeUser.isGuest && typeof activeUser.email === "string"
+      ? activeUser.email.toLowerCase()
+      : null;
+
+  return allSessions
+    .filter((s) => {
+      if (!s || s.id === activeChatId || s.isDeleted || s.isArchived) return false;
+      if (!Array.isArray(s.messages) || s.messages.length === 0) return false;
+      const sessionEmail = typeof s.userEmail === "string" ? s.userEmail.toLowerCase() : "";
+      if (activeEmail) {
+        return !sessionEmail || sessionEmail === activeEmail;
+      }
+      return !sessionEmail || sessionEmail === "guest@nexa.ai";
+    })
+    .slice(0, 4)
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      mode: s.mode,
+      messages: s.messages
+        .filter((m) => !isTransientOrErrorContent(m.content))
+        .slice(-3)
+        .map((m) => ({ role: m.role, content: (m.content || "").slice(0, 600) })),
+    }))
+    .filter((s) => s.messages.length > 0);
+}
 
 function GoogleAuthBridgeView() {
   const [status, setStatus] = useState<"connecting" | "success" | "error">("connecting");
@@ -277,7 +342,8 @@ export default function App() {
     }
     return [];
   });
-  const [requestedSidebarSearch, setRequestedSidebarSearch] = useState<{
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const [searchModalSeed, setSearchModalSeed] = useState<{
     query: string;
     nonce: number;
   } | null>(null);
@@ -708,6 +774,18 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const handleSearchShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsMobileSidebarOpen(false);
+        setIsSearchModalOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
+
   // Auto-detect share links in URL (hash, search params, path)
   useEffect(() => {
     const handleUrlShareDetection = async () => {
@@ -1050,6 +1128,7 @@ export default function App() {
   const isJoiningSharedRef = useRef<boolean>(false);
   const pinMutationsRef = useRef<Map<string, { isPinned: boolean; pinOrder: number | null | undefined; updatedAt: number }>>(new Map());
   const deletedChatIdsRef = useRef<Set<string>>(new Set());
+  const titleGeneratingIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     sessionsRef.current = sessions;
@@ -1165,7 +1244,14 @@ export default function App() {
     })();
   };
 
-  const generateAndSetAutomatedTitle = async (chatId: string, prompt: string, response: string) => {
+  const generateAndSetAutomatedTitle = async (
+    chatId: string,
+    prompt: string,
+    response: string,
+    expectedInitialTitle?: string
+  ) => {
+    if (!chatId || titleGeneratingIdsRef.current.has(chatId)) return;
+    titleGeneratingIdsRef.current.add(chatId);
     try {
       console.log("[Nexa Client] Fetching automated title generation...");
       const res = await fetch("/api/generate-title", {
@@ -1176,13 +1262,24 @@ export default function App() {
           response,
         }),
       });
+      if (!res.ok) return;
       const data = await safeParseJsonResponse(res);
       if (data && data.title) {
-        const generatedTitle = data.title;
+        const generatedTitle = String(data.title).trim();
+        if (!generatedTitle) return;
         console.log(`[Nexa Client] Setting automated title: "${generatedTitle}"`);
         setSessions((prev) =>
           prev.map((s) => {
             if (s.id === chatId) {
+              const currentTitle = (s.title || "").trim();
+              const isStillAutoTitle =
+                !currentTitle ||
+                currentTitle === "New Session" ||
+                currentTitle === "New Chat" ||
+                (expectedInitialTitle && currentTitle === expectedInitialTitle);
+              if (!isStillAutoTitle) {
+                return s;
+              }
               const updatedChat = {
                 ...s,
                 title: generatedTitle,
@@ -1197,6 +1294,8 @@ export default function App() {
       }
     } catch (e) {
       console.error("[Nexa Client] Failed to generate automated title:", e);
+    } finally {
+      titleGeneratingIdsRef.current.delete(chatId);
     }
   };
 
@@ -3283,7 +3382,7 @@ export default function App() {
     if (idx === -1) return;
 
     // Get preceding messages up to index idx
-    const feedMessages = activeSession.messages.slice(0, idx).slice(-12);
+    const feedMessages = buildFeedMessages(activeSession.messages.slice(0, idx));
     if (feedMessages.length === 0) return;
 
     setIsLoading(true);
@@ -3318,18 +3417,18 @@ export default function App() {
     );
 
     try {
-      const otherSessionsPayload = sessions
-        .filter((s) => s.id !== activeSessionId && s.messages && s.messages.length > 0)
-        .map((s) => ({
-          id: s.id,
-          title: s.title,
-          mode: s.mode,
-          messages: s.messages.slice(-3).map((m) => ({ role: m.role, content: m.content })),
-        }));
+      const otherSessionsPayload = buildOtherSessionsContext(sessions, activeSessionId, user);
+
+      const wantsStream =
+        activeMode !== "research" &&
+        activeMode !== "quiz" &&
+        activeMode !== "factcheck";
 
       const payload = {
         messages: feedMessages,
         mode: activeMode,
+        selectedEngineId: activeSession.selectedEngineId || undefined,
+        stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
         quizTopic: activeMode === "quiz" ? quizTopic : "",
@@ -3346,18 +3445,58 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await safeParseJsonResponse(response);
+      let streamStarted = false;
+      const { streamed, data } = await consumeChatResponse(response, {
+        onMeta: (meta) => {
+          streamStarted = true;
+          setIsLoading(false);
+          setIsGenerating(true);
+          setSessions((prev) =>
+            prev.map((s) => {
+              if (s.id === activeSessionId) {
+                const updatedMsgs = [...s.messages];
+                updatedMsgs[idx] = {
+                  ...updatedMsgs[idx],
+                  content: "",
+                  timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                  engineId: (meta.engineId as NexaEngineId) || updatedMsgs[idx].engineId || "core",
+                  providerUsed: meta.providerUsed,
+                  modelUsed: meta.modelUsed,
+                };
+                return { ...s, messages: updatedMsgs };
+              }
+              return s;
+            })
+          );
+        },
+        onDelta: (_delta, accumulated) => {
+          if (!streamStarted) {
+            streamStarted = true;
+            setIsLoading(false);
+            setIsGenerating(true);
+          }
+          updateMessageContent(activeSessionId, msgId, accumulated);
+        },
+      });
 
       setIsLoading(false);
-      setIsGenerating(true);
+
+      const resolvedRegenContent = (data?.content || "").trim();
+      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+        throw new Error(data?.error || "Empty response received from Imbris core.");
+      }
 
       const updatedMsg: Message = {
         ...activeSession.messages[idx],
-        content: "",
+        content: streamed ? (data.content || "") : "",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        engineId: data.engineId || "core",
+        engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
+        fallbackUsed: data.fallbackUsed,
+        grounded: data.grounded,
+        groundingUnavailableReason: data.groundingUnavailableReason,
+        usage: data.usage,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
@@ -3379,75 +3518,87 @@ export default function App() {
         })
       );
 
-      // Start tokenized streaming
-      const fullContent = data.content || "";
-      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
-
-      if (speedSetting === "instant") {
-        updateMessageContent(msgId, fullContent);
+      if (streamed) {
         setIsGenerating(false);
-        const finalMsg = { ...updatedMsg, content: fullContent };
-        triggerVoiceIfNeeded(finalMsg);
-        syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+        triggerVoiceIfNeeded(updatedMsg);
+        syncMessageSummaryToSupabase(activeSessionId, updatedMsg);
         syncChatSummaryToSupabase({
           ...activeSession,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         });
       } else {
-        const tokens = fullContent.split(/(\s+)/);
-        let currentTokenIdx = 0;
-        let currentText = "";
+        setIsGenerating(true);
 
-        if (streamIntervalRef.current) {
-          clearInterval(streamIntervalRef.current);
-        }
+        // Start tokenized streaming
+        const fullContent = data.content || "";
+        const speedSetting = settingsRef.current.renderingSpeed || "turbo";
 
-        let intervalMs = 20;
-        let divisor = 80;
-        let minTokens = 1;
+        if (speedSetting === "instant") {
+          updateMessageContent(activeSessionId, msgId, fullContent);
+          setIsGenerating(false);
+          const finalMsg = { ...updatedMsg, content: fullContent };
+          triggerVoiceIfNeeded(finalMsg);
+          syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+          syncChatSummaryToSupabase({
+            ...activeSession,
+            updatedAt: new Date().toISOString()
+          });
+        } else {
+          const tokens = fullContent.split(/(\s+)/);
+          let currentTokenIdx = 0;
+          let currentText = "";
 
-        if (speedSetting === "slow") {
-          intervalMs = 30;
-          divisor = 100;
-          minTokens = 1;
-        } else if (speedSetting === "normal") {
-          intervalMs = 20;
-          divisor = 60;
-          minTokens = 1;
-        } else if (speedSetting === "fast") {
-          intervalMs = 12;
-          divisor = 30;
-          minTokens = 2;
-        } else if (speedSetting === "turbo") {
-          intervalMs = 8;
-          divisor = 12;
-          minTokens = 4;
-        }
-
-        streamIntervalRef.current = setInterval(() => {
-          if (currentTokenIdx >= tokens.length) {
+          if (streamIntervalRef.current) {
             clearInterval(streamIntervalRef.current);
-            streamIntervalRef.current = null;
-            setIsGenerating(false);
-
-            const finalMsg = { ...updatedMsg, content: fullContent };
-            triggerVoiceIfNeeded(finalMsg);
-
-            // Sync complete message to Supabase
-            syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-            syncChatSummaryToSupabase({
-              ...activeSession,
-              updatedAt: new Date().toISOString()
-            });
-          } else {
-            const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-              currentText += tokens[currentTokenIdx];
-              currentTokenIdx++;
-            }
-            updateMessageContent(msgId, currentText);
           }
-        }, intervalMs);
+
+          let intervalMs = 20;
+          let divisor = 80;
+          let minTokens = 1;
+
+          if (speedSetting === "slow") {
+            intervalMs = 30;
+            divisor = 100;
+            minTokens = 1;
+          } else if (speedSetting === "normal") {
+            intervalMs = 20;
+            divisor = 60;
+            minTokens = 1;
+          } else if (speedSetting === "fast") {
+            intervalMs = 12;
+            divisor = 30;
+            minTokens = 2;
+          } else if (speedSetting === "turbo") {
+            intervalMs = 8;
+            divisor = 12;
+            minTokens = 4;
+          }
+
+          streamIntervalRef.current = setInterval(() => {
+            if (currentTokenIdx >= tokens.length) {
+              clearInterval(streamIntervalRef.current);
+              streamIntervalRef.current = null;
+              setIsGenerating(false);
+
+              const finalMsg = { ...updatedMsg, content: fullContent };
+              triggerVoiceIfNeeded(finalMsg);
+
+              // Sync complete message to Supabase
+              syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+              syncChatSummaryToSupabase({
+                ...activeSession,
+                updatedAt: new Date().toISOString()
+              });
+            } else {
+              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
+              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+                currentText += tokens[currentTokenIdx];
+                currentTokenIdx++;
+              }
+              updateMessageContent(activeSessionId, msgId, currentText);
+            }
+          }, intervalMs);
+        }
       }
 
       // Track routing updates inside Admin Metric streams
@@ -3457,12 +3608,13 @@ export default function App() {
         totalQueriesToday: prev.totalQueriesToday + 1,
         engineRoutingStats: {
           ...prev.engineRoutingStats,
-          [routeId]: prev.engineRoutingStats[routeId as NexaEngineId] + 1,
+          [routeId]: (prev.engineRoutingStats[routeId as NexaEngineId] || 0) + 1,
         },
       }));
 
     } catch (err: any) {
       if (err.name === "AbortError" || err.message?.includes("aborted")) {
+        setIsGenerating(false);
         console.log("Regeneration aborted cleanly");
         return;
       }
@@ -3539,7 +3691,7 @@ export default function App() {
       if (!msg) return;
 
       const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
-      const engineHostLabel = `${msg.modelUsed || "Gemini 4 Hydrogen + Claude Sonnet 5.5"}${
+      const engineHostLabel = `${msg.modelUsed || "Gemini 4 Hydrogen"}${
         msg.providerUsed ? ` (${msg.providerUsed === "anthropic" ? "Anthropic" : "Google Gemini"})` : ""
       }`;
       const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: ${engineHostLabel}\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
@@ -3649,7 +3801,7 @@ export default function App() {
       })
     );
 
-    const feedMessages = updatedMsgs.slice(0, idx + 1).slice(-12);
+    const feedMessages = buildFeedMessages(updatedMsgs.slice(0, idx + 1));
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -3658,18 +3810,18 @@ export default function App() {
     abortControllerRef.current = controller;
 
     try {
-      const otherSessionsPayload = sessions
-        .filter((s) => s.id !== activeSessionId && s.messages && s.messages.length > 0)
-        .map((s) => ({
-          id: s.id,
-          title: s.title,
-          mode: s.mode,
-          messages: s.messages.slice(-3).map((m) => ({ role: m.role, content: m.content })),
-        }));
+      const otherSessionsPayload = buildOtherSessionsContext(sessions, activeSessionId, user);
+
+      const wantsStream =
+        activeMode !== "research" &&
+        activeMode !== "quiz" &&
+        activeMode !== "factcheck";
 
       const payload = {
         messages: feedMessages,
         mode: activeMode,
+        selectedEngineId: activeSession.selectedEngineId || undefined,
+        stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
         quizTopic: activeMode === "quiz" ? quizTopic : "",
@@ -3686,19 +3838,62 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await safeParseJsonResponse(response);
+      let streamStarted = false;
+      const { streamed, data } = await consumeChatResponse(response, {
+        onMeta: (meta) => {
+          streamStarted = true;
+          setIsLoading(false);
+          setIsGenerating(true);
+          setSessions((prev) =>
+            prev.map((s) => {
+              if (s.id === activeSessionId) {
+                const currentMsgs = [...s.messages];
+                const aIdx = currentMsgs.findIndex((m) => m.id === assistantId);
+                if (aIdx !== -1) {
+                  currentMsgs[aIdx] = {
+                    ...currentMsgs[aIdx],
+                    content: "",
+                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                    engineId: (meta.engineId as NexaEngineId) || currentMsgs[aIdx].engineId || "core",
+                    providerUsed: meta.providerUsed,
+                    modelUsed: meta.modelUsed,
+                  };
+                }
+                return { ...s, messages: currentMsgs };
+              }
+              return s;
+            })
+          );
+        },
+        onDelta: (_delta, accumulated) => {
+          if (!streamStarted) {
+            streamStarted = true;
+            setIsLoading(false);
+            setIsGenerating(true);
+          }
+          updateMessageContent(activeSessionId, assistantId, accumulated);
+        },
+      });
 
       setIsLoading(false);
-      setIsGenerating(true);
+
+      const resolvedEditContent = (data?.content || "").trim();
+      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+        throw new Error(data?.error || "Empty response received from Imbris core.");
+      }
 
       const updatedMsg: Message = {
         id: assistantId,
         role: "assistant",
-        content: "",
+        content: streamed ? (data.content || "") : "",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        engineId: data.engineId || "core",
+        engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
+        fallbackUsed: data.fallbackUsed,
+        grounded: data.grounded,
+        groundingUnavailableReason: data.groundingUnavailableReason,
+        usage: data.usage,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
@@ -3723,75 +3918,87 @@ export default function App() {
         })
       );
 
-      // Start tokenized streaming
-      const fullContent = data.content || "";
-      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
-
-      if (speedSetting === "instant") {
-        updateMessageContent(assistantId, fullContent);
+      if (streamed) {
         setIsGenerating(false);
-        const finalMsg = { ...updatedMsg, content: fullContent };
-        triggerVoiceIfNeeded(finalMsg);
-        syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+        triggerVoiceIfNeeded(updatedMsg);
+        syncMessageSummaryToSupabase(activeSessionId, updatedMsg);
         syncChatSummaryToSupabase({
           ...activeSession,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         });
       } else {
-        const tokens = fullContent.split(/(\s+)/);
-        let currentTokenIdx = 0;
-        let currentText = "";
+        setIsGenerating(true);
 
-        if (streamIntervalRef.current) {
-          clearInterval(streamIntervalRef.current);
-        }
+        // Start tokenized streaming
+        const fullContent = data.content || "";
+        const speedSetting = settingsRef.current.renderingSpeed || "turbo";
 
-        let intervalMs = 20;
-        let divisor = 80;
-        let minTokens = 1;
+        if (speedSetting === "instant") {
+          updateMessageContent(activeSessionId, assistantId, fullContent);
+          setIsGenerating(false);
+          const finalMsg = { ...updatedMsg, content: fullContent };
+          triggerVoiceIfNeeded(finalMsg);
+          syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+          syncChatSummaryToSupabase({
+            ...activeSession,
+            updatedAt: new Date().toISOString()
+          });
+        } else {
+          const tokens = fullContent.split(/(\s+)/);
+          let currentTokenIdx = 0;
+          let currentText = "";
 
-        if (speedSetting === "slow") {
-          intervalMs = 30;
-          divisor = 100;
-          minTokens = 1;
-        } else if (speedSetting === "normal") {
-          intervalMs = 20;
-          divisor = 60;
-          minTokens = 1;
-        } else if (speedSetting === "fast") {
-          intervalMs = 12;
-          divisor = 30;
-          minTokens = 2;
-        } else if (speedSetting === "turbo") {
-          intervalMs = 8;
-          divisor = 12;
-          minTokens = 4;
-        }
-
-        streamIntervalRef.current = setInterval(() => {
-          if (currentTokenIdx >= tokens.length) {
+          if (streamIntervalRef.current) {
             clearInterval(streamIntervalRef.current);
-            streamIntervalRef.current = null;
-            setIsGenerating(false);
-
-            const finalMsg = { ...updatedMsg, content: fullContent };
-            triggerVoiceIfNeeded(finalMsg);
-
-            // Sync the completed assistant message to Supabase
-            syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-            syncChatSummaryToSupabase({
-              ...activeSession,
-              updatedAt: new Date().toISOString()
-            });
-          } else {
-            const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-              currentText += tokens[currentTokenIdx];
-              currentTokenIdx++;
-            }
-            updateMessageContent(assistantId, currentText);
           }
-        }, intervalMs);
+
+          let intervalMs = 20;
+          let divisor = 80;
+          let minTokens = 1;
+
+          if (speedSetting === "slow") {
+            intervalMs = 30;
+            divisor = 100;
+            minTokens = 1;
+          } else if (speedSetting === "normal") {
+            intervalMs = 20;
+            divisor = 60;
+            minTokens = 1;
+          } else if (speedSetting === "fast") {
+            intervalMs = 12;
+            divisor = 30;
+            minTokens = 2;
+          } else if (speedSetting === "turbo") {
+            intervalMs = 8;
+            divisor = 12;
+            minTokens = 4;
+          }
+
+          streamIntervalRef.current = setInterval(() => {
+            if (currentTokenIdx >= tokens.length) {
+              clearInterval(streamIntervalRef.current);
+              streamIntervalRef.current = null;
+              setIsGenerating(false);
+
+              const finalMsg = { ...updatedMsg, content: fullContent };
+              triggerVoiceIfNeeded(finalMsg);
+
+              // Sync the completed assistant message to Supabase
+              syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+              syncChatSummaryToSupabase({
+                ...activeSession,
+                updatedAt: new Date().toISOString()
+              });
+            } else {
+              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
+              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+                currentText += tokens[currentTokenIdx];
+                currentTokenIdx++;
+              }
+              updateMessageContent(activeSessionId, assistantId, currentText);
+            }
+          }, intervalMs);
+        }
       }
 
       const routeId = data.engineId || "core";
@@ -3800,12 +4007,13 @@ export default function App() {
         totalQueriesToday: prev.totalQueriesToday + 1,
         engineRoutingStats: {
           ...prev.engineRoutingStats,
-          [routeId]: prev.engineRoutingStats[routeId as NexaEngineId] + 1,
+          [routeId]: (prev.engineRoutingStats[routeId as NexaEngineId] || 0) + 1,
         },
       }));
 
     } catch (err: any) {
       if (err.name === "AbortError" || err.message?.includes("aborted")) {
+        setIsGenerating(false);
         console.log("Edit prompt fetch aborted cleanly");
         return;
       }
@@ -3869,6 +4077,11 @@ export default function App() {
 
   const processUploadedFile = (file: File) => {
     const fileType = file.name.split(".").pop()?.toLowerCase() || "";
+    const textExtensions = new Set([
+      "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "css",
+      "js", "jsx", "ts", "tsx", "py", "java", "c", "cpp", "h", "go", "rs",
+      "sql", "yaml", "yml", "toml", "ini", "env", "log", "sh"
+    ]);
     const isImage = ["jpg", "jpeg", "png", "webp", "gif"].includes(fileType);
 
     if (isImage && !permissions.photos) {
@@ -3884,14 +4097,16 @@ export default function App() {
 
     let systemType = "txt";
 
-    if (["jpg", "jpeg", "png", "webp", "gif"].includes(fileType)) {
+    if (isImage) {
       systemType = "image";
-    } else if (["pdf"].includes(fileType)) {
+    } else if (fileType === "pdf") {
       systemType = "pdf";
     } else if (["docx", "doc"].includes(fileType)) {
       systemType = "docx";
     } else if (["ppt", "pptx"].includes(fileType)) {
       systemType = "ppt";
+    } else if (!textExtensions.has(fileType) && file.type && !file.type.startsWith("text/")) {
+      systemType = fileType || "file";
     }
 
     const formatBytes = (bytes: number): string => {
@@ -3902,9 +4117,21 @@ export default function App() {
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
     };
 
+    const maxInlineBytes = 10 * 1024 * 1024;
+    if ((systemType === "image" || systemType === "pdf") && file.size > maxInlineBytes) {
+      setAttachment({
+        name: file.name,
+        type: systemType,
+        size: formatBytes(file.size),
+        unreadableReason: `${file.name} (${formatBytes(file.size)}) exceeds the 10 MB inline processing limit.`,
+      });
+      playUiSound("file_uploaded");
+      return;
+    }
+
     const reader = new FileReader();
 
-    if (systemType === "image") {
+    if (systemType === "image" || systemType === "pdf") {
       reader.onload = (re) => {
         setAttachment({
           name: file.name,
@@ -3912,10 +4139,18 @@ export default function App() {
           size: formatBytes(file.size),
           dataUrl: re.target?.result as string,
         });
-        playUiSound("image_uploaded");
+        playUiSound(systemType === "image" ? "image_uploaded" : "file_uploaded");
+      };
+      reader.onerror = () => {
+        setAttachment({
+          name: file.name,
+          type: systemType,
+          size: formatBytes(file.size),
+          unreadableReason: `Failed to read ${file.name} in browser.`,
+        });
       };
       reader.readAsDataURL(file);
-    } else {
+    } else if (textExtensions.has(fileType) || !fileType || file.type?.startsWith("text/")) {
       reader.onload = (re) => {
         const textStr = (re.target?.result as string) || "";
         setAttachment({
@@ -3926,7 +4161,23 @@ export default function App() {
         });
         playUiSound("file_uploaded");
       };
+      reader.onerror = () => {
+        setAttachment({
+          name: file.name,
+          type: systemType,
+          size: formatBytes(file.size),
+          unreadableReason: `Failed to read ${file.name} as text.`,
+        });
+      };
       reader.readAsText(file);
+    } else {
+      setAttachment({
+        name: file.name,
+        type: systemType,
+        size: formatBytes(file.size),
+        unreadableReason: `Binary document format (.${fileType}) cannot be parsed directly in the browser without text extraction. Export to PDF or TXT, or paste the relevant text.`,
+      });
+      playUiSound("file_uploaded");
     }
   };
 
@@ -4168,22 +4419,29 @@ export default function App() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    const assistantMsgId = `ast-${Date.now()}`;
+    const assistantTimestamp = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    let assistantPlaceholderAdded = false;
+
     try {
       // Build stream payload context
-      const feedMessages = updatedParentChat.messages.slice(-12);
+      const feedMessages = buildFeedMessages(updatedParentChat.messages);
 
-      const otherSessionsPayload = sessions
-        .filter((s) => s.id !== targetChatId && s.messages && s.messages.length > 0)
-        .map((s) => ({
-          id: s.id,
-          title: s.title,
-          mode: s.mode,
-          messages: s.messages.slice(-3).map((m) => ({ role: m.role, content: m.content })),
-        }));
+      const otherSessionsPayload = buildOtherSessionsContext(sessions, targetChatId, user);
+
+      const wantsStream =
+        activeMode !== "research" &&
+        activeMode !== "quiz" &&
+        activeMode !== "factcheck";
 
       const payload = {
         messages: feedMessages,
         mode: activeMode,
+        selectedEngineId: currentSession?.selectedEngineId || undefined,
+        stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
         quizTopic: activeMode === "quiz" ? quizTopic : "",
@@ -4202,8 +4460,64 @@ export default function App() {
         signal: controller.signal,
       });
 
-      const data = await safeParseJsonResponse(response);
-      const tFirstTokenReceived = performance.now(); // 4. FIRST TOKEN RECEIVED
+      let firstTokenRecorded = false;
+      let tFirstTokenReceived = 0;
+
+      const ensureAssistantMessagePlaceholder = (
+        meta: Partial<ChatResponsePayload>,
+        initialContent: string
+      ) => {
+        if (assistantPlaceholderAdded) return;
+        assistantPlaceholderAdded = true;
+        setIsLoading(false);
+        setIsGenerating(true);
+
+        const placeholder: Message = {
+          id: assistantMsgId,
+          role: "assistant",
+          content: initialContent,
+          timestamp: assistantTimestamp,
+          engineId: (meta.engineId as NexaEngineId) || currentSession?.selectedEngineId || "core",
+          providerUsed: meta.providerUsed,
+          modelUsed: meta.modelUsed,
+        };
+
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === targetChatId
+              ? {
+                  ...s,
+                  messages: [...s.messages, placeholder],
+                  updatedAt: new Date().toISOString(),
+                }
+              : s
+          )
+        );
+      };
+
+      const { streamed, data } = await consumeChatResponse(response, {
+        onMeta: (meta) => {
+          ensureAssistantMessagePlaceholder(meta, "");
+        },
+        onDelta: (_delta, accumulated) => {
+          if (!firstTokenRecorded) {
+            firstTokenRecorded = true;
+            tFirstTokenReceived = performance.now();
+            try {
+              playUiSound("ai_response_start");
+            } catch (_) {}
+          }
+          if (!assistantPlaceholderAdded) {
+            ensureAssistantMessagePlaceholder({}, accumulated);
+          } else {
+            updateMessageContent(targetChatId, assistantMsgId, accumulated);
+          }
+        },
+      });
+
+      if (!tFirstTokenReceived) {
+        tFirstTokenReceived = performance.now(); // 4. FIRST TOKEN / RESPONSE RECEIVED
+      }
 
       // Print comprehensive pipeline timing report
       console.log(
@@ -4220,37 +4534,49 @@ export default function App() {
         "color: #06b6d4; font-weight: bold; font-size: 13px;"
       );
 
-      if (data.content?.includes("![") || data.engineId === "vision") {
-        try { playUiSound("image_generated"); } catch (_) {}
-      } else {
-        try { playUiSound("ai_response_start"); } catch (_) {}
+      if (!firstTokenRecorded) {
+        if (data.content?.includes("![") || data.engineId === "vision") {
+          try { playUiSound("image_generated"); } catch (_) {}
+        } else {
+          try { playUiSound("ai_response_start"); } catch (_) {}
+        }
       }
 
       setIsLoading(false);
-      setIsGenerating(true);
 
-      const assistantMsgId = `ast-${Date.now()}`;
+      const resolvedSubmitContent = (data?.content || "").trim();
+      if (!resolvedSubmitContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+        throw new Error(data?.error || "Empty response received from Imbris core.");
+      }
+
       const newAssistantMsg: Message = {
         id: assistantMsgId,
         role: "assistant",
-        content: "",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        engineId: data.engineId || "core",
+        content: streamed ? (data.content || "") : "",
+        timestamp: assistantTimestamp,
+        engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
+        fallbackUsed: data.fallbackUsed,
+        grounded: data.grounded,
+        groundingUnavailableReason: data.groundingUnavailableReason,
+        usage: data.usage,
         sources: data.sources || undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
       };
 
-      // Append assistant message placeholder
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === targetChatId) {
+            const exists = s.messages.some((m) => m.id === assistantMsgId);
+            const nextMsgs = exists
+              ? s.messages.map((m) => (m.id === assistantMsgId ? newAssistantMsg : m))
+              : [...s.messages, newAssistantMsg];
             return {
               ...s,
-              messages: [...s.messages, newAssistantMsg],
+              messages: nextMsgs,
               updatedAt: new Date().toISOString(),
             };
           }
@@ -4258,102 +4584,130 @@ export default function App() {
         })
       );
 
-      // 4. Stream AI response as soon as first token is received
       const fullContent = data.content || "";
       const speedSetting = settingsRef.current.renderingSpeed || "turbo";
       const isFirstAssistantResponse = currentSession ? currentSession.messages.length === 0 : true;
+      const expectedInitialTitle = promptToSend.substring(0, 36) + "...";
 
-      if (speedSetting === "instant") {
-        updateMessageContent(targetChatId, assistantMsgId, fullContent);
+      if (streamed) {
         setIsGenerating(false);
-        const finalMsg = { ...newAssistantMsg, content: fullContent };
-        triggerVoiceIfNeeded(finalMsg);
-        
-        // Non-blocking fire-and-forget sync
-        syncMessageSummaryToSupabase(targetChatId, finalMsg);
+        triggerVoiceIfNeeded(newAssistantMsg);
+
+        syncMessageSummaryToSupabase(targetChatId, newAssistantMsg);
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-          wsRef.current.send(JSON.stringify({
-            type: "message-sync",
-            chatId: targetChatId,
-            message: finalMsg
-          }));
+          wsRef.current.send(
+            JSON.stringify({
+              type: "message-sync",
+              chatId: targetChatId,
+              message: newAssistantMsg,
+            })
+          );
         }
         const finalParentChat: ChatSession = {
           ...updatedParentChat,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         };
         syncChatSummaryToSupabase(finalParentChat);
 
-        if (isFirstAssistantResponse) {
-          generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent);
+        if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
+          generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
         }
       } else {
-        const tokens = fullContent.split(/(\s+)/);
-        let currentTokenIdx = 0;
-        let currentText = "";
+        setIsGenerating(true);
 
-        if (streamIntervalRef.current) {
-          clearInterval(streamIntervalRef.current);
-        }
-
-        let intervalMs = 20;
-        let divisor = 80;
-        let minTokens = 1;
-
-        if (speedSetting === "slow") {
-          intervalMs = 30;
-          divisor = 100;
-          minTokens = 1;
-        } else if (speedSetting === "normal") {
-          intervalMs = 20;
-          divisor = 60;
-          minTokens = 1;
-        } else if (speedSetting === "fast") {
-          intervalMs = 12;
-          divisor = 30;
-          minTokens = 2;
-        } else if (speedSetting === "turbo") {
-          intervalMs = 8;
-          divisor = 12;
-          minTokens = 4;
-        }
-
-        streamIntervalRef.current = setInterval(() => {
-          if (currentTokenIdx >= tokens.length) {
-            clearInterval(streamIntervalRef.current);
-            streamIntervalRef.current = null;
-            setIsGenerating(false);
-
-            const finalMsg = { ...newAssistantMsg, content: fullContent };
-            triggerVoiceIfNeeded(finalMsg);
-
-            // Sync complete message to Supabase in background (fire-and-forget)
-            syncMessageSummaryToSupabase(targetChatId, finalMsg);
-            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-              wsRef.current.send(JSON.stringify({
-                type: "message-sync",
-                chatId: targetChatId,
-                message: finalMsg
-              }));
-            }
-            const finalParentChat: ChatSession = {
-              ...updatedParentChat,
-              updatedAt: new Date().toISOString()
-            };
-            syncChatSummaryToSupabase(finalParentChat);
-
-            if (isFirstAssistantResponse) {
-              generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent);
-            }
-          } else {
-            const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-              currentText += tokens[currentTokenIdx];
-              currentTokenIdx++;
-            }
-            updateMessageContent(targetChatId, assistantMsgId, currentText);
+        // 4. Stream AI response smoothly for JSON responses
+        if (speedSetting === "instant") {
+          updateMessageContent(targetChatId, assistantMsgId, fullContent);
+          setIsGenerating(false);
+          const finalMsg = { ...newAssistantMsg, content: fullContent };
+          triggerVoiceIfNeeded(finalMsg);
+          
+          // Non-blocking fire-and-forget sync
+          syncMessageSummaryToSupabase(targetChatId, finalMsg);
+          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify({
+              type: "message-sync",
+              chatId: targetChatId,
+              message: finalMsg
+            }));
           }
-        }, intervalMs);
+          const finalParentChat: ChatSession = {
+            ...updatedParentChat,
+            updatedAt: new Date().toISOString()
+          };
+          syncChatSummaryToSupabase(finalParentChat);
+
+          if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
+            generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
+          }
+        } else {
+          const tokens = fullContent.split(/(\s+)/);
+          let currentTokenIdx = 0;
+          let currentText = "";
+
+          if (streamIntervalRef.current) {
+            clearInterval(streamIntervalRef.current);
+          }
+
+          let intervalMs = 20;
+          let divisor = 80;
+          let minTokens = 1;
+
+          if (speedSetting === "slow") {
+            intervalMs = 30;
+            divisor = 100;
+            minTokens = 1;
+          } else if (speedSetting === "normal") {
+            intervalMs = 20;
+            divisor = 60;
+            minTokens = 1;
+          } else if (speedSetting === "fast") {
+            intervalMs = 12;
+            divisor = 30;
+            minTokens = 2;
+          } else if (speedSetting === "turbo") {
+            intervalMs = 8;
+            divisor = 12;
+            minTokens = 4;
+          }
+
+          streamIntervalRef.current = setInterval(() => {
+            if (currentTokenIdx >= tokens.length) {
+              clearInterval(streamIntervalRef.current);
+              streamIntervalRef.current = null;
+              setIsGenerating(false);
+
+              const finalMsg = { ...newAssistantMsg, content: fullContent };
+              triggerVoiceIfNeeded(finalMsg);
+
+              // Sync complete message to Supabase in background (fire-and-forget)
+              syncMessageSummaryToSupabase(targetChatId, finalMsg);
+              if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                wsRef.current.send(JSON.stringify({
+                  type: "message-sync",
+                  chatId: targetChatId,
+                  message: finalMsg
+                }));
+              }
+              const finalParentChat: ChatSession = {
+                ...updatedParentChat,
+                updatedAt: new Date().toISOString()
+              };
+              syncChatSummaryToSupabase(finalParentChat);
+
+              if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
+                generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
+              }
+            } else {
+              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
+              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+                currentText += tokens[currentTokenIdx];
+                currentTokenIdx++;
+              }
+              updateMessageContent(targetChatId, assistantMsgId, currentText);
+            }
+          }, intervalMs);
+        }
       }
 
       // Track routing updates asynchronously
@@ -4380,21 +4734,23 @@ export default function App() {
 
     } catch (err: any) {
       if (err.name === "AbortError" || err.message?.includes("aborted")) {
+        setIsGenerating(false);
         console.log("Fetch aborted cleanly");
         return;
       }
+      setIsGenerating(false);
       console.error(err);
       playUiSound("error");
       const errorMsg: Message = {
-        id: `ast-${Date.now()}`,
+        id: assistantPlaceholderAdded ? assistantMsgId : `ast-${Date.now()}`,
         role: "assistant",
         content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        timestamp: assistantTimestamp,
         engineId: "core",
       };
 
       // Sync error response to Supabase & update parent
-      syncMessageSummaryToSupabase(activeSessionId, errorMsg);
+      syncMessageSummaryToSupabase(targetChatId, errorMsg);
       const finalParentChatError: ChatSession = {
         ...updatedParentChat,
         updatedAt: new Date().toISOString()
@@ -4403,10 +4759,13 @@ export default function App() {
 
       setSessions((prev) =>
         prev.map((s) => {
-          if (s.id === activeSessionId) {
+          if (s.id === targetChatId) {
+            const exists = assistantPlaceholderAdded && s.messages.some((m) => m.id === assistantMsgId);
             return {
               ...s,
-              messages: [...s.messages, errorMsg],
+              messages: exists
+                ? s.messages.map((m) => (m.id === assistantMsgId ? errorMsg : m))
+                : [...s.messages, errorMsg],
               updatedAt: new Date().toISOString(),
             };
           }
@@ -4436,51 +4795,9 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col h-screen h-[100dvh] bg-slate-50 dark:bg-[#0c1222] transition-colors duration-300 overflow-hidden text-slate-700 dark:text-slate-200">
-      
-      {/* 1. Header Navbar */}
-      <Navbar
-        user={user}
-        settings={settings}
-        activeMode={activeMode}
-        onToggleTheme={handleToggleTheme}
-        onOpenSettings={() => setShowSettings(true)}
-        onOpenAuth={() => setShowAuth(true)}
-        onLogout={handleLogout}
-        showAdmin={showAdmin}
-        onToggleAdmin={() => setShowAdmin(!showAdmin)}
-        onOpenPremium={() => {
-          setShowPremium(true);
-          setPremiumSource("header");
-        }}
-        onOpenFeedback={() => setIsFeedbackOpen(true)}
-        onLogoClick={() => {
-          const emptySession = sessions.find(
-            (s) => s.messages.length === 0 && s.mode === "general"
-          );
-          if (emptySession) {
-            setActiveSessionId(emptySession.id);
-            setActiveMode("general");
-          } else {
-            handleNewSession("general");
-          }
-          setIsMobileSidebarOpen(false);
-        }}
-        onLogoDoubleClick={() => {
-          if (settings.isAdminVerified) {
-            setShowAdmin(!showAdmin);
-          } else {
-            setShowAdminUnlock(true);
-            setAdminUnlockKey("");
-          }
-        }}
-        onToggleSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-      />
-
-      <div className="flex flex-1 overflow-hidden relative">
-        
-        {/* 2. Side Panel Desktop (Stable always visible on larger viewports) */}
-        <div className={`hidden md:flex ${isSidebarCollapsed ? "md:w-16" : "md:w-80"} h-full flex-col border-r border-slate-100 dark:border-slate-800 shrink-0 select-none overflow-hidden bg-white dark:bg-[#0c1222] transition-all duration-300 ease-in-out ${isFocusMode ? "md:!hidden" : ""}`}>
+    <div className="flex h-screen h-[100dvh] bg-white dark:bg-[#0e1628] transition-colors duration-300 overflow-hidden text-slate-700 dark:text-slate-200 relative">
+      {/* 1. Side Panel Desktop (Full height, houses Imbris logo) */}
+      <div className={`hidden md:flex ${isSidebarCollapsed ? "md:w-16 bg-white dark:bg-[#0e1628]" : "md:w-80 border-r border-slate-200/80 dark:border-slate-800/90 bg-slate-50/80 dark:bg-[#121a2d]"} h-full flex-col shrink-0 select-none overflow-hidden transition-all duration-300 ease-in-out ${isFocusMode ? "md:!hidden" : ""}`}>
           <Sidebar
             sessions={sessions}
             activeSessionId={activeSessionId}
@@ -4536,8 +4853,7 @@ export default function App() {
               setCurrentView("chat");
               handleChatSubmit(query);
             }}
-            onAddSearchQuery={handleAddSearchQuery}
-            requestedSearchFilter={requestedSidebarSearch}
+            onOpenSearchModal={() => setIsSearchModalOpen(true)}
           />
         </div>
 
@@ -4561,7 +4877,7 @@ export default function App() {
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
                 transition={{ type: "spring", damping: 26, stiffness: 220, mass: 0.9 }}
-                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-white dark:bg-[#0c1222] border-r border-slate-100 dark:border-slate-800 shadow-2xl md:hidden"
+                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-slate-50 dark:bg-[#121a2d] border-r border-slate-200/80 dark:border-slate-800/90 shadow-2xl md:hidden"
               >
                 <Sidebar
                   sessions={sessions}
@@ -4624,16 +4940,61 @@ export default function App() {
                     setIsMobileSidebarOpen(false);
                     handleChatSubmit(query);
                   }}
-                  onAddSearchQuery={handleAddSearchQuery}
-                  requestedSearchFilter={requestedSidebarSearch}
+                  onOpenSearchModal={() => {
+                    setIsMobileSidebarOpen(false);
+                    setIsSearchModalOpen(true);
+                  }}
                 />
               </motion.div>
             </>
           )}
         </AnimatePresence>
 
-        {/* 3. Main Stage Content */}
-        <main className="flex-1 min-h-0 flex flex-col h-full bg-slate-50 dark:bg-[#0e1628] overflow-hidden relative p-3 sm:p-6 pb-0 sm:pb-0">
+        {/* 2. Right Workspace Column: Unified Top Bar + Stage Content */}
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+          <Navbar
+            user={user}
+            activeSession={activeSession}
+            currentView={currentView}
+            isSharedSession={isSharedSession}
+            sharedRole={sharedRole}
+            sharedParticipants={sharedParticipants}
+            syncStatus={syncStatus}
+            isCopiedAll={isCopiedAll}
+            onCopyAll={handleCopyAll}
+            onOpenPremium={() => {
+              setShowPremium(true);
+              setPremiumSource("header");
+            }}
+            onOpenShare={(id) => {
+              if (!isPremiumUser(user)) {
+                setPremiumSource("share");
+                setPremiumFeatureContext("share");
+                setShowPremium(true);
+                return;
+              }
+              setActiveSessionId(id);
+              setShowShareModal(true);
+            }}
+            onPinToggle={handlePinSession}
+            onArchiveToggle={handleToggleArchive}
+            onDeleteToggle={handleDeleteSession}
+            onFavoriteToggle={handleToggleFavorite}
+            onRenameSession={handleRenameSession}
+            onDuplicateSession={handleDuplicateSession}
+            onTitleDoubleClick={() => {
+              if (settings.isAdminVerified) {
+                setShowAdmin(!showAdmin);
+              } else {
+                setShowAdminUnlock(true);
+                setAdminUnlockKey("");
+              }
+            }}
+            onToggleSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+          />
+
+          {/* 3. Main Stage Content */}
+          <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative p-3 sm:p-6 pb-0 sm:pb-0">
           
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
           {showAdmin && settings.isAdminVerified ? (
@@ -4732,107 +5093,6 @@ export default function App() {
             ) : (
               // Message Logs list feeds
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-                {/* Chat Thread Header */}
-                <div className="flex items-center justify-between py-2.5 px-4 mb-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40 backdrop-blur-md shrink-0 relative z-30">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-2 h-2 rounded-full bg-[#C96A3D] shrink-0 animate-pulse" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-xs font-black text-slate-800 dark:text-white truncate max-w-[180px] sm:max-w-xs md:max-w-md">
-                          {activeSession.title}
-                        </h4>
-
-                        {/* Visual Live Shared Connection Indicator */}
-                        {(isSharedSession || activeSession.isShared) && (
-                          <div
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-tight transition-all border shrink-0 ${
-                              syncStatus === "Connected"
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
-                                : syncStatus === "Syncing..."
-                                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25 animate-pulse"
-                                : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
-                            }`}
-                            title={`Real-time WebSocket & Supabase subscription live status: ${syncStatus}`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                syncStatus === "Connected"
-                                  ? "bg-emerald-500"
-                                  : syncStatus === "Syncing..."
-                                  ? "bg-amber-500 animate-ping"
-                                  : "bg-rose-500 animate-bounce"
-                              }`}
-                            />
-                            <Wifi className="w-3 h-3 shrink-0" />
-                            <span>{syncStatus}</span>
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold capitalize mt-0.5">
-                        {activeSession.mode} Workspace
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={handleCopyAll}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850 bg-white/40 dark:bg-slate-900/30 hover:border-[#C96A3D] dark:hover:border-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-900/80 text-[10px] font-black text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer transition-all active:scale-95 shadow-2xs"
-                      title="Copy all conversation content"
-                    >
-                      {isCopiedAll ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                          <span>Copied Thread!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 shrink-0" />
-                          <span>Copy All</span>
-                        </>
-                      )}
-                    </button>
-
-                    {isPremiumUser(user) && (
-                      <button
-                        onClick={() => {
-                          setActiveSessionId(activeSession.id);
-                          setShowShareModal(true);
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850 bg-white/40 dark:bg-slate-900/30 hover:border-[#C96A3D] dark:hover:border-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-900/80 text-[10px] font-black text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer transition-all active:scale-95 shadow-2xs"
-                        title="Share Chat"
-                      >
-                        <Share2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                        <span>Share</span>
-                      </button>
-                    )}
-
-                    <ConversationHeaderMenu
-                      activeSession={activeSession}
-                      isSharedSession={isSharedSession}
-                      sharedRole={sharedRole}
-                      sharedParticipants={sharedParticipants}
-                      isPremium={isPremiumUser(user)}
-                      user={user}
-                      onPinToggle={handlePinSession}
-                      onOpenShare={(id) => {
-                        if (!isPremiumUser(user)) {
-                          setPremiumSource("share");
-                          setPremiumFeatureContext("share");
-                          setShowPremium(true);
-                          return;
-                        }
-                        setActiveSessionId(id);
-                        setShowShareModal(true);
-                      }}
-                      onArchiveToggle={handleToggleArchive}
-                      onDeleteToggle={handleDeleteSession}
-                      onFavoriteToggle={handleToggleFavorite}
-                      onRenameSession={handleRenameSession}
-                      onDuplicateSession={handleDuplicateSession}
-                    />
-                  </div>
-                </div>
-
                 <div 
                   ref={chatScrollContainerRef}
                   onScroll={handleChatScroll}
@@ -4840,7 +5100,13 @@ export default function App() {
                 >
                   <MessageList
                     messages={activeSession.messages}
-                    activeEngine={activeSession.selectedEngineId || "core"}
+                    activeEngine={
+                      activeSession.selectedEngineId ||
+                      [...activeSession.messages]
+                        .reverse()
+                        .find((m) => m.role === "assistant" && m.engineId)?.engineId ||
+                      "core"
+                    }
                     onAction={handleMessageAction}
                     onEditPrompt={handleEditPromptMessage}
                     onReact={handleMessageReaction}
@@ -5445,13 +5711,8 @@ export default function App() {
           handleAddSearchQuery(query);
           setShowSettings(false);
           setSettingsFocusSection(null);
-          setCurrentView("chat");
-          setIsSidebarCollapsed(false);
-          safeStorage.setItem("nexa-sidebar-collapsed", "false");
-          if (typeof window !== "undefined" && window.innerWidth < 768) {
-            setIsMobileSidebarOpen(true);
-          }
-          setRequestedSidebarSearch({ query, nonce: Date.now() });
+          setSearchModalSeed({ query, nonce: Date.now() });
+          setIsSearchModalOpen(true);
         }}
         onReRunSearchQuery={(query) => {
           handleAddSearchQuery(query);
@@ -5472,6 +5733,20 @@ export default function App() {
         isOpen={showAboutModal}
         onClose={() => setShowAboutModal(false)}
         onOpenFeedback={() => setIsFeedbackOpen(true)}
+      />
+
+      <ChatSearchModal
+        isOpen={isSearchModalOpen}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        seedQuery={searchModalSeed}
+        onClose={() => setIsSearchModalOpen(false)}
+        onSelectSession={(id) => {
+          setActiveSessionId(id);
+          setCurrentView("chat");
+          setIsMobileSidebarOpen(false);
+        }}
+        onRecordSearchQuery={handleAddSearchQuery}
       />
 
       {/* Premium Waitlist Modal */}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  MoreVertical,
+  MoreHorizontal,
   Pin,
   Share2,
   Archive,
@@ -38,6 +38,8 @@ interface ConversationHeaderMenuProps {
   onFavoriteToggle: (id: string) => void;
   onRenameSession: (id: string, newTitle: string) => void;
   onDuplicateSession: (id: string) => void;
+  onCopyAll?: () => void;
+  isCopiedAll?: boolean;
 }
 
 export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
@@ -54,6 +56,8 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
   onFavoriteToggle,
   onRenameSession,
   onDuplicateSession,
+  onCopyAll,
+  isCopiedAll = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -195,6 +199,16 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       setIsOpen(false);
     } catch (err) {
       console.error("[Nexa HeaderMenu Audit] Exception in handleDuplicateAction:", err);
+    }
+  };
+
+  const handleCopyAllAction = () => {
+    try {
+      if (!onCopyAll || activeSession.messages.length === 0) return;
+      onCopyAll();
+      setIsOpen(false);
+    } catch (err) {
+      console.error("[Nexa HeaderMenu Audit] Exception in handleCopyAllAction:", err);
     }
   };
 
@@ -420,7 +434,16 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
   const userIsPremium = isPremium !== undefined ? isPremium : isPremiumUser(user);
 
   // Define explicit quick actions without relying on fragile array index numbers
-  const manageActions = [
+  const hasMessages = activeSession.messages && activeSession.messages.length > 0;
+  const manageActions: Array<{
+    id: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    action: () => void;
+    active?: boolean;
+    activeColor?: string;
+    disabled?: boolean;
+  }> = [
     {
       id: "pin",
       label: isPinned ? "Unpin Chat" : "Pin Chat",
@@ -449,6 +472,19 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       icon: Copy,
       action: handleDuplicateAction,
     },
+    ...(onCopyAll
+      ? [
+          {
+            id: "copyAll",
+            label: isCopiedAll ? "Copied Thread!" : "Copy All",
+            icon: isCopiedAll ? Check : Copy,
+            action: handleCopyAllAction,
+            active: isCopiedAll,
+            activeColor: "text-emerald-500",
+            disabled: !hasMessages,
+          },
+        ]
+      : []),
     ...(userIsPremium
       ? [
           {
@@ -486,13 +522,15 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       <button
         ref={triggerRef}
         id="nexa-more-options-trigger"
+        type="button"
         onClick={handleToggle}
-        className="p-2 text-slate-400 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer flex items-center justify-center border border-transparent hover:border-slate-100 dark:hover:border-slate-800"
-        title="More Conversation Options"
+        className="p-2 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+        title="More conversation options"
+        aria-label="More conversation options"
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
-        <MoreVertical className="w-4 h-4" />
+        <MoreHorizontal className="w-4 h-4" />
       </button>
 
       {/* DESKTOP DROPDOWN MENU */}
@@ -516,8 +554,14 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               return (
                 <button
                   key={item.id}
+                  type="button"
+                  disabled={item.disabled}
                   onClick={item.action}
-                  className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-900/60 transition-colors text-left cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold transition-colors text-left ${
+                    item.disabled
+                      ? "opacity-40 cursor-not-allowed text-slate-400"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-900/60 cursor-pointer"
+                  } ${
                     item.active
                       ? item.activeColor
                       : "text-slate-650 dark:text-slate-200"
@@ -626,11 +670,15 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   return (
                     <button
                       key={item.id}
+                      type="button"
+                      disabled={item.disabled}
                       onClick={item.action}
                       className={`flex flex-col items-center justify-center p-3 rounded-2xl border text-center transition-all ${
-                        item.active
-                          ? "border-[#C96A3D]/20 bg-[#C96A3D]/5 text-[#C96A3D]"
-                          : "border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 text-slate-600 dark:text-slate-350"
+                        item.disabled
+                          ? "opacity-40 cursor-not-allowed border-slate-100 dark:border-slate-800 text-slate-400"
+                          : item.active
+                          ? "border-[#C96A3D]/20 bg-[#C96A3D]/5 text-[#C96A3D] cursor-pointer"
+                          : "border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 text-slate-600 dark:text-slate-350 cursor-pointer"
                       }`}
                     >
                       <Icon className="w-4 h-4 mb-1 shrink-0" />

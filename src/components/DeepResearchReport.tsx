@@ -44,6 +44,14 @@ export function DeepResearchReport({ report, onExport }: DeepResearchReportProps
         </button>
       </div>
 
+      {/* Grounding Status Notice when live search grounding was unavailable */}
+      {(report.grounded === false || report.groundingNote) && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/8 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-200/90 leading-relaxed">
+          {report.groundingNote ||
+            "Live web search grounding was unavailable for this report. Treat findings below as model synthesis rather than verified live web citations."}
+        </div>
+      )}
+
       {/* 1. Executive Summary */}
       <div className="space-y-2">
         <h5 className="text-xs font-bold uppercase tracking-widest text-slate-400">

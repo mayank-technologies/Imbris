@@ -164,5 +164,20 @@
     "accessCodePermission": "chat",
     "accessCodeIsActive": true,
     "accessCodeDurationType": "never"
+  },
+  "session-1785243603082": {
+    "id": "session-1785243603082",
+    "ownerEmail": "guest@nexa.ai",
+    "ownerName": "Imbris User",
+    "isSharingActive": true,
+    "shareToken": "sh_m1yk39cys69ndy2iubhyx",
+    "expiresAt": null,
+    "defaultPermission": "chat",
+    "participants": [],
+    "accessCode": "CHAT-KCSC",
+    "accessCodeExpiresAt": null,
+    "accessCodePermission": "chat",
+    "accessCodeIsActive": true,
+    "accessCodeDurationType": "never"
   }
 }

@@ -5,8 +5,9 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { AI_PROVIDER_CONFIG, AIProviderName } from "./modelConfig";
 
-export type AIProviderName = "gemini" | "anthropic";
+export type { AIProviderName };
 export type AIProviderPreference = "auto" | AIProviderName;
 
 export interface GroundingSource {
@@ -27,6 +28,12 @@ export interface UnifiedContent {
   parts: UnifiedPart[];
 }
 
+export interface UnifiedUsageMetrics {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
+
 export interface UnifiedGenerateParams {
   contents: UnifiedContent[];
   systemInstruction?: string;
@@ -37,9 +44,12 @@ export interface UnifiedGenerateParams {
   requestedProvider?: AIProviderPreference;
   preferredGeminiModel?: string;
   turboMode?: boolean;
+  thinkingDepth?: "low" | "medium" | "high";
   useSearch?: boolean;
   responseSchema?: any;
   temperature?: number;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface UnifiedGenerateResult {
@@ -47,6 +57,11 @@ export interface UnifiedGenerateResult {
   provider: AIProviderName;
   model: string;
   sources: GroundingSource[];
+  fallbackUsed: boolean;
+  grounded: boolean;
+  groundingUnavailableReason?: string;
+  durationMs: number;
+  usage?: UnifiedUsageMetrics;
 }
 
 const PLACEHOLDER_KEYS = new Set([
@@ -72,8 +87,6 @@ export function normalizeProviderPreference(val: unknown): AIProviderPreference 
 
 /**
  * Resolves available provider API keys independently from environment secrets.
- * Supports both GEMINI_API_KEY and ANTHROPIC_API_KEY configured simultaneously,
- * plus safely detects an sk-ant-... key if pasted into GEMINI_API_KEY.
  */
 export function resolveProviderKeys(): {
   geminiKey: string | null;
@@ -98,11 +111,23 @@ export function resolveProviderKeys(): {
   return { geminiKey, anthropicKey };
 }
 
-export function getProviderAvailability(): { gemini: boolean; anthropic: boolean } {
+export function getProviderAvailability(): {
+  gemini: boolean;
+  anthropic: boolean;
+  anthropicConfigured: boolean;
+  anthropicEnabled: boolean;
+  activePrimaryProvider: AIProviderName;
+  activeModels: typeof AI_PROVIDER_CONFIG.activeGemini;
+} {
   const { geminiKey, anthropicKey } = resolveProviderKeys();
+  const anthropicEnabled = AI_PROVIDER_CONFIG.providers.anthropic.enabled;
   return {
-    gemini: Boolean(geminiKey),
-    anthropic: Boolean(anthropicKey),
+    gemini: Boolean(geminiKey) && AI_PROVIDER_CONFIG.providers.gemini.enabled,
+    anthropic: anthropicEnabled && Boolean(anthropicKey),
+    anthropicConfigured: Boolean(anthropicKey),
+    anthropicEnabled,
+    activePrimaryProvider: AI_PROVIDER_CONFIG.activePrimaryProvider,
+    activeModels: AI_PROVIDER_CONFIG.activeGemini,
   };
 }
 
@@ -135,6 +160,19 @@ function getAnthropicClient(apiKey: string): Anthropic {
   return cachedAnthropicClient;
 }
 
+let googleSearchCooldownUntil = 0;
+
+export function isSearchGroundingAvailable(): boolean {
+  return Date.now() >= googleSearchCooldownUntil;
+}
+
+function isAbortError(err: any, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  const name = String(err?.name || "");
+  const msg = String(err?.message || err || "").toLowerCase();
+  return name === "AbortError" || msg.includes("aborted") || msg.includes("the operation was aborted");
+}
+
 function isAuthError(err: any): boolean {
   const status = err?.status ?? err?.statusCode;
   const msg = String(err?.message || err || "").toLowerCase();
@@ -149,6 +187,52 @@ function isAuthError(err: any): boolean {
   );
 }
 
+function isPermanentBadRequestError(err: any): boolean {
+  const status = err?.status ?? err?.statusCode;
+  if (status !== 400) return false;
+  return !isQuotaOrSearchToolError(err);
+}
+
+function isQuotaOrSearchToolError(err: any): boolean {
+  const status = err?.status ?? err?.statusCode;
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    status === 429 ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("exceeded your current quota") ||
+    msg.includes("rate-limits") ||
+    msg.includes("rate limit") ||
+    (status === 400 && (msg.includes("search") || msg.includes("grounding") || msg.includes("tool")))
+  );
+}
+
+function isTransientNetworkOrServerError(err: any): boolean {
+  const status = err?.status ?? err?.statusCode;
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("fetch failed") ||
+    msg.includes("unavailable")
+  );
+}
+
+function isAnthropicBillingOrAuthError(err: any): boolean {
+  if (isAuthError(err)) return true;
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("credit balance") ||
+    msg.includes("plans & billing") ||
+    msg.includes("billing") ||
+    msg.includes("insufficient") ||
+    msg.includes("upgrade or purchase credits")
+  );
+}
+
 function isAnthropicWebSearchUnsupportedError(err: any): boolean {
   const status = err?.status ?? err?.statusCode;
   const msg = String(err?.message || err || "").toLowerCase();
@@ -160,6 +244,41 @@ function isAnthropicWebSearchUnsupportedError(err: any): boolean {
       msg.includes("not enabled") ||
       msg.includes("beta"))
   );
+}
+
+function createLinkedAbortController(
+  outerSignal?: AbortSignal,
+  timeoutMs: number = 45000
+): { controller: AbortController; isTimedOut: () => boolean; cleanup: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onOuterAbort = () => controller.abort();
+
+  if (outerSignal) {
+    if (outerSignal.aborted) {
+      controller.abort();
+    } else {
+      outerSignal.addEventListener("abort", onOuterAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const cleanup = () => {
+    clearTimeout(timer);
+    if (outerSignal) {
+      outerSignal.removeEventListener("abort", onOuterAbort);
+    }
+  };
+
+  return { controller, isTimedOut: () => timedOut, cleanup };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -317,15 +436,26 @@ function extractAnthropicResponse(response: Anthropic.Message): {
   };
 }
 
+/**
+ * Future Anthropic provider adapter (kept inactive while AI_PROVIDER_CONFIG.providers.anthropic.enabled === false).
+ */
 async function generateWithAnthropic(
   apiKey: string,
   params: UnifiedGenerateParams
 ): Promise<UnifiedGenerateResult> {
+  if (!AI_PROVIDER_CONFIG.providers.anthropic.enabled) {
+    throw new Error("Anthropic provider is disabled by server configuration.");
+  }
+
+  const startedAt = Date.now();
   const client = getAnthropicClient(apiKey);
   const modelsToTry =
     params.taskType === "title"
-      ? ["claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku-20241022"]
-      : ["claude-sonnet-5-5", "claude-sonnet-4-5", "claude-3-5-sonnet-20241022"];
+      ? AI_PROVIDER_CONFIG.futureAnthropic.titleModels
+      : [
+          AI_PROVIDER_CONFIG.futureAnthropic.primaryChat,
+          ...AI_PROVIDER_CONFIG.futureAnthropic.fallbackChat,
+        ];
 
   const messages = toAnthropicMessages(params.contents);
   let systemText = params.systemInstruction || "";
@@ -340,7 +470,6 @@ async function generateWithAnthropic(
 
   for (const model of modelsToTry) {
     try {
-      console.info(`[Nexa Core Server] Querying Anthropic model ${model}...`);
       const basePayload: any = {
         model,
         max_tokens: maxTokens,
@@ -353,31 +482,32 @@ async function generateWithAnthropic(
         basePayload.temperature = Math.min(1, Math.max(0, params.temperature));
       }
 
+      const requestOptions = params.signal ? { signal: params.signal } : undefined;
       let response: Anthropic.Message;
       if (params.useSearch) {
         try {
-          response = await client.messages.create({
-            ...basePayload,
-            tools: [
-              {
-                type: "web_search_20250305",
-                name: "web_search",
-                max_uses: 5,
-              },
-            ],
-          } as any);
+          response = await client.messages.create(
+            {
+              ...basePayload,
+              tools: [
+                {
+                  type: "web_search_20250305",
+                  name: "web_search",
+                  max_uses: 5,
+                },
+              ],
+            } as any,
+            requestOptions
+          );
         } catch (searchErr: any) {
           if (isAnthropicWebSearchUnsupportedError(searchErr)) {
-            console.info(
-              `[Nexa Core Server] Anthropic web_search unavailable on ${model}; falling back to standard reasoning + URL context.`
-            );
-            response = await client.messages.create(basePayload);
+            response = await client.messages.create(basePayload, requestOptions);
           } else {
             throw searchErr;
           }
         }
       } else {
-        response = await client.messages.create(basePayload);
+        response = await client.messages.create(basePayload, requestOptions);
       }
 
       const { text, sources } = extractAnthropicResponse(response);
@@ -386,14 +516,17 @@ async function generateWithAnthropic(
         provider: "anthropic",
         model,
         sources,
+        fallbackUsed: false,
+        grounded: Boolean(params.useSearch) && sources.length > 0,
+        durationMs: Date.now() - startedAt,
+        usage: {
+          inputTokens: response.usage?.input_tokens,
+          outputTokens: response.usage?.output_tokens,
+        },
       };
     } catch (err: any) {
       lastError = err;
-      const errMsg = String(err?.message || err);
-      console.info(
-        `[Nexa Core Server Support] Anthropic model ${model} failed: ${errMsg.substring(0, 150)}`
-      );
-      if (isAuthError(err)) {
+      if (isAbortError(err, params.signal) || isAnthropicBillingOrAuthError(err)) {
         throw err;
       }
     }
@@ -405,20 +538,26 @@ async function generateWithAnthropic(
 export class DualProviderError extends Error {
   geminiError?: string;
   anthropicError?: string;
+  errorCategory?: string;
 
-  constructor(message: string, geminiError?: string, anthropicError?: string) {
+  constructor(
+    message: string,
+    geminiError?: string,
+    anthropicError?: string,
+    errorCategory?: string
+  ) {
     super(message);
     this.name = "DualProviderError";
     this.geminiError = geminiError;
     this.anthropicError = anthropicError;
+    this.errorCategory = errorCategory;
   }
 }
 
-function sanitizeProviderErrorMessage(err: any): string {
+export function sanitizeProviderErrorMessage(err: any): string {
   const raw = String(err?.message || err || "Unknown provider error").trim();
   let formatted = raw;
 
-  // Extract readable nested JSON API error messages (e.g., Anthropic 400 or Gemini REST JSON)
   const jsonMatch = raw.match(/\{[\s\S]*\}/);
   if (jsonMatch) {
     try {
@@ -433,7 +572,6 @@ function sanitizeProviderErrorMessage(err: any): string {
     }
   }
 
-  // Never leak raw API keys or proxy placeholders in surfaced error strings
   formatted = formatted
     .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
     .replace(/sk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
@@ -442,138 +580,462 @@ function sanitizeProviderErrorMessage(err: any): string {
   return formatted.length > 360 ? `${formatted.slice(0, 357)}...` : formatted;
 }
 
-async function generateGeminiSingleModel(
-  apiKey: string,
-  model: string,
-  params: UnifiedGenerateParams
-): Promise<UnifiedGenerateResult> {
-  const ai = getGeminiClient(apiKey);
-  console.info(`[Nexa Core Server] Querying Gemini model ${model}...`);
-  const config: any = {};
+function classifyErrorCategory(err: any, signal?: AbortSignal): string {
+  if (isAbortError(err, signal)) return "cancelled";
+  if (isAuthError(err)) return "auth";
+  if (isQuotaOrSearchToolError(err)) return "quota_or_rate_limit";
+  if (isPermanentBadRequestError(err)) return "validation";
+  if (isTransientNetworkOrServerError(err)) return "transient_network_or_server";
+  return "provider_error";
+}
 
-  if (params.systemInstruction) {
-    config.systemInstruction = params.systemInstruction;
+function buildGeminiRequestConfig(
+  model: string,
+  params: UnifiedGenerateParams,
+  enableSearch: boolean,
+  abortSignal?: AbortSignal
+): any {
+  const config: any = {};
+  let systemInstruction = params.systemInstruction || "";
+
+  if (params.useSearch && !enableSearch && !params.hasUrls) {
+    systemInstruction +=
+      "\n\n[LIVE SEARCH NOTE: Real-time web search grounding is temporarily unavailable on the active quota. Rely strictly on provided link/file context and verified general knowledge; never fabricate URLs, citations, or real-time facts, and state clearly if live web verification could not be performed.]";
   }
-  if (params.useSearch) {
+
+  if (systemInstruction) {
+    config.systemInstruction = systemInstruction;
+  }
+  if (enableSearch) {
     config.tools = [{ googleSearch: {} }];
   }
   if (params.responseSchema) {
     config.responseMimeType = "application/json";
     config.responseSchema = params.responseSchema;
   }
+  if (abortSignal) {
+    config.abortSignal = abortSignal;
+  }
 
   if (model.includes("gemini-4")) {
-    if (params.turboMode !== false) {
+    const depth =
+      params.thinkingDepth || (params.turboMode === false ? "high" : "medium");
+    if (depth === "high") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+    } else if (depth === "low") {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    } else {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MEDIUM };
     }
   } else if (model.includes("gemini-3")) {
-    if (params.turboMode !== false) {
+    if (params.taskType === "title" || params.thinkingDepth === "low") {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
     }
   }
 
-  const result = await ai.models.generateContent({
-    model,
-    contents: params.contents as any,
-    config,
-  });
+  return config;
+}
 
-  const text = (result.text || "").trim();
-  if (!text) {
-    throw new Error(`Gemini model ${model} returned an empty response.`);
-  }
-
+function extractGeminiSources(responseOrChunk: any): GroundingSource[] {
   const sources: GroundingSource[] = [];
-  const grounding = result.candidates?.[0]?.groundingMetadata?.groundingChunks;
-  if (grounding) {
-    grounding.forEach((c: any) => {
-      if (c.web?.uri) {
-        sources.push({ title: c.web.title || c.web.uri, uri: c.web.uri });
+  const seen = new Set<string>();
+  const grounding = responseOrChunk?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (Array.isArray(grounding)) {
+    for (const c of grounding) {
+      const uri = c?.web?.uri;
+      if (uri && !seen.has(uri)) {
+        seen.add(uri);
+        sources.push({ title: c.web.title || uri, uri });
       }
-    });
+    }
   }
+  return sources;
+}
 
+function extractGeminiUsage(responseOrChunk: any): UnifiedUsageMetrics | undefined {
+  const meta = responseOrChunk?.usageMetadata;
+  if (!meta) return undefined;
   return {
-    text: result.text || "",
-    provider: "gemini",
-    model,
-    sources,
+    inputTokens: typeof meta.promptTokenCount === "number" ? meta.promptTokenCount : undefined,
+    outputTokens: typeof meta.candidatesTokenCount === "number" ? meta.candidatesTokenCount : undefined,
+    totalTokens: typeof meta.totalTokenCount === "number" ? meta.totalTokenCount : undefined,
   };
 }
 
+async function generateGeminiSingleModel(
+  apiKey: string,
+  model: string,
+  params: UnifiedGenerateParams,
+  fallbackUsed: boolean
+): Promise<UnifiedGenerateResult> {
+  const startedAt = Date.now();
+  const ai = getGeminiClient(apiKey);
+  const timeoutMs = params.timeoutMs ?? (params.mode === "research" ? 75000 : 45000);
+  const { controller, isTimedOut, cleanup } = createLinkedAbortController(params.signal, timeoutMs);
+
+  const normalizeTimeoutError = (err: any) => {
+    if (isTimedOut() && !params.signal?.aborted) {
+      const timeoutErr: any = new Error(
+        `Model ${model} timed out after ${Math.round(timeoutMs / 1000)}s.`
+      );
+      timeoutErr.name = "TimeoutError";
+      timeoutErr.status = 504;
+      return timeoutErr;
+    }
+    return err;
+  };
+
+  try {
+    const tryWithSearch = Boolean(params.useSearch) && isSearchGroundingAvailable();
+    let groundedUsed = tryWithSearch;
+    let groundingUnavailableReason =
+      params.useSearch && !tryWithSearch
+        ? "Google Search grounding quota cooldown active."
+        : undefined;
+
+    const invoke = async (enableSearch: boolean) => {
+      const config = buildGeminiRequestConfig(model, params, enableSearch, controller.signal);
+      return ai.models.generateContent({
+        model,
+        contents: params.contents as any,
+        config,
+      });
+    };
+
+    let result: any;
+    try {
+      result = await invoke(tryWithSearch);
+    } catch (rawErr: any) {
+      const err = normalizeTimeoutError(rawErr);
+      if (params.signal?.aborted) {
+        throw err;
+      }
+      if (isTimedOut()) {
+        throw err;
+      }
+      if (isAbortError(err, params.signal)) {
+        throw err;
+      }
+      if (tryWithSearch && !isAuthError(err) && isQuotaOrSearchToolError(err)) {
+        googleSearchCooldownUntil = Date.now() + 5 * 60 * 1000;
+        groundedUsed = false;
+        groundingUnavailableReason = sanitizeProviderErrorMessage(err);
+        result = await invoke(false);
+      } else if (isTransientNetworkOrServerError(err) && !controller.signal.aborted) {
+        await sleep(350);
+        if (controller.signal.aborted) {
+          throw normalizeTimeoutError(err);
+        }
+        result = await invoke(groundedUsed);
+      } else {
+        throw err;
+      }
+    }
+
+    const text = (result?.text || "").trim();
+    if (!text) {
+      throw new Error(`Gemini model ${model} returned an empty response.`);
+    }
+
+    const sources = extractGeminiSources(result);
+    const usage = extractGeminiUsage(result);
+    const durationMs = Date.now() - startedAt;
+
+    console.info(
+      `[Imbris AI Metrics] provider=gemini model=${model} mode=${params.mode || "general"} engine=${params.engineId || "core"} fallback=${fallbackUsed} grounded=${groundedUsed && sources.length > 0} durationMs=${durationMs} inTokens=${usage?.inputTokens ?? "n/a"} outTokens=${usage?.outputTokens ?? "n/a"}`
+    );
+
+    return {
+      text: result.text || "",
+      provider: "gemini",
+      model,
+      sources,
+      fallbackUsed,
+      grounded: groundedUsed && (sources.length > 0 || !params.useSearch),
+      groundingUnavailableReason,
+      durationMs,
+      usage,
+    };
+  } finally {
+    cleanup();
+  }
+}
+
+async function generateGeminiSingleModelStream(
+  apiKey: string,
+  model: string,
+  params: UnifiedGenerateParams,
+  fallbackUsed: boolean,
+  onDelta: (chunkText: string) => void
+): Promise<UnifiedGenerateResult> {
+  const startedAt = Date.now();
+  const ai = getGeminiClient(apiKey);
+  const timeoutMs = params.timeoutMs ?? (params.mode === "research" ? 75000 : 45000);
+  const { controller, isTimedOut, cleanup } = createLinkedAbortController(params.signal, timeoutMs);
+
+  const normalizeTimeoutError = (err: any) => {
+    if (isTimedOut() && !params.signal?.aborted) {
+      const timeoutErr: any = new Error(
+        `Model ${model} stream timed out after ${Math.round(timeoutMs / 1000)}s.`
+      );
+      timeoutErr.name = "TimeoutError";
+      timeoutErr.status = 504;
+      return timeoutErr;
+    }
+    return err;
+  };
+
+  let hasEmittedDelta = false;
+
+  try {
+    const tryWithSearch = Boolean(params.useSearch) && isSearchGroundingAvailable();
+    let groundedUsed = tryWithSearch;
+    let groundingUnavailableReason =
+      params.useSearch && !tryWithSearch
+        ? "Google Search grounding quota cooldown active."
+        : undefined;
+
+    const consumeStream = async (enableSearch: boolean) => {
+      const config = buildGeminiRequestConfig(model, params, enableSearch, controller.signal);
+      const stream = await ai.models.generateContentStream({
+        model,
+        contents: params.contents as any,
+        config,
+      });
+
+      let accumulated = "";
+      const sourceMap = new Map<string, GroundingSource>();
+      let usage: UnifiedUsageMetrics | undefined;
+
+      for await (const chunk of stream) {
+        if (controller.signal.aborted) {
+          if (isTimedOut() && !params.signal?.aborted) {
+            throw normalizeTimeoutError(new Error("Stream timed out"));
+          }
+          break;
+        }
+        const chunkText = chunk?.text || "";
+        if (chunkText) {
+          hasEmittedDelta = true;
+          accumulated += chunkText;
+          onDelta(chunkText);
+        }
+        for (const s of extractGeminiSources(chunk)) {
+          if (!sourceMap.has(s.uri)) {
+            sourceMap.set(s.uri, s);
+          }
+        }
+        const chunkUsage = extractGeminiUsage(chunk);
+        if (chunkUsage) {
+          usage = chunkUsage;
+        }
+      }
+
+      return {
+        accumulated,
+        sources: Array.from(sourceMap.values()),
+        usage,
+      };
+    };
+
+    let streamed: {
+      accumulated: string;
+      sources: GroundingSource[];
+      usage?: UnifiedUsageMetrics;
+    };
+
+    try {
+      streamed = await consumeStream(tryWithSearch);
+    } catch (rawErr: any) {
+      const err = normalizeTimeoutError(rawErr);
+      if (params.signal?.aborted || isTimedOut() || isAbortError(err, params.signal) || hasEmittedDelta) {
+        throw err;
+      }
+      if (tryWithSearch && !isAuthError(err) && isQuotaOrSearchToolError(err)) {
+        googleSearchCooldownUntil = Date.now() + 5 * 60 * 1000;
+        groundedUsed = false;
+        groundingUnavailableReason = sanitizeProviderErrorMessage(err);
+        streamed = await consumeStream(false);
+      } else if (isTransientNetworkOrServerError(err) && !controller.signal.aborted) {
+        await sleep(350);
+        if (controller.signal.aborted) {
+          throw normalizeTimeoutError(err);
+        }
+        streamed = await consumeStream(groundedUsed);
+      } else {
+        throw err;
+      }
+    }
+
+    if (!streamed.accumulated.trim() && !controller.signal.aborted) {
+      throw new Error(`Gemini model ${model} returned an empty stream.`);
+    }
+
+    const durationMs = Date.now() - startedAt;
+    console.info(
+      `[Imbris AI Stream Metrics] provider=gemini model=${model} mode=${params.mode || "general"} engine=${params.engineId || "core"} fallback=${fallbackUsed} grounded=${groundedUsed && streamed.sources.length > 0} durationMs=${durationMs} inTokens=${streamed.usage?.inputTokens ?? "n/a"} outTokens=${streamed.usage?.outputTokens ?? "n/a"}`
+    );
+
+    return {
+      text: streamed.accumulated,
+      provider: "gemini",
+      model,
+      sources: streamed.sources,
+      fallbackUsed,
+      grounded: groundedUsed && (streamed.sources.length > 0 || !params.useSearch),
+      groundingUnavailableReason,
+      durationMs,
+      usage: streamed.usage,
+    };
+  } catch (err: any) {
+    (err as any).__hasEmittedDelta = hasEmittedDelta;
+    throw err;
+  } finally {
+    cleanup();
+  }
+}
+
+function getGeminiModelOrder(params: UnifiedGenerateParams): {
+  primaryGeminiModel: string;
+  secondaryGeminiModel: string;
+} {
+  const primaryGeminiModel =
+    params.preferredGeminiModel ||
+    (params.taskType === "title"
+      ? AI_PROVIDER_CONFIG.activeGemini.titlePrimary
+      : AI_PROVIDER_CONFIG.activeGemini.primaryChat);
+
+  const secondaryGeminiModel =
+    primaryGeminiModel === AI_PROVIDER_CONFIG.activeGemini.titlePrimary
+      ? AI_PROVIDER_CONFIG.activeGemini.titleFallback
+      : AI_PROVIDER_CONFIG.activeGemini.fallbackChat;
+
+  return { primaryGeminiModel, secondaryGeminiModel };
+}
+
 /**
- * Generates AI output via a 3-stage resilient cascade:
- * 1. Primary Gemini model
- * 2. Instant failover to Anthropic Claude on any Gemini error or empty response
- * 3. Secondary Gemini model fallback if Anthropic also fails (e.g., low credits) and Gemini was not an auth failure
+ * Generates AI output under the active Gemini-first configuration (with Anthropic disabled).
+ * Controlled fallback: gemini-4-hydrogen -> gemini-3.1-flash-lite on eligible transient/quota/unavailable errors only.
  */
 export async function generateUnifiedContent(
   params: UnifiedGenerateParams
 ): Promise<UnifiedGenerateResult> {
   const { geminiKey, anthropicKey } = resolveProviderKeys();
+  const anthropicEnabled = AI_PROVIDER_CONFIG.providers.anthropic.enabled;
 
-  if (!geminiKey && !anthropicKey) {
+  if (!geminiKey && (!anthropicEnabled || !anthropicKey)) {
     throw new Error(
-      "Neither GEMINI_API_KEY nor ANTHROPIC_API_KEY is configured. Please add your API key(s) in Settings > Secrets or .env."
+      "GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets or .env."
     );
   }
 
-  const primaryGeminiModel =
-    params.preferredGeminiModel ||
-    (params.taskType === "title" ? "gemini-3.1-flash-lite" : "gemini-4-hydrogen");
-  const secondaryGeminiModel =
-    primaryGeminiModel === "gemini-3.1-flash-lite" ? "gemini-4-hydrogen" : "gemini-3.1-flash-lite";
+  const { primaryGeminiModel, secondaryGeminiModel } = getGeminiModelOrder(params);
 
   let geminiErrorMsg: string | undefined;
-  let anthropicErrorMsg: string | undefined;
-  let geminiAuthFailed = false;
+  let errorCategory: string | undefined;
 
-  // Stage 1: Primary Gemini model
   if (geminiKey) {
     try {
-      return await generateGeminiSingleModel(geminiKey, primaryGeminiModel, params);
+      return await generateGeminiSingleModel(geminiKey, primaryGeminiModel, params, false);
     } catch (err: any) {
-      geminiAuthFailed = isAuthError(err);
+      errorCategory = classifyErrorCategory(err, params.signal);
       geminiErrorMsg = `${primaryGeminiModel} — ${sanitizeProviderErrorMessage(err)}`;
-      console.info(
-        `[Nexa Core Server] Gemini primary (${primaryGeminiModel}) failed: ${geminiErrorMsg}.${
-          anthropicKey ? " Failing over immediately to Anthropic Claude..." : ""
-        }`
-      );
+
+      if (
+        isAbortError(err, params.signal) ||
+        isAuthError(err) ||
+        isPermanentBadRequestError(err)
+      ) {
+        throw new DualProviderError(geminiErrorMsg, geminiErrorMsg, undefined, errorCategory);
+      }
+
+      if (secondaryGeminiModel !== primaryGeminiModel && !params.signal?.aborted) {
+        try {
+          return await generateGeminiSingleModel(geminiKey, secondaryGeminiModel, params, true);
+        } catch (fallbackErr: any) {
+          const fallbackCategory = classifyErrorCategory(fallbackErr, params.signal);
+          const secondaryMsg = `${secondaryGeminiModel} — ${sanitizeProviderErrorMessage(fallbackErr)}`;
+          geminiErrorMsg = `${geminiErrorMsg}; ${secondaryMsg}`;
+          errorCategory = fallbackCategory;
+        }
+      }
     }
   }
 
-  // Stage 2: Instant failover to Anthropic Claude
-  if (anthropicKey) {
-    try {
-      return await generateWithAnthropic(anthropicKey, params);
-    } catch (err: any) {
-      anthropicErrorMsg = sanitizeProviderErrorMessage(err);
-      console.info(`[Nexa Core Server] Anthropic Claude failed: ${anthropicErrorMsg}`);
-    }
+  // Anthropic remains strictly disabled until explicitly activated after live verification
+  if (anthropicEnabled && anthropicKey && !params.signal?.aborted) {
+    return await generateWithAnthropic(anthropicKey, params);
   }
-
-  // Stage 3: Secondary Gemini model rescue (when Anthropic failed/unavailable and Gemini key is not auth-rejected)
-  if (geminiKey && !geminiAuthFailed && secondaryGeminiModel !== primaryGeminiModel) {
-    try {
-      console.info(
-        `[Nexa Core Server] Trying secondary Gemini model (${secondaryGeminiModel}) as backup...`
-      );
-      return await generateGeminiSingleModel(geminiKey, secondaryGeminiModel, params);
-    } catch (err: any) {
-      const secondaryMsg = `${secondaryGeminiModel} — ${sanitizeProviderErrorMessage(err)}`;
-      geminiErrorMsg = geminiErrorMsg ? `${geminiErrorMsg}; ${secondaryMsg}` : secondaryMsg;
-      console.info(`[Nexa Core Server] Gemini secondary (${secondaryGeminiModel}) failed: ${secondaryMsg}`);
-    }
-  }
-
-  const combinedParts: string[] = [];
-  if (geminiErrorMsg) combinedParts.push(`Gemini: ${geminiErrorMsg}`);
-  if (anthropicErrorMsg) combinedParts.push(`Anthropic: ${anthropicErrorMsg}`);
 
   throw new DualProviderError(
-    combinedParts.join(" | ") || "All configured AI providers failed to respond.",
+    `Gemini: ${geminiErrorMsg || "Unable to complete request."}`,
     geminiErrorMsg,
-    anthropicErrorMsg
+    undefined,
+    errorCategory
+  );
+}
+
+/**
+ * Streams AI output via Gemini generateContentStream with controlled fallback
+ * (falls back to secondary Gemini model only if zero tokens have been emitted yet).
+ */
+export async function generateUnifiedStream(
+  params: UnifiedGenerateParams,
+  onDelta: (chunkText: string) => void
+): Promise<UnifiedGenerateResult> {
+  const { geminiKey } = resolveProviderKeys();
+  if (!geminiKey) {
+    throw new Error(
+      "GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets or .env."
+    );
+  }
+
+  const { primaryGeminiModel, secondaryGeminiModel } = getGeminiModelOrder(params);
+  let geminiErrorMsg: string | undefined;
+  let errorCategory: string | undefined;
+
+  try {
+    return await generateGeminiSingleModelStream(
+      geminiKey,
+      primaryGeminiModel,
+      params,
+      false,
+      onDelta
+    );
+  } catch (err: any) {
+    errorCategory = classifyErrorCategory(err, params.signal);
+    geminiErrorMsg = `${primaryGeminiModel} — ${sanitizeProviderErrorMessage(err)}`;
+
+    if (
+      err?.__hasEmittedDelta ||
+      isAbortError(err, params.signal) ||
+      isAuthError(err) ||
+      isPermanentBadRequestError(err)
+    ) {
+      throw new DualProviderError(geminiErrorMsg, geminiErrorMsg, undefined, errorCategory);
+    }
+
+    if (secondaryGeminiModel !== primaryGeminiModel && !params.signal?.aborted) {
+      try {
+        return await generateGeminiSingleModelStream(
+          geminiKey,
+          secondaryGeminiModel,
+          params,
+          true,
+          onDelta
+        );
+      } catch (fallbackErr: any) {
+        errorCategory = classifyErrorCategory(fallbackErr, params.signal);
+        const secondaryMsg = `${secondaryGeminiModel} — ${sanitizeProviderErrorMessage(fallbackErr)}`;
+        geminiErrorMsg = `${geminiErrorMsg}; ${secondaryMsg}`;
+      }
+    }
+  }
+
+  throw new DualProviderError(
+    `Gemini: ${geminiErrorMsg || "Streaming failed."}`,
+    geminiErrorMsg,
+    undefined,
+    errorCategory
   );
 }

@@ -3,106 +3,136 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Sun, Moon, Sliders, Settings, LogIn, LogOut, HelpCircle, GraduationCap, Search, CheckSquare, PencilLine, CheckCircle, Menu } from "lucide-react";
-import { Logo } from "./Logo";
-import { UserProfile, AppSettings, ChatSession } from "../types";
+import { Menu } from "lucide-react";
+import { ChatSession, UserProfile } from "../types";
+import { ConversationHeaderMenu } from "./ConversationHeaderMenu";
+import { isPremiumUser } from "../utils/premium";
 
 interface NavbarProps {
   user: UserProfile;
-  settings: AppSettings;
-  activeMode: ChatSession["mode"];
-  onToggleTheme: () => void;
-  onOpenSettings: () => void;
-  onOpenAuth: () => void;
-  onLogout: () => void;
-  showAdmin: boolean;
-  onToggleAdmin: () => void;
+  activeSession: ChatSession;
+  currentView: "chat" | "recently_deleted" | "archive";
+  isSharedSession: boolean;
+  sharedRole: "owner" | "editor" | "viewer" | null;
+  sharedParticipants: Array<{ email: string; name: string; role: string; isTyping?: boolean }>;
+  syncStatus: "Connected" | "Reconnecting" | "Syncing...";
+  isCopiedAll: boolean;
+  onCopyAll: () => void;
   onOpenPremium: () => void;
-  onOpenFeedback?: () => void;
-  onLogoClick?: () => void;
-  onLogoDoubleClick?: () => void;
+  onOpenShare: (id: string) => void;
+  onPinToggle: (id: string) => void;
+  onArchiveToggle: (id: string) => void;
+  onDeleteToggle: (id: string) => void;
+  onFavoriteToggle: (id: string) => void;
+  onRenameSession: (id: string, newTitle: string) => void;
+  onDuplicateSession: (id: string) => void;
+  onTitleDoubleClick?: () => void;
   onToggleSidebar?: () => void;
 }
 
 export function Navbar({
   user,
-  settings,
-  activeMode,
-  onToggleTheme,
-  onOpenSettings,
-  onOpenAuth,
-  onLogout,
-  showAdmin,
-  onToggleAdmin,
+  activeSession,
+  currentView,
+  isSharedSession,
+  sharedRole,
+  sharedParticipants,
+  syncStatus,
+  isCopiedAll,
+  onCopyAll,
   onOpenPremium,
-  onOpenFeedback,
-  onLogoClick,
-  onLogoDoubleClick,
+  onOpenShare,
+  onPinToggle,
+  onArchiveToggle,
+  onDeleteToggle,
+  onFavoriteToggle,
+  onRenameSession,
+  onDuplicateSession,
+  onTitleDoubleClick,
   onToggleSidebar,
 }: NavbarProps) {
-  const modeLabels = {
-    general: { label: "General Chat", icon: <HelpCircle className="w-4 h-4 text-[#C96A3D]" /> },
-    research: { label: "Deep Research", icon: <Search className="w-4 h-4 text-rose-500 animate-pulse" /> },
-    study: { label: "Study Mode", icon: <GraduationCap className="w-4 h-4 text-emerald-500" /> },
-    factcheck: { label: "Fact Checker", icon: <CheckCircle className="w-4 h-4 text-indigo-500" /> },
-    writing: { label: "Writing Assistant", icon: <PencilLine className="w-4 h-4 text-[#C96A3D]" /> },
-    quiz: { label: "MCQ Quiz Arena", icon: <GraduationCap className="w-4 h-4 text-[#C96A3D] animate-bounce" /> },
-  };
+  const headerTitle =
+    currentView === "recently_deleted"
+      ? "Recently Deleted"
+      : currentView === "archive"
+      ? "Archived Chats"
+      : activeSession?.title || "New Chat";
 
-  const currentMode = modeLabels[activeMode] || modeLabels.general;
+  const showConversationControls = currentView === "chat" && Boolean(activeSession);
 
   return (
     <header
-      className="sticky top-0 z-30 flex items-center justify-between px-6 py-4 bg-white/80 dark:bg-[#0c1222]/80 backdrop-blur-md border-b border-slate-100 dark:border-slate-800/80 max-w-full overflow-hidden"
+      className="sticky top-0 z-30 flex items-center justify-between gap-4 h-14 px-4 sm:px-6 bg-white/90 dark:bg-[#0e1628]/90 backdrop-blur-md shrink-0"
       id="nexa-navbar"
     >
-      {/* Brand Logo next to active mode */}
-      <div className="flex items-center gap-3">
+      {/* Left Zone: Mobile Drawer Toggle + Active Chat Title */}
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
         {onToggleSidebar && (
           <button
+            type="button"
             onClick={onToggleSidebar}
-            className="md:hidden p-2 rounded-xl border border-slate-150 dark:border-slate-800 text-slate-500 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] bg-white dark:bg-slate-900 shadow-3xs cursor-pointer active:scale-95 transition-all"
-            title="Toggle Sidebar Navigation"
+            className="md:hidden p-2 -ml-1 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer active:scale-95 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+            title="Open navigation sidebar"
+            aria-label="Open navigation sidebar"
           >
             <Menu className="w-4 h-4" />
           </button>
         )}
-        <button
+
+        <div
           id="nexa-navbar-logo"
-          onClick={onLogoClick}
-          onDoubleClick={onLogoDoubleClick}
-          className="flex items-center text-left bg-transparent border-none p-0 cursor-pointer focus:outline-none transition-all hover:opacity-90 active:scale-98"
-          title="Return to Imbris Homepage (Double click for Admin)"
+          onDoubleClick={onTitleDoubleClick}
+          className="flex items-center gap-2 min-w-0 select-none"
+          title={headerTitle}
         >
-          <Logo size={40} showText={true} textClass="text-lg font-black" animate={false} />
-        </button>
-        
-        {/* Active Mode Capsule indicator */}
-        <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-850 rounded-full font-bold text-[10px] text-slate-500 uppercase tracking-wider select-none">
-          {currentMode.icon}
-          <span>{currentMode.label}</span>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[165px] sm:max-w-xs md:max-w-md lg:max-w-lg">
+            {headerTitle}
+          </h2>
+          {showConversationControls && (isSharedSession || activeSession.isShared) && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+              <span aria-hidden="true">·</span>
+              <span>{syncStatus}</span>
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Action Bars Row */}
-      <div className="flex items-center gap-2 md:gap-3 shrink-0">
-        
-        {/* Upgrade to Premium Trigger Pill */}
+      {/* Right Zone: Upgrade -> 3-Dots -> Share */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button
+          type="button"
           onClick={onOpenPremium}
-          className="relative overflow-hidden flex items-center gap-1.5 bg-gradient-to-r from-[#C96A3D] via-[#e25714] to-[#f47c36] hover:brightness-110 text-white font-extrabold py-2 px-3 sm:px-4 rounded-full text-[10.5px] sm:text-xs shadow-md hover:shadow-lg transition-all cursor-pointer hover:scale-105 active:scale-98 select-none shrink-0 animate-premium-glow"
-          title="Upgrade to Imbris Premium Waitlist"
+          className="relative overflow-hidden inline-flex items-center gap-1.5 bg-gradient-to-r from-[#C96A3D] via-[#e25714] to-[#f47c36] hover:brightness-110 text-white font-semibold py-1.5 px-3 sm:px-3.5 rounded-full text-xs shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-98 select-none whitespace-nowrap shrink-0 animate-premium-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+          title="Upgrade to Imbris Premium"
           id="navbar-premium-upgrade-btn"
         >
-          {/* Inner sliding shine animation */}
           <div className="animate-premium-shine" />
-          
           <span className="relative z-10 flex items-center gap-1">
-            <span className="text-amber-300">✨</span>
-            <span className="tracking-tight">Upgrade to Premium</span>
+            <span className="text-amber-200" aria-hidden="true">✨</span>
+            <span className="sm:hidden">Upgrade</span>
+            <span className="hidden sm:inline">Upgrade to Premium</span>
           </span>
         </button>
 
+        {showConversationControls && (
+          <ConversationHeaderMenu
+            activeSession={activeSession}
+            isSharedSession={isSharedSession}
+            sharedRole={sharedRole}
+            sharedParticipants={sharedParticipants}
+            isPremium={isPremiumUser(user)}
+            user={user}
+            onPinToggle={onPinToggle}
+            onOpenShare={onOpenShare}
+            onArchiveToggle={onArchiveToggle}
+            onDeleteToggle={onDeleteToggle}
+            onFavoriteToggle={onFavoriteToggle}
+            onRenameSession={onRenameSession}
+            onDuplicateSession={onDuplicateSession}
+            onCopyAll={onCopyAll}
+            isCopiedAll={isCopiedAll}
+          />
+        )}
       </div>
     </header>
   );

@@ -4,11 +4,26 @@
  */
 
 import { Type } from "@google/genai";
+import { AI_PROVIDER_CONFIG, validateSelectedEngineId } from "./modelConfig";
+import { buildImbrisSystemInstruction } from "./promptConfig";
 import {
   generateUnifiedContent,
+  generateUnifiedStream,
+  isSearchGroundingAvailable,
   extractJsonFromText,
   GroundingSource,
 } from "./aiProvider";
+
+export interface ChatStreamEvent {
+  event: "meta" | "delta" | "done" | "error";
+  data: Record<string, any>;
+}
+
+export interface HandleChatOptions {
+  signal?: AbortSignal;
+  stream?: boolean;
+  onStreamEvent?: (evt: ChatStreamEvent) => void;
+}
 
 export function routeTask(
   prompt: string,
@@ -36,6 +51,11 @@ export function routeTask(
     "typescript",
     "python",
     "javascript",
+    "react",
+    "sql",
+    "api",
+    "debug",
+    "error",
     "program",
     "function",
     "compile",
@@ -109,6 +129,246 @@ export function routeTask(
   return "core";
 }
 
+export function determineShouldUseSearch(
+  prompt: string,
+  mode: string,
+  hasUrls: boolean
+): boolean {
+  if (mode === "research" || mode === "factcheck" || hasUrls) {
+    return true;
+  }
+  const lower = prompt.toLowerCase();
+  const timeSensitivePattern =
+    /\b(search|latest|news|current|today|yesterday|recent|update|weather|score|price|release|version|who is the current|ceo of|2025|2026|taaza|aaj ka|abhi ka|khabar)\b/i;
+  return timeSensitivePattern.test(lower);
+}
+
+export function determineThinkingDepth(
+  prompt: string,
+  mode: string,
+  engineId: string,
+  hasUrls: boolean,
+  hasAttachments: boolean,
+  turboMode: boolean,
+  overrideEngine?: string
+): "low" | "medium" | "high" {
+  if (overrideEngine === "reasoning") {
+    return "high";
+  }
+  if (
+    mode === "research" ||
+    mode === "factcheck" ||
+    engineId === "reasoning" ||
+    !turboMode ||
+    prompt.trim().length > 280
+  ) {
+    return "high";
+  }
+  if (
+    mode === "study" ||
+    mode === "writing" ||
+    mode === "quiz" ||
+    engineId === "vision" ||
+    engineId === "language" ||
+    hasUrls ||
+    hasAttachments ||
+    prompt.trim().length > 60
+  ) {
+    return "medium";
+  }
+  return "low";
+}
+
+const ALLOWED_INLINE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "text/plain",
+]);
+
+function isPrivateOrBlockedIpv4(ip: string): boolean {
+  const parts = ip.split(".").map((n) => Number(n));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+export function isSafePublicUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host) return false;
+
+    if (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".arpa")
+    ) {
+      return false;
+    }
+
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+      return !isPrivateOrBlockedIpv4(host);
+    }
+
+    if (host.includes(":")) {
+      if (host === "::" || host === "::1") return false;
+      if (host.startsWith("fe80:") || /^(fc|fd)[0-9a-f]{2}:/i.test(host)) return false;
+      if (host.startsWith("::ffff:")) {
+        const mappedV4 = host.slice(7);
+        if (/^\d{1,3}(\.\d{1,3}){3}$/.test(mappedV4) && isPrivateOrBlockedIpv4(mappedV4)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function looksLikeBinaryGibberish(text: string): boolean {
+  if (!text) return false;
+  if (text.includes("\u0000")) return true;
+  const trimmedStart = text.trimStart();
+  if (trimmedStart.startsWith("PK\x03\x04") || trimmedStart.startsWith("%PDF-")) {
+    return true;
+  }
+  const sample = text.slice(0, 1200);
+  let controlChars = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const code = sample.charCodeAt(i);
+    if ((code >= 0 && code <= 8) || (code >= 14 && code <= 31)) {
+      controlChars++;
+    }
+  }
+  return sample.length > 20 && controlChars / sample.length > 0.05;
+}
+
+function resolveAttachmentInlineData(attachment: any): {
+  mimeType: string;
+  data: string;
+} | null {
+  if (!attachment?.dataUrl || typeof attachment.dataUrl !== "string") {
+    return null;
+  }
+  const raw = attachment.dataUrl.trim();
+  let headerMime = "";
+  let base64Candidate = raw;
+
+  const dataUrlMatch = raw.match(/^data:([^;,\s]+);base64,([\s\S]+)$/i);
+  if (dataUrlMatch) {
+    headerMime = dataUrlMatch[1].toLowerCase().trim();
+    base64Candidate = dataUrlMatch[2];
+  } else if (raw.includes(",")) {
+    base64Candidate = raw.split(",")[1] || "";
+  }
+
+  const cleanedBase64 = base64Candidate.replace(/\s+/g, "");
+  if (!cleanedBase64 || cleanedBase64.length > 20 * 1024 * 1024) {
+    return null;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanedBase64)) {
+    return null;
+  }
+
+  let mimeType = headerMime;
+  if (!ALLOWED_INLINE_MIME_TYPES.has(mimeType)) {
+    const fileNameLower = (attachment.name || "").toLowerCase();
+    if (attachment.type === "pdf" || fileNameLower.endsWith(".pdf")) {
+      mimeType = "application/pdf";
+    } else if (attachment.type === "txt" || fileNameLower.endsWith(".txt")) {
+      mimeType = "text/plain";
+    } else if (fileNameLower.endsWith(".png")) {
+      mimeType = "image/png";
+    } else if (fileNameLower.endsWith(".webp")) {
+      mimeType = "image/webp";
+    } else if (fileNameLower.endsWith(".gif")) {
+      mimeType = "image/gif";
+    } else if (
+      attachment.type === "image" ||
+      fileNameLower.endsWith(".jpg") ||
+      fileNameLower.endsWith(".jpeg")
+    ) {
+      mimeType = "image/jpeg";
+    }
+  }
+
+  if (!ALLOWED_INLINE_MIME_TYPES.has(mimeType)) {
+    return null;
+  }
+
+  return { mimeType, data: cleanedBase64 };
+}
+
+function sanitizeQuizQuestions(rawQuestions: unknown): Array<{
+  id: string;
+  question: string;
+  options: string[];
+  correctOptionIndex: number;
+  explanation: string;
+}> {
+  if (!Array.isArray(rawQuestions)) return [];
+  const valid: Array<{
+    id: string;
+    question: string;
+    options: string[];
+    correctOptionIndex: number;
+    explanation: string;
+  }> = [];
+
+  for (let i = 0; i < rawQuestions.length; i++) {
+    const item = rawQuestions[i];
+    if (!item || typeof item !== "object") continue;
+    const question = typeof item.question === "string" ? item.question.trim() : "";
+    const options = Array.isArray(item.options)
+      ? item.options
+          .map((opt: any) => (typeof opt === "string" ? opt.trim() : ""))
+          .filter(Boolean)
+      : [];
+    const correctIdx = Number(item.correctOptionIndex);
+    const explanation =
+      typeof item.explanation === "string" && item.explanation.trim()
+        ? item.explanation.trim()
+        : "Review the underlying concept for this answer.";
+
+    if (
+      !question ||
+      options.length < 2 ||
+      !Number.isInteger(correctIdx) ||
+      correctIdx < 0 ||
+      correctIdx >= options.length
+    ) {
+      continue;
+    }
+
+    valid.push({
+      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `q-${valid.length + 1}`,
+      question,
+      options,
+      correctOptionIndex: correctIdx,
+      explanation,
+    });
+  }
+
+  return valid;
+}
+
 export async function fetchUrlMetadataAndContent(url: string): Promise<{
   url: string;
   type: string;
@@ -120,11 +380,22 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
   pdfData?: { mimeType: string; data: string };
   gitHubData?: any;
 }> {
-  console.info(`[Nexa Link Analyzer] Analyzing URL: ${url}`);
+  if (!isSafePublicUrl(url)) {
+    return {
+      url,
+      type: "url-blocked",
+      isPrivateOrError: true,
+      errorMessage: "Private, loopback, or unsupported URL targets cannot be fetched.",
+    };
+  }
+
+  let safeHostname = "unknown";
   try {
     const urlObj = new URL(url);
     const hostname = urlObj.hostname.toLowerCase();
+    safeHostname = hostname;
     const pathname = urlObj.pathname;
+    console.info(`[Nexa Link Analyzer] Analyzing host: ${hostname}`);
 
     // 1. Google Docs, Sheets, Slides
     if (hostname.includes("docs.google.com")) {
@@ -356,7 +627,7 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
       bodyText: `Static asset of type: ${contentType}`,
     };
   } catch (err: any) {
-    console.error(`[Nexa Link Analyzer] Fetch exception for ${url}:`, err);
+    console.error(`[Nexa Link Analyzer] Fetch exception for ${safeHostname}:`, err?.message || err);
     return {
       url,
       type: "webpage-error",
@@ -367,7 +638,8 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
 }
 
 export async function handleChatRequest(
-  body: any
+  body: any,
+  options?: HandleChatOptions
 ): Promise<{ status: number; payload: Record<string, any> }> {
   try {
     const {
@@ -380,19 +652,41 @@ export async function handleChatRequest(
       personalizationContext = "",
       turboMode = true,
       otherSessions = [],
+      selectedEngineId,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return { status: 400, payload: { error: "No messages provided" } };
     }
 
-    const activeMessage = messages[messages.length - 1];
-    const userPrompt = activeMessage.content || "";
-    const attachment = activeMessage.attachment;
-    const hasImage = !!(attachment && attachment.type === "image");
+    const engineCheck = validateSelectedEngineId(selectedEngineId);
+    if (!engineCheck.isValid) {
+      return {
+        status: 400,
+        payload: { error: engineCheck.error || "Invalid engine selection." },
+      };
+    }
 
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    const detectedUrls = Array.from(new Set(userPrompt.match(urlRegex) || [])) as string[];
+    const activeMessage = messages[messages.length - 1] || {};
+    const userPrompt = typeof activeMessage.content === "string" ? activeMessage.content : "";
+    const attachment = activeMessage.attachment;
+    const hasImage = Boolean(attachment && attachment.type === "image");
+    const hasPdfAttachment = Boolean(
+      attachment &&
+        (attachment.type === "pdf" || (attachment.name || "").toLowerCase().endsWith(".pdf")) &&
+        !attachment.unreadableReason
+    );
+    const hasAttachments = Boolean(attachment || messages.some((m: any) => Boolean(m?.attachment)));
+
+    const urlRegex = /(https?:\/\/[^\s<>()]+)/g;
+    const rawMatchedUrls = userPrompt.match(urlRegex) || [];
+    const detectedUrls = Array.from(
+      new Set(
+        rawMatchedUrls
+          .map((u: string) => u.replace(/[.,;:!?)'"]+$/, ""))
+          .filter(Boolean)
+      )
+    ).slice(0, 5) as string[];
     const hasUrls = detectedUrls.length > 0;
 
     let linkAnalyzerContext = "";
@@ -455,140 +749,167 @@ ${
       });
     }
 
-    const engineId = routeTask(userPrompt, mode, hasImage);
+    const engineId =
+      engineCheck.isOverride && engineCheck.engineId
+        ? engineCheck.engineId
+        : routeTask(
+            userPrompt,
+            mode,
+            hasImage || (hasPdfAttachment && mode === "general")
+          );
 
-    let systemInstruction =
-      "You are Imbris Core - an intelligent, helpful, highly premium, trustworthy AI chatbot designed with ultimate professional craftsmanship. You express answers in beautiful markdown with rich structure. Do not output any loading bars, neon effects or system-internal trace lines. IMPORTANT: ONLY if the user explicitly asks about who created you, built you, made you, or who your founder is, should you respond simply and clearly that you were created by Mayank (or in appropriate dialect/language like 'मुझे मयंक ने बनाया है' or 'Mayank ne banaya hai'). NEVER volunteer this information or mention your creator unless directly and explicitly asked about it first. CRITICAL: Always respond/reply to the user in the EXACT same language, dialect, or conversational slang that the user used to write their message (e.g., if the user asks in Hindi, Hinglish, Haryanvi, Spanish, etc., you MUST reply in that exact same tongue and tone).";
+    const useSearch = determineShouldUseSearch(userPrompt, mode, hasUrls);
+    const searchAvailable = useSearch ? isSearchGroundingAvailable() : true;
+    const thinkingDepth = determineThinkingDepth(
+      userPrompt,
+      mode,
+      engineId,
+      hasUrls,
+      hasAttachments,
+      turboMode,
+      engineCheck.isOverride ? engineId : undefined
+    );
 
-    if (hasUrls) {
-      systemInstruction +=
-        "\n\nUNIVERSAL LINK ANALYZER SYSTEM MODULE:\n" +
-        "You have been activated as the Imbris Universal Link Analyzer. For every link provided by the user, perform a comprehensive, intelligent, high-fidelity analysis. Do NOT use lazy placeholders. " +
-        "Provide the following structured sections (use emojis, headings, bullet points, and tables beautifully):\n" +
-        "1. 🌐 LINK OVERVIEW: Title, URL, Content Type, Domain Reputation.\n" +
-        "2. 📝 EXECUTIVE SUMMARY: A concise summary of the page/content.\n" +
-        "3. 🔍 DETAILED BREAKDOWN: In-depth, comprehensive explanation of the content.\n" +
-        "4. 💡 KEY POINTS & IMPORTANT FACTS: Extraction of key facts, tables, headings, and crucial data.\n" +
-        "5. ⚖️ PROS & CONS: Balanced evaluation (when applicable).\n" +
-        "6. 🛠️ TECHNICAL ANALYSIS (if applicable): For GitHub, identify programming languages, frameworks, and project structure. For code files, analyze logic.\n" +
-        "7. 🛡️ SECURITY & TRUST ASSESSMENT: Check for phishing, scams, suspicious domains, fake websites, or login walls. Analyze the domain/URL safety.\n" +
-        "8. 🚀 SEO & METADATA ANALYSIS: For websites, analyze SEO tags, performance hints, and indexability.\n" +
-        "9. 🔮 AI-GENERATED RECOMMENDATIONS & FINAL CONCLUSION: Actionable ideas, logical next steps, and wrap-up.\n" +
-        "\n" +
-        "If multiple links are provided, you MUST compare them together side-by-side using a clean Markdown table with headers, highlighting their main differences, purposes, and ratings.\n" +
-        "Answer any follow-up questions about these links with high accuracy using the preserved context.";
-    }
+    const isQuizRequest =
+      mode === "quiz" ||
+      userPrompt.toLowerCase().includes("generate quiz") ||
+      userPrompt.toLowerCase().includes("mcq");
 
-    if (personalizationContext) {
-      systemInstruction += `\nRemember this user persona/instructions: ${personalizationContext}`;
-    }
+    const isFactCheckRequest =
+      !isQuizRequest &&
+      (mode === "factcheck" ||
+        userPrompt.toLowerCase().includes("fact check") ||
+        userPrompt.toLowerCase().includes("verify"));
 
-    if (otherSessions && otherSessions.length > 0) {
-      let pastChatsSummary = "\n\nCRITICAL CONTEXT - USER'S OTHER PAST CHAT SESSIONS:\n";
-      pastChatsSummary +=
-        "You have visibility of user's other past sessions. Gently mention relative connections organically.\n";
-      otherSessions.slice(0, 3).forEach((s: any) => {
-        const lastMsgs = Array.isArray(s.messages)
-          ? s.messages
-              .slice(-1)
-              .map((m: any) => `[${m.role}]: ${m.content}`)
-              .join(" | ")
-              .substring(0, 80)
-          : "";
-        pastChatsSummary += `- Session ID: "${s.id}" | Title: "${s.title}" | Mode: "${s.mode}" | Preview: "${lastMsgs}"\n`;
-      });
-      systemInstruction += pastChatsSummary;
-    }
+    const systemInstruction = buildImbrisSystemInstruction({
+      mode,
+      engineId,
+      hasUrls,
+      useSearch,
+      searchAvailable,
+      explainLikeIm10,
+      writingStyle,
+      quizTopic: quizTopic || userPrompt || "General Knowledge",
+      quizDifficulty,
+      personalizationContext,
+      otherSessions,
+      isQuizRequest,
+      isFactCheckRequest,
+    });
 
-    const useSearch =
-      mode === "research" ||
-      mode === "factcheck" ||
-      hasUrls ||
-      userPrompt.toLowerCase().includes("search") ||
-      userPrompt.toLowerCase().includes("live") ||
-      userPrompt.toLowerCase().includes("news") ||
-      userPrompt.toLowerCase().includes("current");
+    const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];
+    let lastSeenId: string | null = null;
 
-    if (useSearch) {
-      systemInstruction +=
-        "\n\n🌐 CITED ANSWERS & GROUNDED WEB SEARCH MODULE:\n" +
-        "When answering, you must strictly base your responses on factual, reliable search results. You must adhere to the following directives:\n" +
-        "1. PRIORITIZE HIGH-TRUST SOURCES:\n" +
-        "   - Prioritize official documentation over personal blogs.\n" +
-        "   - Prioritize government (.gov), university (.edu), academic research papers, and official corporate websites.\n" +
-        "   - For programming, prioritize official documentations, GitHub repos, MDN, Microsoft Learn, Python Docs, React Docs, and other standard SDK guides.\n" +
-        "   - For medical topics, prioritize official institutions like WHO, NIH, NHS, CDC, and established medical organization sites.\n" +
-        "   - For finance topics, prioritize government treasuries, official central banks, and established financial regulatory bodies.\n" +
-        "   - For legal topics, prioritize official legislative portals and government judiciaries.\n" +
-        "2. NO FABRICATION:\n" +
-        "   - Never generate fake, guessed, or fabricated sources or URLs. Only cite links that are directly returned in the search results or provided in user inputs.\n" +
-        "   - If no reliable public source or information exists for this query in the search results, explicitly state: 'No reliable public source was found for this information.'\n" +
-        "3. IN-TEXT CITATIONS:\n" +
-        "   - Support your claims by adding clear numbered in-text citations like [1], [2], etc., corresponding to the reliable source indexes.\n" +
-        "4. END-OF-TEXT SOURCES SECTION:\n" +
-        "   - At the absolute end of your response text, append a clearly titled section: '### Sources' (or in the language used, e.g. '### स्रोत' for Hindi / Hinglish).\n" +
-        "   - List each cited source using its index number, Website Name, Article/Page Title, Clickable URL, Publisher (if available), and Publication date (if available) as detailed below:\n" +
-        "     Example:\n" +
-        "     1. OpenAI – GPT Documentation  \n" +
-        "        https://platform.openai.com/docs  \n" +
-        "        Publisher: OpenAI | Date: 2024\n" +
-        "     *(Make sure they are fully populated using authentic metadata. If any field like publisher or date is unavailable, omit that specific field rather than guessing)*.";
-    }
-
-    const contents: any[] = [];
+    const pushRoleParts = (role: "user" | "model", parts: any[]) => {
+      if (parts.length === 0) return;
+      const last = contents[contents.length - 1];
+      if (last && last.role === role) {
+        last.parts.push(...parts);
+      } else {
+        contents.push({ role, parts: [...parts] });
+      }
+    };
 
     messages.forEach((msg: any) => {
-      const role = msg.role === "assistant" ? "model" : "user";
-      const textContent = (msg.content || "").trim();
+      if (!msg || typeof msg !== "object") return;
+      if (typeof msg.id === "string" && msg.id && msg.id === lastSeenId) {
+        return;
+      }
+      if (typeof msg.id === "string" && msg.id) {
+        lastSeenId = msg.id;
+      }
 
-      if (role === "user" && msg.attachment && msg.attachment.dataUrl) {
-        const splitData = msg.attachment.dataUrl.split(",");
-        const base64Data = splitData[1] || splitData[0];
+      const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
+      const rawText = typeof msg.content === "string" ? msg.content.trim() : "";
+      const textContent = rawText.slice(0, 24000);
 
-        let mimeType = "image/jpeg";
-        const fileNameLower = (msg.attachment.name || "").toLowerCase();
-        if (msg.attachment.type === "pdf" || fileNameLower.endsWith(".pdf")) {
-          mimeType = "application/pdf";
-        } else if (msg.attachment.type === "txt" || fileNameLower.endsWith(".txt")) {
-          mimeType = "text/plain";
-        } else if (msg.attachment.type === "image" || fileNameLower.endsWith(".png")) {
-          mimeType = "image/png";
-        } else if (fileNameLower.endsWith(".webp")) {
-          mimeType = "image/webp";
-        } else if (fileNameLower.endsWith(".gif")) {
-          mimeType = "image/gif";
-        }
+      if (
+        role === "model" &&
+        (!textContent ||
+          textContent === "⏳ *Regenerating response...*" ||
+          textContent.startsWith("### 🔴 System Alert") ||
+          textContent.startsWith("### 🔴 Connection Error"))
+      ) {
+        return;
+      }
 
-        const parts: any[] = [{ inlineData: { mimeType, data: base64Data } }];
+      if (role === "user" && msg.attachment) {
+        const att = msg.attachment;
+        const attName = typeof att.name === "string" ? att.name : "attachment";
 
-        if (textContent) {
-          parts.push({ text: textContent });
-        } else {
-          parts.push({
-            text: mimeType.startsWith("image/") ? "Analyze this image." : "Analyze this document.",
-          });
-        }
-
-        contents.push({ role, parts });
-      } else if (role === "user" && msg.attachment && msg.attachment.textPreview) {
-        contents.push({
-          role: "user",
-          parts: [
+        if (typeof att.unreadableReason === "string" && att.unreadableReason.trim()) {
+          pushRoleParts("user", [
             {
-              text: `[Document Attachment "${msg.attachment.name}":\n${msg.attachment.textPreview}]\n\n${
-                textContent || "Please analyze or summarize this document context."
+              text: `[Attachment "${attName}" could not be read: ${att.unreadableReason.trim()}. Inform the user honestly without guessing or fabricating its contents.]${
+                textContent ? `\n\n${textContent}` : ""
               }`,
             },
-          ],
-        });
-      } else {
-        if (textContent) {
-          contents.push({ role, parts: [{ text: textContent }] });
-        } else {
-          contents.push({ role, parts: [{ text: "..." }] });
+          ]);
+          return;
+        }
+
+        const resolvedInline = resolveAttachmentInlineData(att);
+        if (resolvedInline) {
+          const parts: any[] = [{ inlineData: resolvedInline }];
+          parts.push({
+            text:
+              textContent ||
+              (resolvedInline.mimeType.startsWith("image/")
+                ? "Analyze this image."
+                : "Analyze this document."),
+          });
+          pushRoleParts("user", parts);
+          return;
+        }
+
+        if (typeof att.textPreview === "string" && att.textPreview.trim()) {
+          if (looksLikeBinaryGibberish(att.textPreview)) {
+            pushRoleParts("user", [
+              {
+                text: `[Attachment "${attName}" appears to contain binary or unsupported formatting that could not be extracted cleanly as text. Inform the user honestly and ask them to upload a PDF or plain text/code file instead.]${
+                  textContent ? `\n\n${textContent}` : ""
+                }`,
+              },
+            ]);
+          } else {
+            pushRoleParts("user", [
+              {
+                text: `[Document Attachment "${attName}":\n${att.textPreview.slice(0, 15000)}]\n\n${
+                  textContent || "Please analyze or summarize this document context."
+                }`,
+              },
+            ]);
+          }
+          return;
+        }
+
+        if (att.name) {
+          pushRoleParts("user", [
+            {
+              text: `[Earlier attached ${att.type || "file"}: "${attName}"${
+                att.dataUrl ? " (attachment data invalid or omitted)" : ""
+              }]${textContent ? `\n${textContent}` : ""}`,
+            },
+          ]);
+          return;
         }
       }
+
+      if (textContent) {
+        pushRoleParts(role, [{ text: textContent }]);
+      }
     });
+
+    while (contents.length > 0 && contents[0].role === "model") {
+      contents.shift();
+    }
+
+    if (contents.length === 0) {
+      return {
+        status: 400,
+        payload: { error: "No valid user message or readable attachment provided." },
+      };
+    }
 
     if (hasUrls && contents.length > 0) {
       const lastContent = contents[contents.length - 1];
@@ -603,18 +924,13 @@ ${
     }
 
     const preferredGeminiModel =
-      mode === "research" || mode === "factcheck" || mode === "quiz" || hasUrls
-        ? "gemini-4-hydrogen"
-        : "gemini-3.1-flash-lite";
+      mode === "research"
+        ? AI_PROVIDER_CONFIG.activeGemini.research
+        : AI_PROVIDER_CONFIG.activeGemini.primaryChat;
 
     // CASE A: QUIZ GENERATOR MODE
-    if (
-      mode === "quiz" ||
-      userPrompt.toLowerCase().includes("generate quiz") ||
-      userPrompt.toLowerCase().includes("mcq")
-    ) {
+    if (isQuizRequest) {
       const topic = quizTopic || userPrompt || "General Knowledge";
-      systemInstruction = `You are the Imbris Learning Engine’s MCQ & Quiz Generator. Generate a high quality 5-question multiple choice quiz about "${topic}" on difficulty level "${quizDifficulty}". Always provide exact explanations for the correct answer. You must output exactly matching the JSON schema.`;
 
       const responseSchema = {
         type: Type.OBJECT,
@@ -652,35 +968,57 @@ ${
         systemInstruction,
         responseSchema,
         turboMode,
+        thinkingDepth,
+        signal: options?.signal,
       });
 
       const parsedQuiz = extractJsonFromText<any>(result.text, {});
-      const quizData = {
-        topic: parsedQuiz.topic || topic,
-        difficulty: parsedQuiz.difficulty || quizDifficulty,
-        questions: Array.isArray(parsedQuiz.questions) ? parsedQuiz.questions : [],
-      };
-      return {
-        status: 200,
-        payload: {
-          content: `I've successfully generated a custom quiz on **${quizData.topic}** (${quizData.difficulty} level) for you! Use the interface to answer and test your knowledge.`,
-          engineId: "learning",
+      const validQuestions = sanitizeQuizQuestions(parsedQuiz.questions);
+      if (validQuestions.length === 0) {
+        const failedPayload = {
+          content:
+            "I could not generate a valid quiz with verifiable answer keys for that request. Please try again or specify the topic clearly.",
+          engineId: engineCheck.isOverride ? engineId : "learning",
           providerUsed: result.provider,
           modelUsed: result.model,
-          quiz: quizData,
-        },
+          fallbackUsed: result.fallbackUsed,
+          grounded: result.grounded,
+          usage: result.usage,
+          isError: true,
+          errorCategory: "validation",
+        };
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: failedPayload });
+        }
+        return { status: 200, payload: failedPayload };
+      }
+
+      const quizData = {
+        topic: typeof parsedQuiz.topic === "string" && parsedQuiz.topic.trim() ? parsedQuiz.topic.trim() : topic,
+        difficulty:
+          typeof parsedQuiz.difficulty === "string" && parsedQuiz.difficulty.trim()
+            ? parsedQuiz.difficulty.trim()
+            : quizDifficulty,
+        questions: validQuestions,
       };
+      const payload = {
+        content: `I've generated a ${quizData.difficulty}-level quiz on **${quizData.topic}**. Answer the questions below to test your understanding.`,
+        engineId: engineCheck.isOverride ? engineId : "learning",
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        grounded: result.grounded,
+        usage: result.usage,
+        quiz: quizData,
+      };
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: payload });
+      }
+      return { status: 200, payload };
     }
 
     // CASE B: FACT CHECK MODE
-    if (
-      mode === "factcheck" ||
-      userPrompt.toLowerCase().includes("fact check") ||
-      userPrompt.toLowerCase().includes("verify")
-    ) {
-      systemInstruction =
-        "You are the Imbris Fact Check Engine, a highly meticulous information validator. Investigate the claim provided in the prompt. Grade it with Confidence, Reliability, and give a clear Verdict ('verified', 'misleading', 'unverified', or 'debunked'). Search the web to check validity. Do not generate fake URLs.";
-
+    if (isFactCheckRequest) {
       const responseSchema = {
         type: Type.OBJECT,
         properties: {
@@ -731,42 +1069,56 @@ ${
         useSearch,
         responseSchema,
         turboMode,
+        thinkingDepth,
+        signal: options?.signal,
       });
 
       const parsedFact = extractJsonFromText<any>(result.text, {});
       const sourcesChecked: string[] = Array.isArray(parsedFact.sourcesChecked)
         ? parsedFact.sourcesChecked
+            .map((s: any) => (typeof s === "string" ? s.trim() : ""))
+            .filter(Boolean)
         : [];
-      const sources: GroundingSource[] = result.sources || [];
+      const verifiedSources: GroundingSource[] = (result.sources || []).filter(
+        (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri)
+      );
+      const allowedVerdicts = new Set(["verified", "misleading", "unverified", "debunked"]);
+      const rawVerdict = String(parsedFact.verdict || "unverified").toLowerCase().trim();
+      const normalizedVerdict = allowedVerdicts.has(rawVerdict) ? rawVerdict : "unverified";
+      const clampScore = (val: unknown, fallback: number) =>
+        typeof val === "number" && Number.isFinite(val)
+          ? Math.max(0, Math.min(100, Math.round(val)))
+          : fallback;
 
-      return {
-        status: 200,
-        payload: {
-          content: parsedFact.contentMarkdown || result.text,
-          engineId: "core",
-          providerUsed: result.provider,
-          modelUsed: result.model,
-          sources:
-            sources.length > 0
-              ? sources
-              : sourcesChecked.map((s: string) => ({ title: s, uri: "#" })),
-          factCheck: {
-            confidenceScore:
-              typeof parsedFact.confidenceScore === "number" ? parsedFact.confidenceScore : 70,
-            reliabilityScore:
-              typeof parsedFact.reliabilityScore === "number" ? parsedFact.reliabilityScore : 70,
-            verdict: parsedFact.verdict || "unverified",
-            explanation: parsedFact.explanation || "Verification completed.",
-            sourcesChecked,
-          },
+      const payload = {
+        content: parsedFact.contentMarkdown || result.text,
+        engineId: engineCheck.isOverride ? engineId : "core",
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        grounded: Boolean(result.grounded && verifiedSources.length > 0),
+        groundingUnavailableReason: result.groundingUnavailableReason,
+        usage: result.usage,
+        sources: verifiedSources.length > 0 ? verifiedSources : undefined,
+        factCheck: {
+          confidenceScore: clampScore(parsedFact.confidenceScore, 50),
+          reliabilityScore: clampScore(parsedFact.reliabilityScore, 50),
+          verdict: normalizedVerdict,
+          explanation:
+            typeof parsedFact.explanation === "string" && parsedFact.explanation.trim()
+              ? parsedFact.explanation.trim()
+              : "Verification completed.",
+          sourcesChecked,
         },
       };
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: payload });
+      }
+      return { status: 200, payload };
     }
 
     // CASE C: DEEP RESEARCH MODE
     if (mode === "research") {
-      systemInstruction = `You are Imbris's premium Deep Research Engine. Conduct an exhaustive exploration on the user query. Do multi-source exploration, analyze historical insights, present structural findings. Search the web for current live references. Output EXACTLY structured JSON according to the schema provided. Organize each section cleanly without skipping parts.`;
-
       const responseSchema = {
         type: Type.OBJECT,
         properties: {
@@ -795,6 +1147,9 @@ ${
         useSearch,
         responseSchema,
         turboMode,
+        thinkingDepth,
+        signal: options?.signal,
+        timeoutMs: 75000,
       });
 
       const parsedReport = extractJsonFromText<any>(result.text, {});
@@ -802,67 +1157,78 @@ ${
       const detailedFindings = parsedReport.detailedFindings || result.text;
       const keyInsights = Array.isArray(parsedReport.keyInsights) ? parsedReport.keyInsights : [];
       const sources: GroundingSource[] = result.sources || [];
+      const isGroundedResearch = Boolean(result.grounded && sources.length > 0);
 
-      return {
-        status: 200,
-        payload: {
-          content: `### Executive Summary\n${executiveSummary}\n\n### Detailed Findings\n${detailedFindings}`,
-          engineId: "core",
-          providerUsed: result.provider,
-          modelUsed: result.model,
-          sources,
-          researchReport: {
-            executiveSummary,
-            detailedFindings,
-            keyInsights,
-            references: sources,
-          },
+      const payload = {
+        content: `### Executive Summary\n${executiveSummary}\n\n### Detailed Findings\n${detailedFindings}`,
+        engineId: engineCheck.isOverride ? engineId : "core",
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        grounded: isGroundedResearch,
+        groundingUnavailableReason: result.groundingUnavailableReason,
+        usage: result.usage,
+        sources,
+        researchReport: {
+          executiveSummary,
+          detailedFindings,
+          keyInsights,
+          references: sources,
+          grounded: isGroundedResearch,
+          groundingNote: !isGroundedResearch
+            ? "Live Google Search grounding was unavailable or returned no web citations for this turn; findings below reflect model synthesis rather than verified live web retrieval."
+            : undefined,
         },
       };
-    }
-
-    // CASE D-H: Specialized engine & mode instructions
-    if (mode === "study" || engineId === "learning") {
-      systemInstruction =
-        "You are Imbris Learning Engine - an educational assistant. Answer in highly structural blocks.";
-      if (explainLikeIm10) {
-        systemInstruction +=
-          " EXTREMELY IMPORTANT: Explain this topic under the strict constraint of 'Explain Like I'm 10' (ELI10). Use highly intuitive daily analogical references, simplified terms, and a nurturing tone suitable for a 10 year old kid.";
-      } else {
-        systemInstruction +=
-          " Provide rich study guides, outline key formulas, write explanatory notes, and offer exam preparation recommendations.";
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: payload });
       }
-    } else if (engineId === "reasoning") {
-      systemInstruction =
-        "You are the Imbris Reasoning Engine. Break down calculations, logic schemas, code optimizations, and math proofs recursively. Always provide detailed step-by-step reasoning sequences. Wrap equations in standard LaTeX expressions or clear math block dividers.";
-    } else if (engineId === "vision") {
-      systemInstruction =
-        "You are the Imbris Vision Engine. Thoroughly analyze the image uploaded by the user. Perform exact mathematical/chemical diagram reasoning, run screenshot OCR extraction if text exists, tell details of homework pages, and write structural breakdown comments.";
-    } else if (engineId === "language") {
-      systemInstruction =
-        "You are the Imbris Language Engine. Perfect grammar, offer fluent translations, correct phrasing, give vocabulary synonyms, and assist multilingual interaction across standard Indian regional or International languages.";
-    } else if (mode === "writing") {
-      systemInstruction = `You are Imbris's premium Creative Writing Assistant. Draft content precisely matched with the selected theme: "${writingStyle}". Ensure high cohesion, clean rhythm, outstanding paragraphs, and beautiful grammar. Style matches:
-- 'formal': professional, corporate-ready, polite and meticulous.
-- 'casual': conversational, lively, high empathy, human-focused.
-- 'academic': rigorous, high validation, detailed context, passive-neutral.
-- 'professional': outcome-driven, key-point bullets, highly actionable.`;
+      return { status: 200, payload };
     }
 
-    if (systemInstruction) {
-      systemInstruction +=
-        "\n\nRESPONSE FORMATTING DIRECTIVES:\n" +
-        "1. Agar user bole 'copy paste format me do', 'copyable format', 'code block me do', 'copy karne layak do', ya similar phrases, to response hamesha Markdown code block (```) ke andar hi do, bina kisi extra greeting ya explanations ke (ONLY the requested content should be inside the code block so the user can copy with one click).\n" +
-        "2. Agar user specifically bole 'sirf copy paste format', to extra explanations, introductory text, or concluding text bilkul mat do. Bilkul clean code block me content do.\n" +
-        "3. Bullet lists, numbered lists, headings, bold, italic, or blockquotes ke liye proper clean Markdown standards follow karo.\n" +
-        "4. Kisi bhi block of code, SQL queries, HTML, CSS, JSON, CSV, or prompts ko hamesha code blocks (```language ... ```) me render karo with proper syntax highlighting.\n" +
-        "5. Agar user table maange, to standard cleanly formatted and aligned Markdown tables ka use karo, dynamic column layouts use karo aur line-breaks break mat karo.\n" +
-        "6. Plain text use tabhi karo jab user explicitly plain text maange.";
+    // CASE D: STANDARD / STUDY / WRITING / REASONING / VISION / LANGUAGE CHAT
+    if (options?.stream && options.onStreamEvent) {
+      options.onStreamEvent({
+        event: "meta",
+        data: {
+          engineId,
+          providerUsed: AI_PROVIDER_CONFIG.activePrimaryProvider,
+          modelUsed: preferredGeminiModel,
+        },
+      });
 
-      systemInstruction +=
-        "\nAlways use suitable and warm emojis throughout your response (unless copying format or code block format is requested) to make it look highly expressive, welcoming, interactive, and beautifully designed. Place relevant emojis at key moments, headers, lists, and inside paragraphs where appropriate.";
-      systemInstruction +=
-        "\nCRITICAL LANGUAGE DIRECTIVE: Always detect and respond in the EXACT language, dialect, or conversational slang that the user has used in their last message. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi written in Latin script, e.g. 'imbris ab bhi hindi mai...', 'kaise ho', 'kya chalra hai', 'theek h'), you MUST write your entire response inside standard Hinglish (Latin alphabets) with similar colloquial slang. If they use pure Devnagari Hindi (हिन्दी), reply in pure Devnagari Hindi. Never auto-translate or respond in a different language/script combination than what the user used. Keep consistency with the user's chosen script and tongue.";
+      const result = await generateUnifiedStream(
+        {
+          taskType: "chat",
+          mode,
+          engineId,
+          hasUrls,
+          preferredGeminiModel,
+          contents,
+          systemInstruction,
+          useSearch,
+          turboMode,
+          thinkingDepth,
+          signal: options.signal,
+        },
+        (chunkText) => {
+          options.onStreamEvent?.({ event: "delta", data: { text: chunkText } });
+        }
+      );
+
+      const payload = {
+        content: result.text || "",
+        engineId,
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        grounded: result.grounded,
+        groundingUnavailableReason: result.groundingUnavailableReason,
+        usage: result.usage,
+        sources: result.sources.length > 0 ? result.sources : undefined,
+      };
+      options.onStreamEvent({ event: "done", data: payload });
+      return { status: 200, payload };
     }
 
     const result = await generateUnifiedContent({
@@ -875,6 +1241,8 @@ ${
       systemInstruction,
       useSearch,
       turboMode,
+      thinkingDepth,
+      signal: options?.signal,
     });
 
     return {
@@ -884,43 +1252,61 @@ ${
         engineId,
         providerUsed: result.provider,
         modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        grounded: result.grounded,
+        groundingUnavailableReason: result.groundingUnavailableReason,
+        usage: result.usage,
         sources: result.sources.length > 0 ? result.sources : undefined,
       },
     };
   } catch (err: any) {
-    console.info("[Nexa Gateway Warning] AI Gateway Exception:", err?.message || err);
+    if (options?.signal?.aborted || err?.errorCategory === "cancelled") {
+      return {
+        status: 499,
+        payload: {
+          cancelled: true,
+          error: "Request cancelled by user.",
+        },
+      };
+    }
+
+    console.info("[Imbris Gateway] AI Request Error:", err?.errorCategory || "provider_error");
     const reasonLines: string[] = [];
     if (err?.geminiError) {
       reasonLines.push(`- **Gemini Error:** ${err.geminiError}`);
-    }
-    if (err?.anthropicError) {
-      reasonLines.push(`- **Anthropic Backup Error:** ${err.anthropicError}`);
     }
     const reasonDetails =
       reasonLines.length > 0
         ? reasonLines.join("\n")
         : `**Reason:** ${err?.message || "Unknown gateway timeout"}`;
 
+    const errorPayload = {
+      content: `### 🔴 System Alert\n\nImbris's secure core could not complete the request because the active Gemini provider returned an error:\n\n${reasonDetails}\n\n*Please verify your **GEMINI_API_KEY** quota or validity in AI Studio **Settings > Secrets** or your environment settings.*`,
+      engineId: "core",
+      isError: true,
+      errorCategory: err?.errorCategory || "provider_error",
+    };
+
+    if (options?.onStreamEvent) {
+      options.onStreamEvent({ event: "error", data: errorPayload });
+    }
+
     return {
       status: 200,
-      payload: {
-        content: `### 🔴 System Alert\n\nImbris's secure core could not complete the request because the active AI provider(s) returned an error:\n\n${reasonDetails}\n\n*Please verify your **GEMINI_API_KEY** quota/validity and **ANTHROPIC_API_KEY** billing credits in AI Studio **Settings > Secrets** or your environment settings.*`,
-        engineId: "core",
-      },
+      payload: errorPayload,
     };
   }
 }
 
 export async function handleGenerateTitleRequest(
-  body: any
+  body: any,
+  signal?: AbortSignal
 ): Promise<{ status: number; payload: Record<string, any> }> {
   try {
     const { prompt, response } = body || {};
     if (!prompt) {
       return { status: 400, payload: { error: "No prompt provided" } };
     }
-
-    console.info("[Nexa Core Server] Generating title for new conversation...");
 
     const systemInstruction =
       "You are a helpful assistant. Generate a highly concise, creative, and professional title summarizing the user query and response. " +
@@ -933,7 +1319,7 @@ export async function handleGenerateTitleRequest(
 
     const result = await generateUnifiedContent({
       taskType: "title",
-      preferredGeminiModel: "gemini-3.1-flash-lite",
+      preferredGeminiModel: AI_PROVIDER_CONFIG.activeGemini.titlePrimary,
       contents: [
         {
           role: "user",
@@ -943,21 +1329,17 @@ export async function handleGenerateTitleRequest(
         },
       ],
       systemInstruction,
-      temperature: 0.7,
       turboMode: true,
+      signal,
     });
 
     const title = (result.text || "")
       .trim()
       .replace(/^["']|["']$/g, "")
       .replace(/[#*_`]/g, "");
-    console.info(
-      `[Nexa Core Server] Generated title via ${result.provider} (${result.model}): "${title}"`
-    );
 
     return { status: 200, payload: { title: title || "New Chat" } };
-  } catch (err: any) {
-    console.error("[Nexa Server] Title generation exception:", err);
+  } catch {
     return { status: 200, payload: { title: "New Chat" } };
   }
 }

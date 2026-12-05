@@ -79,8 +79,7 @@ interface SidebarProps {
   onToggleCollapse?: () => void;
   onOpenShare?: (sessionId: string) => void;
   onReRunQuery?: (query: string) => void;
-  onAddSearchQuery?: (query: string) => void;
-  requestedSearchFilter?: { query: string; nonce: number } | null;
+  onOpenSearchModal?: () => void;
 }
 
 export function Sidebar({
@@ -107,11 +106,8 @@ export function Sidebar({
   isCollapsed = false,
   onToggleCollapse,
   onOpenShare,
-  onAddSearchQuery,
-  requestedSearchFilter,
+  onOpenSearchModal,
 }: SidebarProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
 
@@ -161,7 +157,6 @@ export function Sidebar({
   }, [activeMenu]);
   const [isRecentChatsExpanded, setIsRecentChatsExpanded] = useState(true);
   const [isMoreModesExpanded, setIsMoreModesExpanded] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const recentChatsSectionRef = useRef<HTMLDivElement | null>(null);
   const [pendingScrollTarget, setPendingScrollTarget] = useState<"pinned" | "recent" | null>(null);
@@ -328,15 +323,6 @@ export function Sidebar({
   }, [isProfileMenuOpen, isHelpSubmenuOpen]);
 
   useEffect(() => {
-    if (isSearchOpen && !isCollapsed) {
-      const timer = setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 80);
-      return () => clearTimeout(timer);
-    }
-  }, [isSearchOpen, isCollapsed]);
-
-  useEffect(() => {
     if (!isCollapsed && pendingScrollTarget) {
       const timer = setTimeout(() => {
         if (pendingScrollTarget === "pinned") {
@@ -350,31 +336,10 @@ export function Sidebar({
     }
   }, [isCollapsed, pendingScrollTarget]);
 
-  useEffect(() => {
-    console.log("[Archive] Sidebar rebuilt");
-  }, [sessions]);
-
-  useEffect(() => {
-    if (requestedSearchFilter?.query) {
-      setSearchQuery(requestedSearchFilter.query);
-      setIsSearchOpen(true);
-    }
-  }, [requestedSearchFilter]);
-
-  const recordSearchQuery = (query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    onAddSearchQuery?.(trimmed);
-  };
-
   const touchStartTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Lazy loading state for infinite scrolling
   const [visibleCount, setVisibleCount] = useState(25);
-
-  useEffect(() => {
-    setVisibleCount(25);
-  }, [searchQuery]);
 
   const handleStartRename = (session: ChatSession) => {
     setEditingId(session.id);
@@ -407,7 +372,7 @@ export function Sidebar({
     if (touchStartTimerRef.current) clearTimeout(touchStartTimerRef.current);
     const targetEl = e.currentTarget as HTMLElement;
     touchStartTimerRef.current = setTimeout(() => {
-      const session = filteredSessions.find((s) => s.id === sessionId);
+      const session = sessions.find((s) => s.id === sessionId);
       if (session) {
         const rect = targetEl.getBoundingClientRect();
         const menuHeight = 170;
@@ -456,49 +421,13 @@ export function Sidebar({
   };
 
   // Filter & Group chats
-  const filteredSessions = sessions.filter((s) => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return true;
-    const matchesTitle = s.title.toLowerCase().includes(query);
-    const matchesContent = s.messages.some((m) =>
-      m.content.toLowerCase().includes(query)
-    );
-    return matchesTitle || matchesContent;
-  });
-
-  console.log("[PIN RENDER DEBUG] pinned sessions:",
-    filteredSessions
-      .filter(s => s.isPinned)
-      .map(s => ({
-        id: s.id,
-        title: s.title,
-        isPinned: s.isPinned,
-        pinOrder: s.pinOrder,
-      }))
-  );
-
-  const pinnedChats = filteredSessions
+  const pinnedChats = sessions
     .filter((s) => s.isPinned && !(s as any).isArchived)
     .sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0));
 
-  console.log("[PIN UI DEBUG] pinnedChats:", pinnedChats.map(s => ({
-    id: s.id,
-    title: s.title,
-    isPinned: s.isPinned,
-    pinOrder: s.pinOrder,
-    isArchived: (s as any).isArchived,
-    isDeleted: (s as any).isDeleted
-  })));
-
-  const unpinnedChats = filteredSessions
+  const unpinnedChats = sessions
     .filter((s) => !s.isPinned && !(s as any).isArchived)
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-
-  console.log("[RECENT RENDER DEBUG] Sidebar recalculation - isMobileOpen:", isMobileOpen, "isCollapsed:", isCollapsed);
-  console.log("[RECENT RENDER DEBUG] raw sessions:", sessions.map((s) => ({ id: s.id, title: s.title, isArchived: (s as any).isArchived })));
-  console.log("[RECENT RENDER DEBUG] filteredSessions:", filteredSessions.map((s) => ({ id: s.id, title: s.title, isArchived: (s as any).isArchived })));
-  console.log("[RECENT RENDER DEBUG] pinnedChats:", pinnedChats.map((s) => ({ id: s.id, title: s.title, isArchived: (s as any).isArchived })));
-  console.log("[RECENT RENDER DEBUG] unpinnedChats:", unpinnedChats.map((s) => ({ id: s.id, title: s.title, isArchived: (s as any).isArchived })));
 
   // Date-based grouping helpers
   const getGroupTitle = (dateStr: string) => {
@@ -697,7 +626,7 @@ export function Sidebar({
 
   return (
     <aside
-      className={`flex flex-col w-full h-full bg-white dark:bg-[#0c1222] select-none overflow-hidden transition-all duration-300`}
+      className={`flex flex-col w-full h-full ${isCollapsed ? "bg-white dark:bg-[#0e1628]" : "bg-slate-50/80 dark:bg-[#121a2d]"} select-none overflow-hidden transition-all duration-300`}
       id="nexa-control-sidebar"
     >
       {/* Sidebar Header: Brand + Search & Collapse (Fixed at top) */}
@@ -718,17 +647,16 @@ export function Sidebar({
               
               {/* Clean 2-Icon Header Toolbar (Search + Collapse) */}
               <div className="flex items-center gap-1">
-                {/* 1. Search Icon (toggles search box) */}
+                {/* 1. Search Icon (opens centered search modal) */}
                 <button
                   type="button"
-                  onClick={() => setIsSearchOpen(!isSearchOpen)}
-                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                    isSearchOpen 
-                      ? "text-[#C96A3D] bg-[#C96A3D]/10" 
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70"
-                  }`}
-                  title="Search Conversations"
-                  aria-label="Search Conversations"
+                  onClick={() => {
+                    onOpenSearchModal?.();
+                    onCloseMobile?.();
+                  }}
+                  className="p-2 rounded-xl transition-colors cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                  title="Search chats (Ctrl+K)"
+                  aria-label="Search chats"
                 >
                   <Search className="w-[18px] h-[18px]" />
                 </button>
@@ -780,54 +708,6 @@ export function Sidebar({
             </button>
           )}
         </div>
-
-        {/* Search box with smooth transition */}
-        {!isCollapsed && (
-          <AnimatePresence>
-            {isSearchOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0, marginTop: 0 }}
-                animate={{ height: "auto", opacity: 1, marginTop: 2 }}
-                exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                transition={{ duration: 0.18, ease: "easeInOut" }}
-                className="overflow-hidden w-full"
-              >
-                <div className="relative flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      ref={searchInputRef}
-                      type="text"
-                      autoFocus
-                      placeholder="Search conversations..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && searchQuery.trim()) {
-                          recordSearchQuery(searchQuery);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (searchQuery.trim().length >= 2) {
-                          recordSearchQuery(searchQuery);
-                        }
-                      }}
-                      className="w-full text-xs py-2 pl-8 pr-12 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/60 focus:border-[#C96A3D] focus:ring-1 focus:ring-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-all font-medium h-9"
-                    />
-                    <Search className="absolute left-2.5 top-2.5 text-slate-400 w-3.5 h-3.5" />
-                    {searchQuery && (
-                      <button
-                        onClick={() => setSearchQuery("")}
-                        className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-semibold text-[10px] cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        )}
       </div>
 
       {/* Primary Scrollable Workspace Section (One continuous scroll container) */}
@@ -982,7 +862,7 @@ export function Sidebar({
                     <Reorder.Item
                       key={session.id}
                       value={session}
-                      dragListener={!searchQuery.trim()}
+                      dragListener={true}
                       className="outline-none w-full"
                       style={{ position: "relative" }}
                     >
@@ -1075,12 +955,11 @@ export function Sidebar({
               type="button"
               onClick={() => {
                 setRailTooltip(null);
-                setIsSearchOpen(true);
-                onToggleCollapse?.();
+                onOpenSearchModal?.();
               }}
-              onMouseEnter={(e) => showRailTooltip(e, "Search chats")}
+              onMouseEnter={(e) => showRailTooltip(e, "Search chats", "Ctrl+K")}
               onMouseLeave={hideRailTooltip}
-              onFocus={(e) => showRailTooltip(e, "Search chats")}
+              onFocus={(e) => showRailTooltip(e, "Search chats", "Ctrl+K")}
               onBlur={hideRailTooltip}
               aria-label="Search chats"
               className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
@@ -1183,7 +1062,7 @@ export function Sidebar({
           className={`shrink-0 flex text-xs ${
             isCollapsed
               ? "px-2 py-3 items-center justify-center"
-              : "p-3 border-t border-slate-100 dark:border-slate-800/80 bg-white dark:bg-[#0c1222] flex-col gap-2"
+              : "p-3 bg-transparent flex-col gap-2"
           }`}
         >
           {isCollapsed ? (
@@ -1263,7 +1142,7 @@ export function Sidebar({
           className={`shrink-0 flex text-xs ${
             isCollapsed
               ? "px-2 py-3 items-center justify-center"
-              : "p-3 border-t border-slate-100 dark:border-slate-800/80 bg-white dark:bg-[#0c1222] flex-col gap-2"
+              : "p-3 bg-transparent flex-col gap-2"
           }`}
           id="nexa-sidebar-footer"
         >

@@ -783,15 +783,75 @@ async function startServer() {
     return res.json(getProviderAvailability());
   });
 
-  // Nexa Core Smart Chat API Gateway
+  // Imbris Core Smart Chat API Gateway (supports standard JSON & opt-in SSE streaming + AbortSignal cancellation)
   app.post("/api/chat", async (req, res) => {
-    const { status, payload } = await handleChatRequest(req.body);
-    return res.status(status).json(payload);
+    const abortController = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
+    const wantsStream =
+      req.body?.stream === true &&
+      req.body?.mode !== "research" &&
+      req.body?.mode !== "quiz" &&
+      req.body?.mode !== "factcheck";
+
+    if (!wantsStream) {
+      const { status, payload } = await handleChatRequest(req.body, {
+        signal: abortController.signal,
+      });
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      return res.status(status).json(payload);
+    }
+
+    let headersSentAsStream = false;
+    const ensureStreamHeaders = () => {
+      if (!headersSentAsStream) {
+        headersSentAsStream = true;
+        res.status(200);
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.flushHeaders?.();
+      }
+    };
+
+    const { status, payload } = await handleChatRequest(req.body, {
+      signal: abortController.signal,
+      stream: true,
+      onStreamEvent: (evt) => {
+        if (abortController.signal.aborted || res.writableEnded) return;
+        ensureStreamHeaders();
+        res.write(`event: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`);
+      },
+    });
+
+    if (abortController.signal.aborted || res.writableEnded) {
+      return;
+    }
+
+    if (!headersSentAsStream) {
+      return res.status(status).json(payload);
+    }
+    return res.end();
   });
 
   // Automated Title Generation from Prompt and Response
   app.post("/api/generate-title", async (req, res) => {
-    const { status, payload } = await handleGenerateTitleRequest(req.body);
+    const abortController = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+    const { status, payload } = await handleGenerateTitleRequest(req.body, abortController.signal);
+    if (abortController.signal.aborted || res.writableEnded) {
+      return;
+    }
     return res.status(status).json(payload);
   });
 

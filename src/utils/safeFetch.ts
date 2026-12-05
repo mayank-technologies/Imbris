@@ -78,3 +78,115 @@ export async function safeParseJsonResponse<T = any>(response: Response): Promis
     );
   }
 }
+
+export interface ChatResponsePayload {
+  content?: string;
+  engineId?: string;
+  providerUsed?: "gemini" | "anthropic";
+  modelUsed?: string;
+  fallbackUsed?: boolean;
+  grounded?: boolean;
+  groundingUnavailableReason?: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+  };
+  sources?: any[];
+  factCheck?: any;
+  researchReport?: any;
+  quiz?: any;
+  isError?: boolean;
+  errorCategory?: string;
+  error?: string;
+}
+
+export async function consumeChatResponse(
+  response: Response,
+  callbacks?: {
+    onMeta?: (meta: Partial<ChatResponsePayload>) => void;
+    onDelta?: (deltaText: string, accumulatedText: string) => void;
+  }
+): Promise<{ streamed: boolean; data: ChatResponsePayload }> {
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.includes("text/event-stream") || !response.body) {
+    const data = await safeParseJsonResponse<ChatResponsePayload>(response);
+    return { streamed: false, data };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let accumulatedText = "";
+  let finalPayload: ChatResponsePayload | null = null;
+  let metaPayload: Partial<ChatResponsePayload> = {};
+
+  const processFrame = (rawFrame: string) => {
+    const frame = rawFrame.trim();
+    if (!frame) return;
+    let eventType = "message";
+    const dataLines: string[] = [];
+
+    for (const line of frame.split("\n")) {
+      if (line.startsWith("event:")) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join("\n");
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      return;
+    }
+
+    if (eventType === "meta") {
+      metaPayload = { ...metaPayload, ...parsed };
+      callbacks?.onMeta?.(parsed);
+    } else if (eventType === "delta") {
+      const delta = typeof parsed?.text === "string" ? parsed.text : "";
+      if (delta) {
+        accumulatedText += delta;
+        callbacks?.onDelta?.(delta, accumulatedText);
+      }
+    } else if (eventType === "done" || eventType === "error") {
+      finalPayload = parsed;
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let boundaryIdx = buffer.indexOf("\n\n");
+      while (boundaryIdx !== -1) {
+        const frame = buffer.slice(0, boundaryIdx);
+        buffer = buffer.slice(boundaryIdx + 2);
+        processFrame(frame);
+        boundaryIdx = buffer.indexOf("\n\n");
+      }
+    }
+    if (done) {
+      buffer += decoder.decode().replace(/\r\n/g, "\n");
+      if (buffer.trim()) {
+        for (const remaining of buffer.split("\n\n")) {
+          processFrame(remaining);
+        }
+      }
+      break;
+    }
+  }
+
+  return {
+    streamed: true,
+    data: finalPayload || {
+      ...metaPayload,
+      content: accumulatedText,
+    },
+  };
+}
+
