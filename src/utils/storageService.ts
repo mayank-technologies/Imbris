@@ -151,6 +151,28 @@ export function stripBucketPrefix(bucket: string, fullPath: string): string {
 }
 
 /**
+ * Validate a relative storage path against traversal segments or invalid characters.
+ */
+export function isSafeRelativeStoragePath(relativePath: string): boolean {
+  if (!relativePath) return false;
+  const trimmed = relativePath.trim();
+  if (!trimmed || trimmed.startsWith("/") || trimmed.includes("\\") || trimmed.includes("\0")) {
+    return false;
+  }
+  const segments = trimmed.split("/");
+  return segments.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+}
+
+async function getAuthenticatedUid(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.user?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Get a short-lived signed URL for a private storage object.
  * Uses an in-memory cache to prevent redundant network requests.
  *
@@ -172,7 +194,7 @@ export async function getSignedUrl(
   }
 
   const relativePath = stripBucketPrefix(bucket, rawPath);
-  if (!relativePath) return null;
+  if (!relativePath || !isSafeRelativeStoragePath(relativePath)) return null;
 
   const cacheKey = `${bucket}:${relativePath}`;
   const cached = signedUrlCache.get(cacheKey);
@@ -218,13 +240,21 @@ export async function uploadAvatar(
     return { success: false, error: "Authentication required to upload profile avatar." };
   }
 
+  const sessionUid = await getAuthenticatedUid();
+  if (!sessionUid || sessionUid !== userId) {
+    return { success: false, error: "Authenticated session mismatch for avatar upload." };
+  }
+
   const validation = validateAvatarFile(file);
   if (!validation.valid) {
     return { success: false, error: validation.error };
   }
 
   const ext = getFileExtension(file);
-  const relativePath = `${userId}/profile.${ext}`;
+  const relativePath = `${sessionUid}/profile.${ext}`;
+  if (!isSafeRelativeStoragePath(relativePath)) {
+    return { success: false, error: "Invalid avatar storage path." };
+  }
   const fullStorageRef = `avatars/${relativePath}`;
 
   try {
@@ -275,9 +305,11 @@ export async function uploadAvatar(
  */
 export async function deleteAvatar(userId: string): Promise<boolean> {
   if (!userId || userId === "guest") return false;
+  const sessionUid = await getAuthenticatedUid();
+  if (!sessionUid || sessionUid !== userId) return false;
 
   try {
-    const allPossiblePaths = ALLOWED_AVATAR_EXTENSIONS.map((e) => `${userId}/profile.${e}`);
+    const allPossiblePaths = ALLOWED_AVATAR_EXTENSIONS.map((e) => `${sessionUid}/profile.${e}`);
     const { error } = await supabase.storage.from("avatars").remove(allPossiblePaths);
 
     allPossiblePaths.forEach((p) => signedUrlCache.delete(`avatars:${p}`));
@@ -305,7 +337,11 @@ export async function uploadChatAttachment(
   if (!userId || userId === "guest") {
     return { success: false, error: "Authentication required to upload chat attachments." };
   }
-  if (!chatId) {
+  const sessionUid = await getAuthenticatedUid();
+  if (!sessionUid || sessionUid !== userId) {
+    return { success: false, error: "Authenticated session mismatch for attachment upload." };
+  }
+  if (!chatId || !/^[a-zA-Z0-9._-]+$/.test(chatId)) {
     return { success: false, error: "Invalid chat session for attachment." };
   }
 
@@ -314,10 +350,12 @@ export async function uploadChatAttachment(
     return { success: false, error: validation.error };
   }
 
-  const ext = getFileExtension(file);
   const safeName = sanitizeFileName(file.name);
   const uniqueId = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-  const relativePath = `${userId}/${chatId}/${uniqueId}_${safeName}`;
+  const relativePath = `${sessionUid}/${chatId}/${uniqueId}_${safeName}`;
+  if (!isSafeRelativeStoragePath(relativePath)) {
+    return { success: false, error: "Invalid attachment storage path." };
+  }
   const fullStorageRef = `chat-attachments/${relativePath}`;
 
   try {
@@ -366,7 +404,11 @@ export async function uploadChatAttachment(
 export async function deleteChatAttachment(storagePath: string): Promise<boolean> {
   if (!storagePath) return false;
   const relativePath = stripBucketPrefix("chat-attachments", storagePath);
-  if (!relativePath) return false;
+  if (!relativePath || !isSafeRelativeStoragePath(relativePath)) return false;
+
+  const sessionUid = await getAuthenticatedUid();
+  const ownerSegment = relativePath.split("/")[0];
+  if (!sessionUid || ownerSegment !== sessionUid) return false;
 
   try {
     const { error } = await supabase.storage.from("chat-attachments").remove([relativePath]);
@@ -382,10 +424,13 @@ export async function deleteChatAttachment(storagePath: string): Promise<boolean
  * Batch delete all chat attachments for a specific chat ID.
  */
 export async function deleteChatAttachmentsForChat(userId: string, chatId: string): Promise<boolean> {
-  if (!userId || !chatId) return false;
+  if (!userId || !chatId || !/^[a-zA-Z0-9._-]+$/.test(chatId)) return false;
+  const sessionUid = await getAuthenticatedUid();
+  if (!sessionUid || sessionUid !== userId) return false;
 
   try {
-    const folderPath = `${userId}/${chatId}`;
+    const folderPath = `${sessionUid}/${chatId}`;
+    if (!isSafeRelativeStoragePath(folderPath)) return false;
     const { data: files, error: listError } = await supabase.storage
       .from("chat-attachments")
       .list(folderPath);

@@ -12,7 +12,33 @@ import nodemailer from "nodemailer";
 import { WebSocketServer, WebSocket } from "ws";
 import { createClient } from "@supabase/supabase-js";
 import { getProviderAvailability } from "./server/aiProvider";
+import { providerRegistry } from "./server/providerRegistry";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService";
+import {
+  applyApiCorsAndOriginGuard,
+  applySecurityHeadersMiddleware,
+  claimInitialAdminPasscode,
+  createLocalUserToken,
+  createRequireAdminMiddleware,
+  generateCryptoAccessCode,
+  generateCryptoFeedbackId,
+  generateCryptoShareToken,
+  getAdminConfigStatus,
+  hashPasswordScrypt,
+  isOriginAllowed,
+  isValidChatId,
+  isValidEmail,
+  isValidFeedbackStatus,
+  normalizeEmail,
+  redactSensitiveText,
+  sanitizeEmailHeaderValue,
+  sanitizePostgrestFilterValue,
+  validateFeedbackSubmission,
+  verifyAdminPasscode,
+  verifyPasswordScrypt,
+  verifyRequestAuth,
+} from "./server/security";
+import { createRateLimiter, getClientIp } from "./server/rateLimit";
 
 dotenv.config();
 const initialProviders = getProviderAvailability();
@@ -67,9 +93,120 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Middleware for body parsing
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+  // Respect first reverse proxy hop (Cloud Run / Vercel / Nginx) for accurate rate-limit IPs and HTTPS detection
+  app.set("trust proxy", 1);
+
+  // Block direct HTTP access to local runtime JSON databases or hidden env/git files
+  app.use((req, res, next) => {
+    const cleanPath = (req.path || "").toLowerCase();
+    if (
+      cleanPath === "/admin_credentials.json" ||
+      cleanPath === "/users_db.json" ||
+      cleanPath === "/feedback_db.json" ||
+      cleanPath === "/shared_chats_db.json" ||
+      cleanPath.startsWith("/.env") ||
+      cleanPath.startsWith("/.git")
+    ) {
+      return res.status(404).json({ success: false, error: "Not found." });
+    }
+    next();
+  });
+
+  // Security headers across all routes
+  app.use(applySecurityHeadersMiddleware);
+
+  // Strict CORS and cross-origin CSRF guard on all API routes
+  app.use("/api", applyApiCorsAndOriginGuard);
+
+  // Scoped payload size limits (12MB only for AI chat / screenshot feedback; 2MB default elsewhere)
+  app.use("/api/chat", express.json({ limit: "12mb" }));
+  app.use("/api/feedback", express.json({ limit: "12mb" }));
+  app.use(express.json({ limit: "2mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+  // Rate limiters
+  const chatLimiter = createRateLimiter({
+    id: "chat",
+    windowMs: 60 * 1000,
+    maxRequests: 30,
+    message: "Chat request rate limit exceeded. Please wait a moment before sending more messages.",
+  });
+  const titleLimiter = createRateLimiter({
+    id: "title",
+    windowMs: 60 * 1000,
+    maxRequests: 45,
+  });
+  const feedbackWriteLimiter = createRateLimiter({
+    id: "feedback-write",
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 10,
+  });
+  const authLimiter = createRateLimiter({
+    id: "auth",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 15,
+    message: "Too many authentication attempts. Please try again in 15 minutes.",
+  });
+  const adminAuthLimiter = createRateLimiter({
+    id: "admin-auth",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 10,
+    message: "Too many admin verification attempts. Please wait 15 minutes.",
+  });
+  const waitlistLimiter = createRateLimiter({
+    id: "waitlist",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 10,
+  });
+  const shareJoinLimiter = createRateLimiter({
+    id: "share-join",
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 25,
+    message: "Too many share join or validation attempts. Please wait before trying again.",
+  });
+  const diagnosticsLimiter = createRateLimiter({
+    id: "share-diagnostics",
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 20,
+  });
+
+  const requireAdminAuth = createRequireAdminMiddleware(() => getSupabaseServer());
+
+  // --- ADMIN AUTHENTICATION ENDPOINTS ---
+  app.get("/api/admin/status", (_req, res) => {
+    const status = getAdminConfigStatus();
+    return res.status(200).json({
+      success: true,
+      configured: status.configured,
+      source: status.source,
+    });
+  });
+
+  app.post("/api/admin/claim", adminAuthLimiter, (req, res) => {
+    const { passcode } = req.body || {};
+    const result = claimInitialAdminPasscode(passcode);
+    if (!result.ok) {
+      return res.status(result.status).json({ success: false, error: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      adminToken: result.adminToken,
+      expiresAt: result.expiresAt,
+    });
+  });
+
+  app.post("/api/admin/verify", adminAuthLimiter, (req, res) => {
+    const { passcode } = req.body || {};
+    const result = verifyAdminPasscode(passcode);
+    if (!result.ok) {
+      return res.status(result.status).json({ success: false, error: result.error });
+    }
+    return res.status(200).json({
+      success: true,
+      adminToken: result.adminToken,
+      expiresAt: result.expiresAt,
+    });
+  });
 
   // --- PERSISTENT USER CHAT DATABASE SETUP ---
   const DB_PATH = path.join(process.cwd(), "users_db.json");
@@ -88,7 +225,10 @@ async function startServer() {
 
   const writeDB = (data: any) => {
     try {
-      fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), "utf8");
+      fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), {
+        encoding: "utf8",
+        mode: 0o600,
+      });
     } catch (e) {
       console.error("Failed to write to user database:", e);
     }
@@ -111,209 +251,244 @@ async function startServer() {
 
   const writeSharedDB = (data: any) => {
     try {
-      fs.writeFileSync(SHARED_DB_PATH, JSON.stringify(data, null, 2), "utf8");
+      fs.writeFileSync(SHARED_DB_PATH, JSON.stringify(data, null, 2), {
+        encoding: "utf8",
+        mode: 0o600,
+      });
     } catch (e) {
       console.error("Failed to write to shared chats database:", e);
     }
   };
 
-  // Login or register user with cloud-sync capability
-  app.post("/api/auth/login", (req, res) => {
+  // Legacy local preview auth fallback (strictly disabled in production; passwords hashed via scrypt)
+  app.post("/api/auth/login", authLimiter, async (req, res) => {
     try {
-      const { email, password, fullName, currentChats, isSignUp, isGoogleAuth } = req.body;
-
-      if (!email || !password) {
-        return res.status(400).json({ success: false, error: "Email and password are required." });
+      if (process.env.NODE_ENV === "production") {
+        return res.status(403).json({
+          success: false,
+          error: "Legacy local authentication is disabled in production. Use Supabase Auth.",
+        });
       }
 
-      const normalizedEmail = email.toLowerCase().trim();
-      const db = readDB();
+      const { email, password, fullName, currentChats, isSignUp } = req.body || {};
 
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ success: false, error: "A valid email address is required." });
+      }
+
+      const normalizedEmail = normalizeEmail(email);
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      const verifiedSupabaseMatch = Boolean(
+        authUser && authUser.source === "supabase" && authUser.email === normalizedEmail
+      );
+
+      if (!verifiedSupabaseMatch && (typeof password !== "string" || password.length < 6)) {
+        return res.status(400).json({
+          success: false,
+          error: "Password must be at least 6 characters.",
+        });
+      }
+
+      const db = readDB();
       const userExists = !!db[normalizedEmail];
 
-      // If user exists and client wants to do a manual Sign Up registration, throw error
       if (userExists && isSignUp) {
         return res.status(400).json({
           success: false,
-          error: "An account with this email address already exists. Please select Sign In instead."
+          error: "An account with this email address already exists. Please select Sign In instead.",
         });
       }
 
-      // If user does not exist and they are trying to do a standard Login (not sign up, not Google Auth SSO)
-      if (!userExists && !isSignUp && !isGoogleAuth) {
-        return res.status(400).json({
+      if (!userExists && !isSignUp && !verifiedSupabaseMatch) {
+        return res.status(401).json({
           success: false,
-          error: "This account does not exist. Please click the 'Create Account' tab above to sign up first."
+          error: "Invalid email or password.",
         });
       }
 
-      // If user does not exist (and they are signing up or using Google SSO which auto-signs-up), create profile
       if (!userExists) {
-        console.info(`[Nexa Server] Registering first-time login for user: ${normalizedEmail}`);
-        
-        // Save current device chats if any exist, ensuring they persist
-        const initialChats = Array.isArray(currentChats) && currentChats.length > 0 
-          ? currentChats 
-          : [];
+        const initialChats =
+          Array.isArray(currentChats) && currentChats.length > 0
+            ? currentChats.slice(0, 100)
+            : [];
+        const cleanName =
+          typeof fullName === "string" && fullName.trim()
+            ? fullName.trim().slice(0, 80)
+            : normalizedEmail.split("@")[0];
+
+        const { salt, hash } = verifiedSupabaseMatch
+          ? { salt: "", hash: "" }
+          : hashPasswordScrypt(password);
 
         db[normalizedEmail] = {
           email: normalizedEmail,
-          fullName: fullName?.trim() || email.split("@")[0],
-          password: password,
+          fullName: cleanName,
+          passwordSalt: salt,
+          passwordHash: hash,
           chats: initialChats,
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
         };
 
         writeDB(db);
+        const { token: sessionToken, expiresAt } = createLocalUserToken(normalizedEmail);
 
         return res.status(200).json({
           success: true,
-          message: isGoogleAuth ? "Google account registered! Welcome to Imbris." : "Registration successful! Welcome to Imbris.",
+          message: "Registration successful! Welcome to Imbris.",
+          sessionToken,
+          expiresAt,
           user: {
             email: normalizedEmail,
-            fullName: db[normalizedEmail].fullName,
+            fullName: cleanName,
             isGuest: false,
-            avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${db[normalizedEmail].fullName}`,
+            avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(cleanName)}`,
             preferences: {
               primaryLanguage: "English",
               rememberPersonalization: true,
-              personalizationContext: ""
-            }
+              personalizationContext: "",
+            },
           },
-          chats: initialChats
+          chats: initialChats,
         });
       }
 
-      // User exists
       const userRecord = db[normalizedEmail];
 
-      // Verifying password (or bypass if using Google Auth)
-      if (!isGoogleAuth && userRecord.password !== password) {
-        return res.status(401).json({ success: false, error: "Incorrect password for this email account. Please check your credentials." });
+      if (!verifiedSupabaseMatch) {
+        let validPass = false;
+        if (userRecord.passwordHash && userRecord.passwordSalt) {
+          validPass = verifyPasswordScrypt(
+            password,
+            userRecord.passwordSalt,
+            userRecord.passwordHash
+          );
+        } else if (typeof userRecord.password === "string" && userRecord.password.length > 0) {
+          // One-time transparent migration from legacy plaintext record
+          validPass = userRecord.password === password;
+          if (validPass) {
+            const migrated = hashPasswordScrypt(password);
+            userRecord.passwordSalt = migrated.salt;
+            userRecord.passwordHash = migrated.hash;
+            delete userRecord.password;
+            writeDB(db);
+          }
+        }
+
+        if (!validPass) {
+          return res.status(401).json({
+            success: false,
+            error: "Invalid email or password.",
+          });
+        }
       }
 
-      console.info(`[Nexa Server] Authenticated user: ${normalizedEmail}${isGoogleAuth ? ' (via Google Link)' : ''}`);
-      
-      const responseUser = {
-        email: normalizedEmail,
-        fullName: userRecord.fullName || normalizedEmail.split("@")[0],
-        isGuest: false,
-        avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${userRecord.fullName || normalizedEmail}`,
-        preferences: {
-          primaryLanguage: "English",
-          rememberPersonalization: true,
-          personalizationContext: ""
-        }
-      };
+      const { token: sessionToken, expiresAt } = createLocalUserToken(normalizedEmail);
+      const displayName = userRecord.fullName || normalizedEmail.split("@")[0];
 
       return res.status(200).json({
         success: true,
         message: "Successfully synchronized with Cloud!",
-        user: responseUser,
-        chats: userRecord.chats || []
+        sessionToken,
+        expiresAt,
+        user: {
+          email: normalizedEmail,
+          fullName: displayName,
+          isGuest: false,
+          avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(displayName)}`,
+          preferences: {
+            primaryLanguage: "English",
+            rememberPersonalization: true,
+            personalizationContext: "",
+          },
+        },
+        chats: userRecord.chats || [],
       });
-
     } catch (error: any) {
-      console.error("Authentication error:", error);
-      return res.status(500).json({ success: false, error: error.message || "Authentication error." });
+      console.error("Authentication error:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Authentication service error." });
     }
   });
 
-  // Client-to-Server syncing of chat sessions
-  app.post("/api/auth/sync", (req, res) => {
+  // Client-to-Server syncing of chat sessions (requires verified Bearer JWT matching target email; disabled in production)
+  app.post("/api/auth/sync", authLimiter, async (req, res) => {
     try {
-      const { email, chats } = req.body;
-
-      if (!email) {
-        return res.status(400).json({ success: false, error: "Email is required for synchronization." });
+      if (process.env.NODE_ENV === "production") {
+        return res.status(403).json({
+          success: false,
+          error: "Legacy local sync is disabled in production. Use Supabase synchronization.",
+        });
       }
 
-      const normalizedEmail = email.toLowerCase().trim();
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          error: "Authentication required for session sync.",
+        });
+      }
+
+      const { email, chats } = req.body || {};
+      const targetEmail = email ? normalizeEmail(email) : authUser.email;
+
+      if (targetEmail !== authUser.email) {
+        return res.status(403).json({
+          success: false,
+          error: "Forbidden: cannot sync chats for another account.",
+        });
+      }
+
       const db = readDB();
-
-      if (!db[normalizedEmail]) {
-        return res.status(404).json({ success: false, error: "User profile not found in cloud." });
+      if (!db[targetEmail]) {
+        return res.status(404).json({ success: false, error: "User profile not found." });
       }
 
-      db[normalizedEmail].chats = Array.isArray(chats) ? chats : [];
+      db[targetEmail].chats = Array.isArray(chats) ? chats.slice(0, 200) : [];
       writeDB(db);
 
-      console.info(`[Nexa Server] Synced ${db[normalizedEmail].chats.length} chats for: ${normalizedEmail}`);
       return res.status(200).json({ success: true });
-
     } catch (error: any) {
-      console.error("Sync error:", error);
-      return res.status(500).json({ success: false, error: error.message || "Failed to sync." });
+      console.error("Sync error:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Failed to sync." });
     }
   });
 
   const sendWaitlistEmail = async (toEmail: string): Promise<{ success: boolean; error?: string; info?: any }> => {
-    console.log("[Nexa SMTP Diagnostic] [Stage: Email send attempted] Beginning sendWaitlistEmail for:", toEmail);
+    if (!isValidEmail(toEmail)) {
+      return { success: false, error: "Invalid email address." };
+    }
 
     const host = process.env.SMTP_HOST || "smtp.gmail.com";
     const port = parseInt(process.env.SMTP_PORT || "587", 10);
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `Imbris <${user}>`;
-
-    const maskedUser = user ? (user.includes("@") ? `${user.split("@")[0].slice(0, 3)}***@${user.split("@")[1]}` : `${user.slice(0, 3)}***`) : "UNDEFINED";
-    const passExists = pass ? "YES (defined)" : "NO (undefined)";
-
-    console.log("[Nexa SMTP Diagnostic] Environment Variables Check:");
-    console.log(`  - SMTP_HOST: ${host}`);
-    console.log(`  - SMTP_PORT: ${port}`);
-    console.log(`  - SMTP_USER: ${maskedUser}`);
-    console.log(`  - SMTP_PASS exists: ${passExists}`);
-    console.log(`  - SMTP_FROM: ${from}`);
-    console.log(`  - VERCEL env is present: ${process.env.VERCEL ? "YES" : "NO"}`);
-    console.log(`  - NODE_ENV: ${process.env.NODE_ENV}`);
+    const from = sanitizeEmailHeaderValue(
+      process.env.SMTP_FROM || (user ? `Imbris <${user}>` : "Imbris <no-reply@imbris.ai>")
+    );
+    const safeTo = sanitizeEmailHeaderValue(toEmail);
 
     if (!user || !pass) {
-      console.warn("[Nexa SMTP Diagnostic] [Stage: Aborted] SMTP credentials are not configured. Skipping confirmation email.");
-      return { success: false, error: "SMTP credentials are not configured in environment variables." };
+      console.warn("[Imbris SMTP] SMTP credentials are not configured. Skipping confirmation email.");
+      return { success: false, error: "SMTP_UNCONFIGURED" };
     }
 
     try {
-      console.log("[Nexa SMTP Diagnostic] [Stage: SMTP transporter created] Creating Nodemailer transporter with debug & logger enabled...");
+      const allowSelfSigned = process.env.SMTP_ALLOW_SELF_SIGNED === "true";
       const transporter = nodemailer.createTransport({
         host,
         port,
         secure: port === 465,
-        auth: {
-          user,
-          pass,
-        },
-        tls: {
-          rejectUnauthorized: false, // Prevents certificate verification failures in sandboxed containers
-        },
-        debug: true,
-        logger: true,
+        auth: { user, pass },
+        ...(allowSelfSigned ? { tls: { rejectUnauthorized: false } } : {}),
         connectionTimeout: 15000,
         greetingTimeout: 15000,
         socketTimeout: 15000,
       });
 
-      console.log("[Nexa SMTP Diagnostic] [Stage: SMTP authentication verification] Verifying transporter connection...");
-      try {
-        await transporter.verify();
-        console.log("[Nexa SMTP Diagnostic] [Stage: SMTP authentication success] SMTP server verified successfully!");
-      } catch (verifyErr: any) {
-        console.error("[Nexa SMTP Diagnostic] [Stage: SMTP authentication failure] Verification failed:", {
-          message: verifyErr.message,
-          code: verifyErr.code,
-          command: verifyErr.command,
-          response: verifyErr.response,
-          responseCode: verifyErr.responseCode,
-          stack: verifyErr.stack,
-        });
-        throw verifyErr;
-      }
-
-      console.log(`[Nexa SMTP Diagnostic] Verifying fields: To=${toEmail}, From=${from}, ReplyTo=${from}`);
+      await transporter.verify();
 
       const mailOptions = {
         from,
-        to: toEmail,
+        to: safeTo,
         replyTo: from,
         subject: "You're on the Imbris Premium Waitlist 🎉",
         text: `Hi there,\n\nThank you for joining the Imbris Premium Waitlist! We are absolutely thrilled to have you with us.\n\nYou are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.\n\nExclusive features you will unlock with Imbris Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features\n\nWe will reach out to you as soon as early access slots open up for your spot in line.\n\nBest regards,\n\nThe Imbris Team`,
@@ -329,21 +504,17 @@ async function startServer() {
     <tr>
       <td align="center" style="padding: 20px 0;">
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-          <!-- Header (Imbris Branding) -->
           <tr>
             <td align="center" style="background-color: #0f172a; padding: 30px 20px;">
               <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Imbris</h1>
               <p style="color: #94a3b8; margin: 5px 0 0 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase;">Premium Waitlist</p>
             </td>
           </tr>
-          <!-- Body Content -->
           <tr>
             <td style="padding: 40px 30px; background-color: #ffffff;">
               <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 24px; color: #334155;">Hi there,</p>
               <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Imbris Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
               <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.</p>
-              
-              <!-- Features Box -->
               <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 30px;">
                 <tr>
                   <td style="padding: 20px;">
@@ -360,17 +531,12 @@ async function startServer() {
                   </td>
                 </tr>
               </table>
-              
               <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">We will reach out to you as soon as early access slots open up for your spot in line.</p>
-              
-              <!-- Divider -->
               <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 30px 0;">
-              
               <p style="margin: 0 0 5px 0; font-size: 16px; line-height: 24px; color: #334155;">Best regards,</p>
               <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Imbris Team</p>
             </td>
           </tr>
-          <!-- Footer -->
           <tr>
             <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
               <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
@@ -382,30 +548,15 @@ async function startServer() {
     </tr>
   </table>
 </body>
-</html>`
+</html>`,
       };
 
-      console.log("[Nexa SMTP Diagnostic] [Stage: Email send attempted] Sending plain-text and HTML email via Nodemailer...");
       const info = await transporter.sendMail(mailOptions);
-      console.info("[Nexa SMTP Diagnostic] [Stage: Email send success] Confirmation email sendMail() reported success:", {
-        accepted: info.accepted,
-        rejected: info.rejected,
-        pending: info.pending,
-        response: info.response,
-        envelope: info.envelope,
-        messageId: info.messageId,
-      });
+      console.info("[Imbris SMTP] Waitlist confirmation sent:", { messageId: info.messageId });
       return { success: true, info };
     } catch (err: any) {
-      console.error("[Nexa SMTP Diagnostic] [Stage: Email send failure] Email delivery failed:", {
-        message: err.message,
-        code: err.code,
-        command: err.command,
-        response: err.response,
-        responseCode: err.responseCode,
-        stack: err.stack,
-      });
-      return { success: false, error: err.message || String(err) };
+      console.error("[Imbris SMTP] Delivery error:", redactSensitiveText(err?.message || err));
+      return { success: false, error: "Failed to deliver confirmation email." };
     }
   };
 
@@ -426,82 +577,73 @@ async function startServer() {
 
   const writeFeedbackDB = (data: any[]) => {
     try {
-      fs.writeFileSync(FEEDBACK_DB_PATH, JSON.stringify(data, null, 2), "utf8");
+      fs.writeFileSync(FEEDBACK_DB_PATH, JSON.stringify(data, null, 2), {
+        encoding: "utf8",
+        mode: 0o600,
+      });
     } catch (e) {
       console.error("Failed to write to feedback database:", e);
     }
   };
 
-  // Get all feedback (Admin role)
-  app.get("/api/feedback", (req, res) => {
+  // Get all feedback (Admin only)
+  app.get("/api/feedback", requireAdminAuth, (_req, res) => {
     try {
       const feedbackList = readFeedbackDB();
       return res.status(200).json({ success: true, feedback: feedbackList });
     } catch (error: any) {
-      console.error("[Nexa Server] Error getting feedback:", error);
-      return res.status(500).json({ success: false, error: error.message });
+      console.error("[Nexa Server] Error getting feedback:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Failed to load feedback." });
     }
   });
 
-  // Submit new feedback
-  app.post("/api/feedback", (req, res) => {
+  // Submit new feedback (public, rate-limited & strictly validated)
+  app.post("/api/feedback", feedbackWriteLimiter, (req, res) => {
     try {
-      const {
-        email,
-        feedbackType,
-        message,
-        screenshot,
-        browser,
-        deviceType,
-        operatingSystem,
-        userEmail,
-        userName
-      } = req.body;
-
-      if (!feedbackType || !message) {
-        return res.status(400).json({ success: false, error: "Feedback type and message are required." });
+      const validation = validateFeedbackSubmission(req.body);
+      if (!validation.valid || !validation.sanitized) {
+        return res.status(400).json({ success: false, error: validation.error || "Invalid feedback submission." });
       }
 
+      const s = validation.sanitized;
       const feedbackList = readFeedbackDB();
       const newFeedback = {
-        id: "fb_" + Math.random().toString(36).substring(2, 11),
-        userEmail: userEmail || null,
-        userName: userName || null,
-        email: email || null,
-        feedbackType,
-        message,
-        screenshotUrl: screenshot || null,
-        browser: browser || "Unknown",
-        deviceType: deviceType || "Unknown",
-        operatingSystem: operatingSystem || "Unknown",
+        id: generateCryptoFeedbackId(),
+        userEmail: s.userEmail,
+        userName: s.userName,
+        email: s.email,
+        feedbackType: s.feedbackType,
+        message: s.message,
+        screenshotUrl: s.screenshotUrl,
+        browser: s.browser,
+        deviceType: s.deviceType,
+        operatingSystem: s.operatingSystem,
         status: "pending",
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       };
 
       feedbackList.push(newFeedback);
       writeFeedbackDB(feedbackList);
 
-      console.info(`[Nexa Server] Feedback recorded from: ${email || userEmail || "Anonymous"} (${feedbackType})`);
-
       return res.status(200).json({
         success: true,
         feedback: newFeedback,
-        message: "🎉 Thank you for your feedback! It has been successfully received."
+        message: "🎉 Thank you for your feedback! It has been successfully received.",
       });
     } catch (error: any) {
-      console.error("[Nexa Server] Error submitting feedback:", error);
-      return res.status(500).json({ success: false, error: error.message });
+      console.error("[Nexa Server] Error submitting feedback:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Failed to submit feedback." });
     }
   });
 
-  // Update feedback status (reviewed, resolved, etc.)
-  app.put("/api/feedback/:id", (req, res) => {
+  // Update feedback status (Admin only)
+  app.put("/api/feedback/:id", requireAdminAuth, (req, res) => {
     try {
       const { id } = req.params;
-      const { status } = req.body;
+      const { status } = req.body || {};
 
-      if (!status) {
-        return res.status(400).json({ success: false, error: "Status is required." });
+      if (!isValidFeedbackStatus(status)) {
+        return res.status(400).json({ success: false, error: "Status must be 'pending', 'reviewed', or 'resolved'." });
       }
 
       const feedbackList = readFeedbackDB();
@@ -516,13 +658,13 @@ async function startServer() {
 
       return res.status(200).json({ success: true, feedback: feedbackList[index] });
     } catch (error: any) {
-      console.error("[Nexa Server] Error updating feedback:", error);
-      return res.status(500).json({ success: false, error: error.message });
+      console.error("[Nexa Server] Error updating feedback:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Failed to update feedback." });
     }
   });
 
-  // Delete feedback
-  app.delete("/api/feedback/:id", (req, res) => {
+  // Delete feedback (Admin only)
+  app.delete("/api/feedback/:id", requireAdminAuth, (req, res) => {
     try {
       const { id } = req.params;
       const feedbackList = readFeedbackDB();
@@ -535,256 +677,151 @@ async function startServer() {
       writeFeedbackDB(filtered);
       return res.status(200).json({ success: true, message: "Feedback deleted successfully." });
     } catch (error: any) {
-      console.error("[Nexa Server] Error deleting feedback:", error);
-      return res.status(500).json({ success: false, error: error.message });
+      console.error("[Nexa Server] Error deleting feedback:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({ success: false, error: "Failed to delete feedback." });
     }
   });
 
   // Premium Waitlist Post endpoint
-  app.post("/api/premium/waitlist", async (req, res) => {
+  app.post("/api/premium/waitlist", waitlistLimiter, async (req, res) => {
     try {
-      const { email, userId, source } = req.body;
-      console.log(`[Nexa SMTP Diagnostic] [Stage: Request received] POST /api/premium/waitlist reached for email: ${email}, userId: ${userId}, source: ${source}`);
+      const { email } = req.body || {};
 
-      if (!email) {
-        console.warn("[Nexa SMTP Diagnostic] [Stage: Aborted] Missing email in waitlist request body.");
-        return res.status(400).json({ success: false, error: "Email is required to join the waitlist." });
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ success: false, error: "A valid email address is required to join the waitlist." });
       }
 
-      const normalizedEmail = email.toLowerCase().trim();
-
-      // Since the frontend successfully writes the record in the 'waitlist' table
-      // before dispatching this fetch call, we confirm Supabase success here.
-      console.log(`[Nexa SMTP Diagnostic] [Stage: Supabase success] Verified that waitlist record for ${normalizedEmail} was written to Supabase by the client.`);
-
-      console.log(`[Nexa SMTP Diagnostic] [Stage: Email send attempted] Handing off email delivery to sendWaitlistEmail for: ${normalizedEmail}`);
-      
-      // Execute sendWaitlistEmail synchronously so we can catch and display errors
+      const normalizedEmail = normalizeEmail(email);
       const emailResult = await sendWaitlistEmail(normalizedEmail);
-      
+
       if (emailResult.success) {
-        console.log(`[Nexa SMTP Diagnostic] [Stage: Email send success] sendWaitlistEmail succeeded for: ${normalizedEmail}`);
         return res.status(200).json({
           success: true,
           status: "joined",
-          message: "🎉 You're officially on the Imbris Premium Waitlist!\n\nA confirmation email has been sent to your email address."
-        });
-      } else {
-        console.error(`[Nexa SMTP Diagnostic] [Stage: Email send failure] sendWaitlistEmail reported failure for: ${normalizedEmail}. Error: ${emailResult.error}`);
-        return res.status(500).json({
-          success: false,
-          error: `SMTP Error: ${emailResult.error || "Failed to send confirmation email."}`
+          message: "🎉 You're officially on the Imbris Premium Waitlist!\n\nA confirmation email has been sent to your email address.",
         });
       }
 
-    } catch (error: any) {
-      console.error("[Nexa SMTP Diagnostic] Premium waitlist registration API error:", error);
+      if (emailResult.error === "SMTP_UNCONFIGURED") {
+        return res.status(200).json({
+          success: true,
+          status: "joined",
+          message: "You're on the waitlist!",
+        });
+      }
+
       return res.status(500).json({
         success: false,
-        error: error.message || "Failed to join the waitlist. Please try again."
+        error: emailResult.error || "Failed to send confirmation email.",
+      });
+    } catch (error: any) {
+      console.error("[Imbris Waitlist] Error:", redactSensitiveText(error?.message || error));
+      return res.status(500).json({
+        success: false,
+        error: "Failed to join the waitlist. Please try again.",
       });
     }
   });
 
   // Check waitlist status endpoint
-  app.get("/api/premium/waitlist/check", async (req, res) => {
-    try {
-      // The client-side will query Supabase directly for the precise check. 
-      // We return success: true and registered: false by default here, as the client handles it.
-      return res.status(200).json({ success: true, registered: false });
-    } catch (error: any) {
-      console.error("Check waitlist error:", error);
-      return res.status(500).json({ success: false, error: error.message });
-    }
+  app.get("/api/premium/waitlist/check", async (_req, res) => {
+    return res.status(200).json({ success: true, registered: false });
   });
 
   // Leave waitlist endpoint
-  app.post("/api/premium/waitlist/leave", async (req, res) => {
-    try {
-      // Client-side deletes from Supabase directly, so we just return success: true.
-      return res.status(200).json({
-        success: true,
-        message: "You've successfully left the Imbris Premium Waitlist.\n\nYou can join again anytime."
-      });
-
-    } catch (error: any) {
-      console.error("Leave waitlist error:", error);
-      return res.status(500).json({
-        success: false,
-        error: error.message || "Failed to remove you from the waitlist. Please try again."
-      });
-    }
+  app.post("/api/premium/waitlist/leave", waitlistLimiter, async (_req, res) => {
+    return res.status(200).json({
+      success: true,
+      message: "You've successfully left the Imbris Premium Waitlist.\n\nYou can join again anytime.",
+    });
   });
 
-  // Test email endpoint
-  app.all("/api/test-email", async (req, res) => {
+  // Test email endpoint (Admin only)
+  app.all("/api/test-email", requireAdminAuth, async (_req, res) => {
     const host = process.env.SMTP_HOST || "smtp.gmail.com";
     const port = parseInt(process.env.SMTP_PORT || "587", 10);
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || `Imbris <${user}>`;
+    const from = sanitizeEmailHeaderValue(
+      process.env.SMTP_FROM || (user ? `Imbris <${user}>` : "Imbris <no-reply@imbris.ai>")
+    );
 
     if (!user || !pass) {
       return res.status(500).json({
         success: false,
-        error: "SMTP credentials are not configured in environment variables."
+        error: "SMTP credentials are not configured.",
       });
     }
 
     const recipients = ["bittomaurya0@gmail.com", "mayanktechnologies00@gmail.com"];
-
-    console.log("[Nexa Express SMTP Test] [Stage: Request received] Triggering test email delivery...");
 
     try {
       const transporter = nodemailer.createTransport({
         host,
         port,
         secure: port === 465,
-        auth: {
-          user,
-          pass,
-        },
-        debug: true,
-        logger: true,
+        auth: { user, pass },
         connectionTimeout: 10000,
         greetingTimeout: 10000,
         socketTimeout: 10000,
       });
 
-      console.log("[Nexa Express SMTP Test] [Stage: Transporter created] Verifying connection...");
       await transporter.verify();
-      console.log("[Nexa Express SMTP Test] [Stage: SMTP authentication success] Verification succeeded!");
-
-      const mailOptions = {
+      const info = await transporter.sendMail({
         from,
-        to: recipients.join(", "),
+        to: sanitizeEmailHeaderValue(recipients.join(", ")),
         replyTo: from,
         subject: "Imbris SMTP Test",
-        text: `Hello! This is a test email from Imbris. Thank you for joining our waitlist!\n\nExclusive features you will unlock with Imbris Premium:\n- Faster AI Responses\n- Unlimited Deep Research\n- Advanced Study Mode\n- AI Image Generator\n- Long-Term Memory\n- AI Group Chat & Voice Calls\n- Early Access to Upcoming Features`,
-        html: `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Imbris Premium Waitlist</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Arial, sans-serif; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
-  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f8fafc;">
-    <tr>
-      <td align="center" style="padding: 20px 0;">
-        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-          <!-- Header (Imbris Branding) -->
-          <tr>
-            <td align="center" style="background-color: #0f172a; padding: 30px 20px;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold; letter-spacing: -0.5px;">Imbris</h1>
-              <p style="color: #94a3b8; margin: 5px 0 0 0; font-size: 14px; letter-spacing: 1px; text-transform: uppercase;">Premium Waitlist</p>
-            </td>
-          </tr>
-          <!-- Body Content -->
-          <tr>
-            <td style="padding: 40px 30px; background-color: #ffffff;">
-              <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 24px; color: #334155;">Hi there,</p>
-              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #334155;">Thank you for joining the <strong>Imbris Premium Waitlist</strong>! We are absolutely thrilled to have you with us.</p>
-              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">You are officially on the list and will be among the first to gain early access when Imbris Premium officially launches.</p>
-              
-              <!-- Features Box -->
-              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; background-color: #f1f5f9; border-radius: 6px; margin-bottom: 30px;">
-                <tr>
-                  <td style="padding: 20px;">
-                    <p style="margin: 0 0 15px 0; font-size: 15px; font-weight: bold; color: #0f172a;">Exclusive features you will unlock with Imbris Premium:</p>
-                    <ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 22px; color: #475569;">
-                      <li style="margin-bottom: 8px;"><strong>Faster AI Responses</strong> - Priority speed with zero delay.</li>
-                      <li style="margin-bottom: 8px;"><strong>Unlimited Deep Research</strong> - In-depth reports on any topic.</li>
-                      <li style="margin-bottom: 8px;"><strong>Advanced Study Mode</strong> - Tailored learning systems.</li>
-                      <li style="margin-bottom: 8px;"><strong>AI Image Generator</strong> - High-fidelity creative assets.</li>
-                      <li style="margin-bottom: 8px;"><strong>Long-Term Memory</strong> - Persistent personalized companion.</li>
-                      <li style="margin-bottom: 8px;"><strong>AI Group Chat & Voice</strong> - Interactive audio & group environments.</li>
-                      <li style="margin-bottom: 0;"><strong>Early Access</strong> - Be the first to try all new features.</li>
-                    </ul>
-                  </td>
-                </tr>
-              </table>
-              
-              <p style="margin: 0 0 30px 0; font-size: 16px; line-height: 24px; color: #334155;">We will reach out to you as soon as early access slots open up for your spot in line.</p>
-              
-              <!-- Divider -->
-              <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 30px 0;">
-              
-              <p style="margin: 0 0 5px 0; font-size: 16px; line-height: 24px; color: #334155;">Best regards,</p>
-              <p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: bold; color: #0f172a;">The Imbris Team</p>
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
-              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
-              <p style="margin: 5px 0 0 0; font-size: 11px; color: #cbd5e1; line-height: 16px;">If you did not sign up for this waitlist, please ignore this email.</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`
-      };
-
-      console.log("[Nexa Express SMTP Test] [Stage: Email send attempted] Sending test mail...");
-      const info = await transporter.sendMail(mailOptions);
-
-      console.log("[Nexa Express SMTP Test] [Stage: Email send success] Full sendMail Result:", {
-        accepted: info.accepted,
-        rejected: info.rejected,
-        pending: info.pending,
-        response: info.response,
-        envelope: info.envelope,
-        messageId: info.messageId,
+        text: "Hello! This is a test email from Imbris.",
+        html: "<p>Hello! This is a test email from Imbris.</p>",
       });
 
       return res.status(200).json({
         success: true,
         message: "Test emails sent successfully!",
-        recipients,
-        info: {
-          accepted: info.accepted,
-          rejected: info.rejected,
-          response: info.response,
-          messageId: info.messageId,
-          envelope: info.envelope,
-        }
+        messageId: info.messageId,
       });
-
     } catch (err: any) {
-      console.error("[Nexa Express SMTP Test] [Stage: Email send failure] Diagnostic failed:", {
-        message: err.message,
-        code: err.code,
-        command: err.command,
-        response: err.response,
-        responseCode: err.responseCode,
-        stack: err.stack,
-      });
-
+      console.error("[Imbris SMTP Test] Error:", redactSensitiveText(err?.message || err));
       return res.status(500).json({
         success: false,
-        error: err.message || err,
-        details: {
-          code: err.code,
-          command: err.command,
-          response: err.response,
-          responseCode: err.responseCode,
-        }
+        error: "SMTP test delivery failed.",
       });
     }
   });
 
-
-  // Expose safe boolean availability of configured AI providers (never exposes keys)
+  // Expose safe boolean availability & capability registry of configured AI providers (never exposes keys)
   app.get("/api/ai/providers", (_req, res) => {
     return res.json(getProviderAvailability());
   });
 
+  // Admin-only non-PII AI usage accounting summary
+  app.get("/api/ai/usage", requireAdminAuth, (_req, res) => {
+    return res.json({
+      success: true,
+      ...providerRegistry.getUsageReport(),
+    });
+  });
+
+  // Admin-only controlled provider health check (never runs live Anthropic checks unless ANTHROPIC_ENABLED=true)
+  app.post("/api/ai/health", adminAuthLimiter, requireAdminAuth, async (req, res) => {
+    const providerParam = req.body?.provider;
+    if (providerParam !== undefined && providerParam !== "gemini" && providerParam !== "anthropic") {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid provider specified. Expected 'gemini' or 'anthropic'.",
+      });
+    }
+    const targetProvider = providerParam === "anthropic" ? "anthropic" : "gemini";
+    const result = await providerRegistry.runControlledHealthCheck(targetProvider);
+    return res.status(200).json({
+      success: result.ok,
+      ...result,
+    });
+  });
+
   // Imbris Core Smart Chat API Gateway (supports standard JSON & opt-in SSE streaming + AbortSignal cancellation)
-  app.post("/api/chat", async (req, res) => {
+  app.post("/api/chat", chatLimiter, async (req, res) => {
     const abortController = new AbortController();
     res.on("close", () => {
       if (!res.writableEnded) {
@@ -841,7 +878,7 @@ async function startServer() {
   });
 
   // Automated Title Generation from Prompt and Response
-  app.post("/api/generate-title", async (req, res) => {
+  app.post("/api/generate-title", titleLimiter, async (req, res) => {
     const abortController = new AbortController();
     res.on("close", () => {
       if (!res.writableEnded) {
@@ -857,26 +894,8 @@ async function startServer() {
 
   // --- SHARED CONVERSATIONS ENDPOINTS ---
 
-  // --- BRUTE FORCE PROTECTION & ACCESS CODE GENERATION ---
-  const failedAttempts = new Map<string, { count: number; lastAttempt: number }>();
-
   function generateAccessCode(): string {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Readable, secure uppercase chars
-    const randomSegment = (len: number) => {
-      let s = "";
-      for (let i = 0; i < len; i++) {
-        s += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      return s;
-    };
-    
-    // Choose randomly from user-requested patterns: NXA-4K7P-9Q, CHAT-8M2X, NXA-AB12CD
-    const formats = [
-      () => `NXA-${randomSegment(4)}-${randomSegment(2)}`,
-      () => `CHAT-${randomSegment(4)}`,
-      () => `NXA-${randomSegment(6)}`
-    ];
-    return formats[Math.floor(Math.random() * formats.length)]();
+    return generateCryptoAccessCode();
   }
 
   // --- SHARED CHATS DATABASE SYNC HELPERS ---
@@ -1016,43 +1035,56 @@ async function startServer() {
   };
 
   const findSharedConfigAsync = async (input: string) => {
-    if (!input) return null;
-    console.log(`[Nexa Server] [findSharedConfigAsync] Searching share config for input: "${input}"`);
+    if (!input || typeof input !== "string" || input.length > 512) return null;
     const syncResult = findSharedConfig(input);
     if (syncResult) {
-      console.log(`[Nexa Server] [findSharedConfigAsync] Resolved from local DB: actualChatId="${syncResult.actualChatId}"`);
       return syncResult;
     }
 
     const clean = cleanShareInput(input);
-    const normalizedInput = clean.toUpperCase().replace(/[- ]/g, "");
+    const safeClean = sanitizePostgrestFilterValue(clean);
+    const safeInput = sanitizePostgrestFilterValue(input);
+    const normalizedInput = sanitizePostgrestFilterValue(
+      clean.toUpperCase().replace(/[- ]/g, "")
+    );
+    if (!safeClean && !safeInput) return null;
 
-    // Check Supabase
     const supabase = getSupabaseServer();
     if (supabase) {
       try {
-        const { data: convData } = await supabase
-          .from("shared_conversations")
-          .select("*")
-          .or(`chat_id.eq.${clean},share_token.eq.${clean},chat_id.eq.${input},share_token.eq.${input}`)
-          .maybeSingle();
+        const orClauses = [
+          safeClean ? `chat_id.eq.${safeClean}` : "",
+          safeClean ? `share_token.eq.${safeClean}` : "",
+          safeInput && safeInput !== safeClean ? `chat_id.eq.${safeInput}` : "",
+          safeInput && safeInput !== safeClean ? `share_token.eq.${safeInput}` : "",
+        ]
+          .filter(Boolean)
+          .join(",");
+
+        const { data: convData } = orClauses
+          ? await supabase.from("shared_conversations").select("*").or(orClauses).maybeSingle()
+          : { data: null };
 
         let matchedChatId: string | null = null;
         if (convData) {
           matchedChatId = convData.chat_id || convData.id;
         } else {
-          // Query share_codes with multiple variations (exact, normalized, ILIKE)
-          const { data: codeData } = await supabase
-            .from("share_codes")
-            .select("*")
-            .or(`access_code.eq.${clean},access_code.ilike.${clean},access_code.ilike.${normalizedInput}`)
-            .maybeSingle();
+          const codeClauses = [
+            safeClean ? `access_code.eq.${safeClean}` : "",
+            normalizedInput ? `access_code.ilike.${normalizedInput}` : "",
+          ]
+            .filter(Boolean)
+            .join(",");
+
+          const { data: codeData } = codeClauses
+            ? await supabase.from("share_codes").select("*").or(codeClauses).maybeSingle()
+            : { data: null };
           if (codeData) {
             matchedChatId = codeData.chat_id;
           }
         }
 
-        if (matchedChatId) {
+        if (matchedChatId && isValidChatId(matchedChatId)) {
           const { data: sc } = await supabase
             .from("shared_conversations")
             .select("*")
@@ -1083,20 +1115,18 @@ async function startServer() {
                 email: p.email,
                 name: p.name || p.email?.split("@")[0],
                 role: p.role || "editor",
-                joinedAt: p.joined_at || p.created_at
+                joinedAt: p.joined_at || p.created_at,
               })),
               accessCode: scode?.access_code || generateAccessCode(),
               accessCodeExpiresAt: scode?.expires_at || null,
               accessCodePermission: scode?.permission || "chat",
               accessCodeIsActive: scode?.is_active !== false,
-              accessCodeDurationType: scode?.duration_type || "never"
+              accessCodeDurationType: scode?.duration_type || "never",
             };
 
             const sharedDb = readSharedDB();
             sharedDb[matchedChatId] = rehydratedConfig;
             writeSharedDB(sharedDb);
-
-            console.log(`[Nexa Server] [findSharedConfigAsync] Rehydrated share config from Supabase for chat: "${matchedChatId}"`);
             return { actualChatId: matchedChatId, config: rehydratedConfig };
           }
         }
@@ -1104,210 +1134,232 @@ async function startServer() {
         if (isSupabaseNetworkError(supaErr)) {
           markSupabaseOffline();
         }
-        console.info("[Nexa Server] Share query using local persistence.");
       }
     }
 
-    // Auto-provision default share config if input is a valid chatId format (e.g. session-xxx) or exists in local user chats
-    const targetChatId = clean || input;
-    if (targetChatId && (targetChatId.startsWith("session-") || targetChatId.length >= 8)) {
-      const userDb = readDB();
-      let ownerEmail = "guest@nexa.ai";
-      let ownerName = "Imbris User";
-      let chatFound = false;
-
-      for (const email of Object.keys(userDb)) {
-        const u = userDb[email];
-        if (Array.isArray(u.chats) && u.chats.some((c: any) => c.id === targetChatId)) {
-          ownerEmail = email;
-          ownerName = u.fullName || email.split("@")[0];
-          chatFound = true;
-          break;
-        }
-      }
-
-      if (chatFound || targetChatId.startsWith("session-")) {
-        console.info(`[Nexa Server] [findSharedConfigAsync] Auto-provisioning share configuration for chat "${targetChatId}"`);
-        const token = "sh_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        const code = generateAccessCode();
-        const autoConfig = {
-          id: targetChatId,
-          ownerEmail: ownerEmail.toLowerCase().trim(),
-          ownerName: ownerName,
-          isSharingActive: true,
-          shareToken: token,
-          expiresAt: null,
-          defaultPermission: "chat",
-          participants: [],
-          accessCode: code,
-          accessCodeExpiresAt: null,
-          accessCodePermission: "chat",
-          accessCodeIsActive: true,
-          accessCodeDurationType: "never"
-        };
-
-        const sharedDb = readSharedDB();
-        sharedDb[targetChatId] = autoConfig;
-        writeSharedDB(sharedDb);
-        syncSharedConfigToSupabase(autoConfig);
-
-        return { actualChatId: targetChatId, config: autoConfig };
-      }
-    }
-
-    console.warn(`[Nexa Server] [findSharedConfigAsync] Config NOT found for input: "${input}" (cleaned: "${clean}")`);
     return null;
   };
 
-  // Unified Sharing API: POST /api/share/enable AND /api/share/create
-  const handleEnableSharingLogic = (req: any, res: any) => {
-    try {
-      const { chatId, ownerEmail, ownerName, defaultPermission = "chat", expiresAt = null, messages, title } = req.body;
-      const effectiveOwnerEmail = (ownerEmail || "guest@nexa.ai").toLowerCase().trim();
+  function sanitizeShareConfigForViewer(config: any, isOwner: boolean) {
+    if (!config) return null;
+    if (isOwner) return config;
+    return {
+      id: config.id,
+      ownerEmail: config.ownerEmail,
+      ownerName: config.ownerName,
+      isSharingActive: Boolean(config.isSharingActive),
+      defaultPermission: config.defaultPermission || "chat",
+      expiresAt: config.expiresAt || null,
+      participants: Array.isArray(config.participants)
+        ? config.participants.map((p: any) => ({
+            email: p.email,
+            name: p.name,
+            role: p.role,
+            joinedAt: p.joinedAt,
+          }))
+        : [],
+    };
+  }
 
-      if (!chatId) {
-        return res.status(400).json({ success: false, error: "chatId is required." });
+  async function resolveShareActor(req: any) {
+    const authUser = await verifyRequestAuth(req, getSupabaseServer());
+    return {
+      authUser,
+      effectiveEmail: authUser ? authUser.email : "guest@nexa.ai",
+      isAuthenticated: Boolean(authUser),
+    };
+  }
+
+  function isOwnerAuthorizedForConfig(config: any, actor: { authUser: any; effectiveEmail: string }): {
+    allowed: boolean;
+    status: number;
+    error?: string;
+  } {
+    if (!actor.authUser) {
+      return {
+        allowed: false,
+        status: 401,
+        error: "Authentication required to manage this shared conversation.",
+      };
+    }
+    const storedOwner = normalizeEmail(config?.ownerEmail || "");
+    if (!storedOwner || storedOwner === "guest@nexa.ai" || actor.authUser.email !== storedOwner) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "Only the conversation owner can perform this action.",
+      };
+    }
+    return { allowed: true, status: 200 };
+  }
+
+  // Unified Sharing API: POST /api/share/enable AND /api/share/create
+  const handleEnableSharingLogic = async (req: any, res: any) => {
+    try {
+      const { chatId, ownerName, defaultPermission = "chat", expiresAt = null, messages, title } = req.body || {};
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
+      }
+
+      const safePermission = defaultPermission === "view" ? "view" : "chat";
+      const actor = await resolveShareActor(req);
+      if (!actor.authUser) {
+        return res.status(401).json({ success: false, error: "Authentication required to enable collaborative sharing." });
       }
 
       const sharedDb = readSharedDB();
       const existing = sharedDb[chatId];
+      if (existing) {
+        const authCheck = isOwnerAuthorizedForConfig(existing, actor);
+        if (!authCheck.allowed) {
+          return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+        }
+      }
 
-      const token = existing?.shareToken || "sh_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      const effectiveOwnerEmail = actor.authUser.email;
+      const token = existing?.shareToken || generateCryptoShareToken();
       const code = existing?.accessCode || generateAccessCode();
 
       sharedDb[chatId] = {
         id: chatId,
-        ownerEmail: effectiveOwnerEmail,
-        ownerName: ownerName || effectiveOwnerEmail.split("@")[0],
+        ownerEmail: existing?.ownerEmail && existing.ownerEmail !== "guest@nexa.ai"
+          ? existing.ownerEmail
+          : effectiveOwnerEmail,
+        ownerName:
+          (typeof ownerName === "string" && ownerName.trim().slice(0, 80)) ||
+          actor.authUser?.fullName ||
+          effectiveOwnerEmail.split("@")[0],
         isSharingActive: true,
         shareToken: token,
         expiresAt: expiresAt,
-        defaultPermission: defaultPermission, // "chat" or "view"
+        defaultPermission: safePermission,
         participants: existing?.participants || [],
-        messages: Array.isArray(messages) ? messages : (existing?.messages || []),
-        title: title || existing?.title || "Collaborative Conversation",
-        // Access code default state
+        messages: Array.isArray(messages) ? messages.slice(0, 200) : existing?.messages || [],
+        title: (typeof title === "string" && title.trim().slice(0, 120)) || existing?.title || "Collaborative Conversation",
         accessCode: code,
         accessCodeExpiresAt: existing?.accessCodeExpiresAt || null,
         accessCodePermission: existing?.accessCodePermission || "chat",
         accessCodeIsActive: existing?.accessCodeIsActive !== undefined ? existing.accessCodeIsActive : true,
-        accessCodeDurationType: existing?.accessCodeDurationType || "never"
+        accessCodeDurationType: existing?.accessCodeDurationType || "never",
       };
 
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(sharedDb[chatId]);
-      console.info(`[Nexa Server] Sharing enabled/created for chat ${chatId} by ${effectiveOwnerEmail}`);
 
-      return res.status(200).json({ success: true, shareToken: token, config: sharedDb[chatId], config_alias: sharedDb[chatId] });
+      return res.status(200).json({
+        success: true,
+        shareToken: token,
+        config: sharedDb[chatId],
+        config_alias: sharedDb[chatId],
+      });
     } catch (e: any) {
-      console.error("Error enabling share:", e);
-      return res.status(500).json({ success: false, error: e.message });
+      console.error("Error enabling share:", redactSensitiveText(e?.message || e));
+      return res.status(500).json({ success: false, error: "Failed to enable sharing." });
     }
   };
 
   app.post("/api/share/enable", handleEnableSharingLogic);
   app.post("/api/share/create", handleEnableSharingLogic);
 
-  // Unified Toggle/Disable API: PATCH /api/share/toggle/:chatId, PATCH /api/share/toggle, POST /api/share/disable
-  const handleToggleSharingLogic = (req: any, res: any) => {
+  // Unified Toggle/Disable API
+  const handleToggleSharingLogic = async (req: any, res: any) => {
     try {
-      const chatId = req.params.chatId || req.body.chatId;
-      const { ownerEmail, isSharingActive } = req.body;
-      const effectiveOwnerEmail = (ownerEmail || "guest@nexa.ai").toLowerCase().trim();
+      const chatId = req.params.chatId || req.body?.chatId;
+      const { isSharingActive } = req.body || {};
 
-      if (!chatId) {
-        return res.status(400).json({ success: false, error: "chatId is required." });
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
+      }
+
+      const actor = await resolveShareActor(req);
+      if (!actor.authUser) {
+        return res.status(401).json({ success: false, error: "Authentication required to toggle sharing." });
       }
 
       const sharedDb = readSharedDB();
-      let config = sharedDb[chatId];
+      const config = sharedDb[chatId];
 
       if (!config) {
-        const token = "sh_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        const code = generateAccessCode();
-        config = {
-          id: chatId,
-          ownerEmail: effectiveOwnerEmail,
-          ownerName: effectiveOwnerEmail.split("@")[0],
-          isSharingActive: isSharingActive !== undefined ? isSharingActive : true,
-          shareToken: token,
-          expiresAt: null,
-          defaultPermission: "chat",
-          participants: [],
-          accessCode: code,
-          accessCodeExpiresAt: null,
-          accessCodePermission: "chat",
-          accessCodeIsActive: true,
-          accessCodeDurationType: "never"
-        };
-        sharedDb[chatId] = config;
-      } else {
-        if (config.ownerEmail === "guest@nexa.ai" && effectiveOwnerEmail !== "guest@nexa.ai") {
-          config.ownerEmail = effectiveOwnerEmail;
-        }
-        config.isSharingActive = isSharingActive !== undefined ? isSharingActive : !config.isSharingActive;
+        return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+      }
+      config.isSharingActive =
+        isSharingActive !== undefined ? Boolean(isSharingActive) : !config.isSharingActive;
 
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(config);
-      console.info(`[Nexa Server] Sharing active state set to ${config.isSharingActive} for chat ${chatId}`);
 
       if (!config.isSharingActive) {
-        // Notify WebSocket clients in the room to disconnect
-        broadcastToRoom(chatId, { type: "revoked", message: "Sharing has been disabled by the owner." });
+        broadcastToRoom(chatId, {
+          type: "revoked",
+          message: "Sharing has been disabled by the owner.",
+        });
       }
 
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to toggle sharing." });
     }
   };
 
   app.post("/api/share/disable", (req, res) => {
+    req.body = req.body || {};
     req.body.isSharingActive = false;
     handleToggleSharingLogic(req, res);
   });
   app.patch("/api/share/toggle/:chatId", handleToggleSharingLogic);
 
-  // Unified Permission API: POST /api/share/update-permission, PATCH /api/share/participant/role/:chatId
-  const handlePermissionUpdateLogic = (req: any, res: any) => {
+  // Unified Permission API
+  const handlePermissionUpdateLogic = async (req: any, res: any) => {
     try {
-      const chatId = req.params.chatId || req.body.chatId;
-      const { ownerEmail, defaultPermission, participantEmail, targetEmail, role } = req.body;
-      if (!chatId || !ownerEmail) {
-        return res.status(400).json({ success: false, error: "chatId and ownerEmail are required." });
+      const chatId = req.params.chatId || req.body?.chatId;
+      const { defaultPermission, participantEmail, targetEmail, role } = req.body || {};
+
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      if (config.ownerEmail !== ownerEmail.toLowerCase().trim()) {
-        return res.status(403).json({ success: false, error: "Only the owner can update permissions." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
       const activeTargetEmail = participantEmail || targetEmail;
       if (activeTargetEmail) {
-        const pEmail = activeTargetEmail.toLowerCase().trim();
-        const participant = config.participants.find((p: any) => p.email === pEmail);
+        if (!isValidEmail(activeTargetEmail)) {
+          return res.status(400).json({ success: false, error: "Invalid participant email." });
+        }
+        if (role !== "editor" && role !== "viewer") {
+          return res.status(400).json({ success: false, error: "Role must be 'editor' or 'viewer'." });
+        }
+        const pEmail = normalizeEmail(activeTargetEmail);
+        const participant = config.participants?.find((p: any) => p.email === pEmail);
         if (participant) {
-          participant.role = role; // "editor" (Can Chat) or "viewer" (View Only)
-          console.info(`[Nexa Server] Participant ${pEmail} role updated to ${role} in chat ${chatId}`);
-          
+          participant.role = role;
           broadcastToRoom(chatId, {
             type: "permission-updated",
             participantEmail: pEmail,
-            role: role
+            role,
           });
         }
       } else if (defaultPermission) {
+        if (defaultPermission !== "chat" && defaultPermission !== "view") {
+          return res.status(400).json({ success: false, error: "defaultPermission must be 'chat' or 'view'." });
+        }
         config.defaultPermission = defaultPermission;
-        console.info(`[Nexa Server] General permission updated to ${defaultPermission} in chat ${chatId}`);
         broadcastToRoom(chatId, {
           type: "general-permission-updated",
-          defaultPermission: defaultPermission
+          defaultPermission,
         });
       }
 
@@ -1315,193 +1367,191 @@ async function startServer() {
       syncSharedConfigToSupabase(config);
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to update permissions." });
     }
   };
 
   app.post("/api/share/update-permission", handlePermissionUpdateLogic);
   app.patch("/api/share/participant/role/:chatId", handlePermissionUpdateLogic);
 
-  // Unified Remove Participant API: POST /api/share/remove-participant, DELETE /api/share/participant/remove/:chatId
-  const handleRemoveParticipantLogic = (req: any, res: any) => {
+  // Unified Remove Participant API
+  const handleRemoveParticipantLogic = async (req: any, res: any) => {
     try {
-      const chatId = req.params.chatId || req.body.chatId;
-      const { ownerEmail, participantEmail, targetEmail } = req.body;
-      if (!chatId || !ownerEmail) {
-        return res.status(400).json({ success: false, error: "chatId and ownerEmail are required." });
+      const chatId = req.params.chatId || req.body?.chatId;
+      const { participantEmail, targetEmail } = req.body || {};
+
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      const reqOwnerEmail = ownerEmail ? ownerEmail.toLowerCase().trim() : "guest@nexa.ai";
-      if (config.ownerEmail === "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        config.ownerEmail = reqOwnerEmail;
-      }
-      if (config.ownerEmail !== reqOwnerEmail && config.ownerEmail !== "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        return res.status(403).json({ success: false, error: "Only the owner can remove participants." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
       const activeTargetEmail = participantEmail || targetEmail;
-      if (!activeTargetEmail) {
-        return res.status(400).json({ success: false, error: "Participant/Target email is required." });
+      if (!isValidEmail(activeTargetEmail)) {
+        return res.status(400).json({ success: false, error: "Valid target email is required." });
       }
 
-      const pEmail = activeTargetEmail.toLowerCase().trim();
-      const index = config.participants.findIndex((p: any) => p.email === pEmail);
+      const pEmail = normalizeEmail(activeTargetEmail);
+      const index = Array.isArray(config.participants)
+        ? config.participants.findIndex((p: any) => p.email === pEmail)
+        : -1;
+
       if (index !== -1) {
         config.participants.splice(index, 1);
         writeSharedDB(sharedDb);
         syncSharedConfigToSupabase(config);
-        console.info(`[Nexa Server] Participant ${pEmail} removed from chat ${chatId}`);
 
         broadcastToRoom(chatId, { type: "participant-removed", participantEmail: pEmail });
-
         broadcastToRoom(chatId, {
           type: "notification",
           message: `${pEmail} has been removed by the owner`,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         });
       }
 
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to remove participant." });
     }
   };
 
   app.post("/api/share/remove-participant", handleRemoveParticipantLogic);
   app.delete("/api/share/participant/remove/:chatId", handleRemoveParticipantLogic);
 
-  // Unified Regenerate API: POST /api/share/regenerate-link, POST /api/share/regenerate/:chatId
-  const handleRegenerateLogic = (req: any, res: any) => {
+  // Unified Regenerate API
+  const handleRegenerateLogic = async (req: any, res: any) => {
     try {
-      const chatId = req.params.chatId || req.body.chatId;
-      const { ownerEmail } = req.body;
-      if (!chatId || !ownerEmail) {
-        return res.status(400).json({ success: false, error: "chatId and ownerEmail are required." });
+      const chatId = req.params.chatId || req.body?.chatId;
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      const reqOwnerEmail = ownerEmail ? ownerEmail.toLowerCase().trim() : "guest@nexa.ai";
-      if (config.ownerEmail === "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        config.ownerEmail = reqOwnerEmail;
-      }
-      if (config.ownerEmail !== reqOwnerEmail && config.ownerEmail !== "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        return res.status(403).json({ success: false, error: "Only the owner can regenerate the share link." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
-      const newToken = "sh_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      const newToken = generateCryptoShareToken();
       config.shareToken = newToken;
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(config);
-      console.info(`[Nexa Server] Share link regenerated for chat ${chatId}`);
 
       return res.status(200).json({ success: true, shareToken: newToken, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to regenerate share link." });
     }
   };
 
   app.post("/api/share/regenerate-link", handleRegenerateLogic);
   app.post("/api/share/regenerate/:chatId", handleRegenerateLogic);
 
-  // Add Participant Directly: POST /api/share/participant/add/:chatId
-  app.post("/api/share/participant/add/:chatId", (req, res) => {
+  // Add Participant Directly
+  app.post("/api/share/participant/add/:chatId", async (req, res) => {
     try {
       const { chatId } = req.params;
-      const { ownerEmail, targetEmail, role = "editor" } = req.body;
+      const { targetEmail, role = "editor" } = req.body || {};
 
-      if (!chatId || !ownerEmail || !targetEmail) {
-        return res.status(400).json({ success: false, error: "chatId, ownerEmail, and targetEmail are required." });
+      if (!isValidChatId(chatId) || !isValidEmail(targetEmail)) {
+        return res.status(400).json({ success: false, error: "Valid chatId and targetEmail are required." });
+      }
+      if (role !== "editor" && role !== "viewer") {
+        return res.status(400).json({ success: false, error: "Role must be 'editor' or 'viewer'." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      const reqOwnerEmail = ownerEmail ? ownerEmail.toLowerCase().trim() : "guest@nexa.ai";
-      if (config.ownerEmail === "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        config.ownerEmail = reqOwnerEmail;
-      }
-      if (config.ownerEmail !== reqOwnerEmail && config.ownerEmail !== "guest@nexa.ai" && reqOwnerEmail !== "guest@nexa.ai") {
-        return res.status(403).json({ success: false, error: "Only the owner can invite participants." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
-      const pEmail = targetEmail.toLowerCase().trim();
+      const pEmail = normalizeEmail(targetEmail);
+      if (!Array.isArray(config.participants)) config.participants = [];
       const existing = config.participants.find((p: any) => p.email === pEmail);
 
       if (!existing) {
         config.participants.push({
           email: pEmail,
           name: pEmail.split("@")[0],
-          role: role,
-          joinedAt: new Date().toISOString()
+          role,
+          joinedAt: new Date().toISOString(),
         });
-        writeSharedDB(sharedDb);
-        syncSharedConfigToSupabase(config);
-        console.info(`[Nexa Server] Owner invited ${pEmail} with role ${role} to chat ${chatId}`);
       } else {
         existing.role = role;
-        writeSharedDB(sharedDb);
-        syncSharedConfigToSupabase(config);
       }
 
+      writeSharedDB(sharedDb);
+      syncSharedConfigToSupabase(config);
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to invite participant." });
     }
   });
 
   // --- ACCESS CODE DEDICATED ENDPOINTS ---
-
-  // Generate or regenerate Access Code
-  app.post("/api/share/access-code/generate", (req, res) => {
+  app.post("/api/share/access-code/generate", async (req, res) => {
     try {
-      const { chatId, ownerEmail, expiresAfterValue = "never", defaultPermission = "chat", messages, title } = req.body;
-      if (!chatId || !ownerEmail) {
-        return res.status(400).json({ success: false, error: "chatId and ownerEmail are required." });
+      const { chatId, expiresAfterValue = "never", defaultPermission = "chat", messages, title } = req.body || {};
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const safePermission = defaultPermission === "view" ? "view" : "chat";
+      const actor = await resolveShareActor(req);
+      if (!actor.authUser) {
+        return res.status(401).json({ success: false, error: "Authentication required to generate access codes." });
+      }
       const sharedDb = readSharedDB();
       let config = sharedDb[chatId];
 
-      if (!config) {
-        const token = "sh_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        sharedDb[chatId] = {
+      if (config) {
+        const authCheck = isOwnerAuthorizedForConfig(config, actor);
+        if (!authCheck.allowed) {
+          return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+        }
+      } else {
+        config = {
           id: chatId,
-          ownerEmail: ownerEmail.toLowerCase().trim(),
-          ownerName: ownerEmail.split("@")[0],
+          ownerEmail: actor.authUser.email,
+          ownerName: actor.authUser?.fullName || actor.authUser.email.split("@")[0],
           isSharingActive: true,
-          shareToken: token,
+          shareToken: generateCryptoShareToken(),
           expiresAt: null,
-          defaultPermission: defaultPermission,
+          defaultPermission: safePermission,
           participants: [],
-          messages: Array.isArray(messages) ? messages : [],
-          title: title || "Collaborative Conversation"
+          messages: Array.isArray(messages) ? messages.slice(0, 200) : [],
+          title: (typeof title === "string" && title.trim().slice(0, 120)) || "Collaborative Conversation",
         };
-        config = sharedDb[chatId];
+        sharedDb[chatId] = config;
       }
 
       if (Array.isArray(messages) && messages.length > 0) {
-        config.messages = messages;
+        config.messages = messages.slice(0, 200);
       }
-      if (title) {
-        config.title = title;
-      }
-
-      if (config.ownerEmail !== ownerEmail.toLowerCase().trim()) {
-        return res.status(403).json({ success: false, error: "Only the owner can manage access codes." });
+      if (typeof title === "string" && title.trim()) {
+        config.title = title.trim().slice(0, 120);
       }
 
       let newCode = generateAccessCode();
@@ -1523,80 +1573,91 @@ async function startServer() {
 
       config.accessCode = newCode;
       config.accessCodeExpiresAt = expiresAtStr;
-      config.accessCodePermission = defaultPermission;
+      config.accessCodePermission = safePermission;
       config.accessCodeIsActive = true;
-      config.accessCodeDurationType = expiresAfterValue;
+      config.accessCodeDurationType = ["1h", "24h", "7d", "never"].includes(expiresAfterValue)
+        ? expiresAfterValue
+        : "never";
 
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(config);
-      console.info(`[Nexa Server] Generated access code ${newCode} for chat ${chatId} by ${ownerEmail}`);
-
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      console.error("Error generating access code:", e);
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to generate access code." });
     }
   });
 
-  // Sync messages directly into shared DB & Supabase
-  app.post("/api/share/sync-messages", (req, res) => {
+  // Sync messages into shared DB (owner or authorized editor only)
+  app.post("/api/share/sync-messages", async (req, res) => {
     try {
-      const { chatId, messages, title } = req.body;
-      if (!chatId) return res.status(400).json({ success: false, error: "chatId is required." });
-
-      const sharedDb = readSharedDB();
-      let config = sharedDb[chatId];
-      if (!config) {
-        config = {
-          id: chatId,
-          ownerEmail: "guest@nexa.ai",
-          ownerName: "Guest Collaborator",
-          isSharingActive: true,
-          shareToken: "sh_" + Math.random().toString(36).substring(2, 15),
-          defaultPermission: "chat",
-          participants: [],
-        };
-        sharedDb[chatId] = config;
+      const { chatId, messages, title } = req.body || {};
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
-      if (Array.isArray(messages)) config.messages = messages;
-      if (title) config.title = title;
+      const actor = await resolveShareActor(req);
+      if (!actor.authUser) {
+        return res.status(401).json({ success: false, error: "Authentication required to sync shared messages." });
+      }
+      const sharedDb = readSharedDB();
+      const config = sharedDb[chatId];
+
+      if (!config) {
+        return res.status(404).json({ success: false, error: "Shared configuration not found." });
+      }
+
+      const storedOwner = normalizeEmail(config.ownerEmail || "");
+      const isOwner = Boolean(storedOwner && storedOwner !== "guest@nexa.ai" && actor.authUser.email === storedOwner);
+      const isEditor =
+        Array.isArray(config.participants) &&
+        config.participants.some(
+          (p: any) => normalizeEmail(p.email) === actor.authUser!.email && p.role === "editor"
+        );
+      if (!isOwner && !isEditor) {
+        return res.status(403).json({ success: false, error: "Forbidden: insufficient permissions to sync messages." });
+      }
+
+      if (Array.isArray(messages)) config.messages = messages.slice(0, 200);
+      if (typeof title === "string" && title.trim()) config.title = title.trim().slice(0, 120);
 
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(config);
 
-      return res.status(200).json({ success: true, count: Array.isArray(messages) ? messages.length : 0 });
+      return res.status(200).json({
+        success: true,
+        count: Array.isArray(messages) ? Math.min(messages.length, 200) : 0,
+      });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to sync shared messages." });
     }
   });
 
   // Toggle/Disable access code
-  app.post("/api/share/access-code/disable", (req, res) => {
+  app.post("/api/share/access-code/disable", async (req, res) => {
     try {
-      const { chatId, ownerEmail } = req.body;
-      if (!chatId || !ownerEmail) {
-        return res.status(400).json({ success: false, error: "chatId and ownerEmail are required." });
+      const { chatId } = req.body || {};
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      if (config.ownerEmail !== ownerEmail.toLowerCase().trim()) {
-        return res.status(403).json({ success: false, error: "Only the owner can disable access codes." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
       config.accessCodeIsActive = false;
       writeSharedDB(sharedDb);
       syncSharedConfigToSupabase(config);
-      console.info(`[Nexa Server] Access code disabled for chat ${chatId}`);
-
       return res.status(200).json({ success: true, config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to disable access code." });
     }
   });
 
@@ -1607,8 +1668,21 @@ async function startServer() {
       const query = req.query || {};
       const params = req.params || {};
 
-      const email = (body.email || query.email || "guest@nexa.ai").toString().trim().toLowerCase();
-      const fullName = (body.fullName || query.fullName || body.name || query.name || "Guest Collaborator").toString().trim();
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      const requestedEmail = normalizeEmail(body.email || query.email || "");
+      const email = authUser ? authUser.email : requestedEmail === "guest@nexa.ai" || !requestedEmail ? "guest@nexa.ai" : "guest@nexa.ai";
+      const fullName = (
+        authUser?.fullName ||
+        body.fullName ||
+        query.fullName ||
+        body.name ||
+        query.name ||
+        "Guest Collaborator"
+      )
+        .toString()
+        .trim()
+        .slice(0, 80);
+
       const rawInput = (
         params.input ||
         params.chatId ||
@@ -1625,47 +1699,44 @@ async function startServer() {
         query.code ||
         query.chatId ||
         ""
-      ).toString().trim();
+      )
+        .toString()
+        .trim();
 
-      const clientIp = req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || "unknown";
-      console.log(`[Nexa Server] [share/join] Request received from ${clientIp}. Email: "${email}", Input: "${rawInput}"`);
-
-      if (!rawInput) {
-        return res.status(400).json({ success: false, error: "A valid share link, share token, or access code is required." });
-      }
-
-      const attemptKey = String(clientIp);
-      const attempt = failedAttempts.get(attemptKey);
-      if (attempt && attempt.count >= 10 && Date.now() - attempt.lastAttempt < 15 * 60 * 1000) {
-        return res.status(429).json({
+      if (!rawInput || rawInput.length > 512) {
+        return res.status(400).json({
           success: false,
-          error: "Too many failed attempts. Brute-force protection activated. Please wait 15 minutes."
+          error: "A valid share link, share token, or access code is required.",
         });
       }
 
       const found = await findSharedConfigAsync(rawInput);
-
       if (!found) {
-        const now = Date.now();
-        if (attempt) {
-          attempt.count += 1;
-          attempt.lastAttempt = now;
-        } else {
-          failedAttempts.set(attemptKey, { count: 1, lastAttempt: now });
-        }
         return res.status(404).json({
           success: false,
-          error: "Invalid share link, access code, or the conversation no longer exists."
+          error: "Invalid share link, access code, or the conversation no longer exists.",
         });
       }
 
-      failedAttempts.delete(attemptKey);
-
       const { actualChatId: chatId, config } = found;
       const clean = cleanShareInput(rawInput);
-      const isJoiningViaCode = config.accessCode && (
-        clean.toUpperCase().replace(/[- ]/g, "") === config.accessCode.toUpperCase().replace(/[- ]/g, "")
+      const isJoiningViaCode = Boolean(
+        config.accessCode &&
+          clean.toUpperCase().replace(/[- ]/g, "") ===
+            config.accessCode.toUpperCase().replace(/[- ]/g, "")
       );
+      const isJoiningViaShareToken = Boolean(config.shareToken && clean === config.shareToken);
+      const isOwner = Boolean(
+        (authUser && normalizeEmail(config.ownerEmail) === authUser.email) ||
+          (normalizeEmail(config.ownerEmail) === "guest@nexa.ai" && email === "guest@nexa.ai")
+      );
+
+      if (!isJoiningViaCode && !isJoiningViaShareToken && !isOwner) {
+        return res.status(403).json({
+          success: false,
+          error: "A valid share link token or access code is required to join.",
+        });
+      }
 
       if (isJoiningViaCode) {
         if (!config.accessCodeIsActive) {
@@ -1683,50 +1754,54 @@ async function startServer() {
         }
       }
 
-      if (config.ownerEmail === email) {
+      if (isOwner) {
         return res.status(200).json({ success: true, chatId, role: "owner", config });
       }
 
-      const defaultPerm = isJoiningViaCode 
+      const defaultPerm = isJoiningViaCode
         ? config.accessCodePermission || "chat"
         : config.defaultPermission || "chat";
       let role = defaultPerm === "chat" ? "editor" : "viewer";
 
-      if (!Array.isArray(config.participants)) {
-        config.participants = [];
-      }
+      if (!Array.isArray(config.participants)) config.participants = [];
+      const existingPart =
+        email !== "guest@nexa.ai"
+          ? config.participants.find((p: any) => normalizeEmail(p.email) === email)
+          : null;
 
-      const existingPart = config.participants.find((p: any) => p.email === email);
-      if (!existingPart) {
+      if (!existingPart && email !== "guest@nexa.ai") {
         config.participants.push({
-          email: email,
+          email,
           name: fullName || email.split("@")[0],
-          role: role,
-          joinedAt: new Date().toISOString()
+          role,
+          joinedAt: new Date().toISOString(),
         });
         const sharedDb = readSharedDB();
         sharedDb[chatId] = config;
         writeSharedDB(sharedDb);
         syncSharedConfigToSupabase(config);
-        console.info(`[Nexa Server] User ${email} joined shared chat ${chatId} as ${role} via ${isJoiningViaCode ? 'Code' : 'Link'}`);
-      } else {
+      } else if (existingPart) {
         role = existingPart.role;
       }
 
-      return res.status(200).json({ success: true, chatId, role, config });
+      return res.status(200).json({
+        success: true,
+        chatId,
+        role,
+        config: sanitizeShareConfigForViewer(config, false),
+      });
     } catch (e: any) {
-      console.error("[Nexa Server] Exception in /api/share/join:", e);
-      return res.status(500).json({ success: false, error: e.message || "An internal error occurred while joining." });
+      return res.status(500).json({ success: false, error: "An internal error occurred while joining." });
     }
   };
 
-  app.post("/api/share/join", handleJoinLogic);
-  app.get("/api/share/join", handleJoinLogic);
-  app.post("/api/share/join/:input", handleJoinLogic);
-  app.get("/api/share/join/:input", handleJoinLogic);
-  app.post("/api/share/:chatId/join", handleJoinLogic);
+  app.post("/api/share/join", shareJoinLimiter, handleJoinLogic);
+  app.get("/api/share/join", shareJoinLimiter, handleJoinLogic);
+  app.post("/api/share/join/:input", shareJoinLimiter, handleJoinLogic);
+  app.get("/api/share/join/:input", shareJoinLimiter, handleJoinLogic);
+  app.post("/api/share/:chatId/join", shareJoinLimiter, handleJoinLogic);
 
-  // Validate Share Token or Access Code Endpoint
+  // Validate Share Token or Access Code Endpoint (never returns secrets/config blob)
   const handleValidateLogic = async (req: any, res: any) => {
     try {
       const body = req.body || {};
@@ -1748,9 +1823,11 @@ async function startServer() {
         query.code ||
         query.chatId ||
         ""
-      ).toString().trim();
+      )
+        .toString()
+        .trim();
 
-      if (!rawInput) {
+      if (!rawInput || rawInput.length > 512) {
         return res.status(400).json({ success: false, valid: false, error: "Share token or access code input is required." });
       }
 
@@ -1760,7 +1837,6 @@ async function startServer() {
       }
 
       const { actualChatId, config } = found;
-
       if (!config.isSharingActive && !config.accessCodeIsActive) {
         return res.status(200).json({ success: true, valid: false, error: "Sharing has been disabled by the owner." });
       }
@@ -1774,39 +1850,38 @@ async function startServer() {
         success: true,
         valid: true,
         chatId: actualChatId,
-        isSharingActive: !!config.isSharingActive,
-        accessCodeIsActive: !!config.accessCodeIsActive,
+        isSharingActive: Boolean(config.isSharingActive),
+        accessCodeIsActive: Boolean(config.accessCodeIsActive),
         defaultPermission: config.defaultPermission || "chat",
-        config
       });
     } catch (e: any) {
-      return res.status(500).json({ success: false, valid: false, error: e.message });
+      return res.status(500).json({ success: false, valid: false, error: "Validation error." });
     }
   };
 
-  app.post("/api/share/validate", handleValidateLogic);
-  app.get("/api/share/validate", handleValidateLogic);
-  app.post("/api/share/validate/:input", handleValidateLogic);
-  app.get("/api/share/validate/:input", handleValidateLogic);
+  app.post("/api/share/validate", shareJoinLimiter, handleValidateLogic);
+  app.get("/api/share/validate", shareJoinLimiter, handleValidateLogic);
+  app.post("/api/share/validate/:input", shareJoinLimiter, handleValidateLogic);
+  app.get("/api/share/validate/:input", shareJoinLimiter, handleValidateLogic);
 
   // Revoke Share API Endpoint
   const handleRevokeLogic = async (req: any, res: any) => {
     try {
-      const chatId = req.params.chatId || req.body.chatId || req.body.id;
-      const ownerEmail = req.body.ownerEmail || req.body.email;
-
-      if (!chatId) {
-        return res.status(400).json({ success: false, error: "chatId is required." });
+      const chatId = req.params.chatId || req.body?.chatId || req.body?.id;
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "A valid chatId is required." });
       }
 
+      const actor = await resolveShareActor(req);
       const sharedDb = readSharedDB();
       const config = sharedDb[chatId];
       if (!config) {
         return res.status(404).json({ success: false, error: "Sharing configuration not found." });
       }
 
-      if (ownerEmail && config.ownerEmail !== ownerEmail.toLowerCase().trim()) {
-        return res.status(403).json({ success: false, error: "Only the owner can revoke sharing." });
+      const authCheck = isOwnerAuthorizedForConfig(config, actor);
+      if (!authCheck.allowed) {
+        return res.status(authCheck.status).json({ success: false, error: authCheck.error });
       }
 
       config.isSharingActive = false;
@@ -1815,10 +1890,9 @@ async function startServer() {
       syncSharedConfigToSupabase(config);
 
       broadcastToRoom(chatId, { type: "revoked", message: "Sharing has been revoked by the owner." });
-
       return res.status(200).json({ success: true, message: "Sharing revoked successfully.", config });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: "Failed to revoke sharing." });
     }
   };
 
@@ -1829,40 +1903,55 @@ async function startServer() {
   app.get("/api/share/info/:chatId", async (req, res) => {
     try {
       const { chatId } = req.params;
-      const email = (req.query.email as string)?.toLowerCase().trim() || "guest@nexa.ai";
-
-      console.log(`[Nexa Server] [share/info] Request received for chatId: "${chatId}", email: "${email}"`);
-
-      if (!chatId) {
-        console.warn(`[Nexa Server] [share/info] Missing chatId in request`);
-        return res.status(400).json({ success: false, error: "chatId is required." });
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "Valid chatId is required." });
       }
 
       const found = await findSharedConfigAsync(chatId);
-
       if (!found) {
-        console.warn(`[Nexa Server] [share/info] No configuration found for chatId: "${chatId}"`);
         return res.status(200).json({ success: true, isShared: false });
       }
 
       const { actualChatId, config } = found;
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      const storedOwner = normalizeEmail(config.ownerEmail || "");
+      const token = ((req.query.token as string) || (req.query.shareToken as string) || "").trim();
 
-      const isOwner = email && config.ownerEmail === email;
-      const isParticipant = email && Array.isArray(config.participants) && config.participants.some((p: any) => p.email === email);
+      const isOwner = Boolean(authUser && storedOwner && storedOwner !== "guest@nexa.ai" && authUser.email === storedOwner);
+      const isParticipant = Boolean(
+        authUser &&
+          Array.isArray(config.participants) &&
+          config.participants.some((p: any) => normalizeEmail(p.email) === authUser.email)
+      );
+      const isTokenHolder = Boolean(
+        token &&
+          (token === config.shareToken ||
+            (config.accessCode &&
+              token.toUpperCase().replace(/[- ]/g, "") ===
+                config.accessCode.toUpperCase().replace(/[- ]/g, "")))
+      );
 
-      console.log(`[Nexa Server] [share/info] Successfully retrieved config for actualChatId: "${actualChatId}". Owner: ${isOwner} (${config.ownerEmail}), Participant: ${isParticipant}`);
+      if (!isOwner && !isParticipant && !isTokenHolder) {
+        return res.status(403).json({
+          success: false,
+          isShared: true,
+          actualChatId,
+          isOwner: false,
+          isParticipant: false,
+          error: "Authentication or valid share token required.",
+        });
+      }
 
       return res.status(200).json({
         success: true,
         isShared: true,
         actualChatId,
-        config: config,
+        config: sanitizeShareConfigForViewer(config, isOwner),
         isOwner,
-        isParticipant
+        isParticipant,
       });
     } catch (e: any) {
-      console.error(`[Nexa Server] [share/info] Exception inside endpoint:`, e);
-      return res.status(500).json({ success: false, error: `Internal Server Error: ${e.message}` });
+      return res.status(500).json({ success: false, error: "Failed to load share info." });
     }
   });
 
@@ -1870,70 +1959,93 @@ async function startServer() {
   app.get("/api/share/session/:chatId", async (req, res) => {
     try {
       const { chatId } = req.params;
-      const email = (req.query.email as string)?.toLowerCase().trim() || "guest@nexa.ai";
-      const token = (req.query.token as string) || (req.query.shareToken as string) || (req.query.accessCode as string);
-
-      console.log(`[Nexa Server] [share/session] Accessing shared session. chatId/token: "${chatId}", email: "${email}", token: "${token || 'none'}"`);
-
-      if (!chatId) {
-        console.warn(`[Nexa Server] [share/session] Missing required parameter chatId`);
-        return res.status(400).json({ success: false, error: "chatId is required to load a shared session." });
+      if (!chatId || chatId.length > 512) {
+        return res.status(400).json({ success: false, error: "Valid chatId is required." });
       }
 
-      const found = await findSharedConfigAsync(chatId);
+      const token = (
+        (req.query.token as string) ||
+        (req.query.shareToken as string) ||
+        (req.query.accessCode as string) ||
+        ""
+      ).trim();
 
+      const found = await findSharedConfigAsync(chatId);
       if (!found) {
-        console.warn(`[Nexa Server] [share/session] Shared conversation config not found for chatId: "${chatId}"`);
-        return res.status(404).json({ success: false, error: `Shared conversation not found. The chat link or access code may be invalid or deleted.` });
+        return res.status(404).json({
+          success: false,
+          error: "Shared conversation not found. The chat link or access code may be invalid or deleted.",
+        });
       }
 
       const { actualChatId, config } = found;
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      const storedOwner = normalizeEmail(config.ownerEmail || "");
 
-      // Verify access: must be owner, participant, or access via valid share token / access code
-      const isOwner = config.ownerEmail === email;
-      const isParticipant = Array.isArray(config.participants) && config.participants.some((p: any) => p.email === email);
-      const isAccessViaValidToken = token && (token === config.shareToken || token.toUpperCase().replace(/[- ]/g, "") === (config.accessCode || "").toUpperCase().replace(/[- ]/g, ""));
-      const isDirectTokenMatch = chatId === config.shareToken || (config.accessCode && chatId.toUpperCase().replace(/[- ]/g, "") === config.accessCode.toUpperCase().replace(/[- ]/g, ""));
+      const isOwner = Boolean(
+        authUser && storedOwner && storedOwner !== "guest@nexa.ai" && authUser.email === storedOwner
+      );
+      const isParticipant = Boolean(
+        authUser &&
+          Array.isArray(config.participants) &&
+          config.participants.some((p: any) => normalizeEmail(p.email) === authUser.email)
+      );
+      const isAccessViaValidToken = Boolean(
+        token &&
+          (token === config.shareToken ||
+            (config.accessCode &&
+              token.toUpperCase().replace(/[- ]/g, "") ===
+                config.accessCode.toUpperCase().replace(/[- ]/g, "")))
+      );
+      const isDirectTokenMatch = Boolean(
+        chatId === config.shareToken ||
+          (config.accessCode &&
+            chatId.toUpperCase().replace(/[- ]/g, "") ===
+              config.accessCode.toUpperCase().replace(/[- ]/g, ""))
+      );
 
-      console.log(`[Nexa Server] [share/session] Auth status. isOwner: ${isOwner}, isParticipant: ${isParticipant}, isAccessViaValidToken: ${isAccessViaValidToken}, isDirectTokenMatch: ${isDirectTokenMatch}`);
+      // Strict authorization: never allow access solely from config.isSharingActive without token/owner/participant
+      if (!isOwner && !isParticipant && !isAccessViaValidToken && !isDirectTokenMatch) {
+        return res.status(403).json({
+          success: false,
+          error: "Access denied. Valid credentials or share token required.",
+        });
+      }
 
-      // Auto-register guest/external participant if token is valid
-      if (!isOwner && !isParticipant && (isAccessViaValidToken || isDirectTokenMatch || config.isSharingActive)) {
-        if (!Array.isArray(config.participants)) {
-          config.participants = [];
-        }
+      if (!config.isSharingActive && !isOwner) {
+        return res.status(403).json({
+          success: false,
+          error: "Access denied. The owner has disabled sharing for this conversation.",
+        });
+      }
+
+      if (config.expiresAt && new Date(config.expiresAt) < new Date()) {
+        return res.status(400).json({
+          success: false,
+          error: "This shared conversation link has expired.",
+        });
+      }
+
+      // Register authenticated collaborator once verified via valid token
+      if (authUser && !isOwner && !isParticipant && (isAccessViaValidToken || isDirectTokenMatch)) {
+        if (!Array.isArray(config.participants)) config.participants = [];
         const role = config.defaultPermission === "chat" ? "editor" : "viewer";
         config.participants.push({
-          email: email,
-          name: email.split("@")[0] || "Guest Collaborator",
-          role: role,
-          joinedAt: new Date().toISOString()
+          email: authUser.email,
+          name: authUser.fullName || authUser.email.split("@")[0],
+          role,
+          joinedAt: new Date().toISOString(),
         });
         const sharedDb = readSharedDB();
         sharedDb[actualChatId] = config;
         writeSharedDB(sharedDb);
         syncSharedConfigToSupabase(config);
-        console.log(`[Nexa Server] [share/session] Auto-registered participant ${email} for chat ${actualChatId}`);
-      }
-
-      if (!config.isSharingActive && !isOwner) {
-        console.warn(`[Nexa Server] [share/session] Access denied. Sharing is disabled for chat "${actualChatId}"`);
-        return res.status(403).json({ success: false, error: "Access denied. The owner has disabled sharing for this conversation." });
-      }
-
-      // Check expiration
-      if (config.expiresAt && new Date(config.expiresAt) < new Date()) {
-        console.warn(`[Nexa Server] [share/session] Access denied. Shared link expired on ${config.expiresAt}`);
-        return res.status(400).json({ success: false, error: "This shared conversation link has expired." });
       }
 
       let session: any = null;
-
-      // 1. Try to fetch from Supabase first
       const supabase = getSupabaseServer();
       if (supabase) {
         try {
-          console.log(`[Nexa Server] [share/session] Querying Supabase for actualChatId "${actualChatId}"...`);
           const { data: chatData, error: chatError } = await supabase
             .from("chats")
             .select("*")
@@ -1941,20 +2053,11 @@ async function startServer() {
             .maybeSingle();
 
           if (chatData && !chatError) {
-            console.log(`[Nexa Server] [share/session] Chat row found in Supabase. Querying messages...`);
-            const { data: messagesData, error: messagesError } = await supabase
+            const { data: messagesData } = await supabase
               .from("messages")
               .select("*")
               .eq("chat_id", actualChatId)
               .order("timestamp", { ascending: true });
-
-            if (messagesError) {
-              if (isSupabaseNetworkError(messagesError)) {
-                markSupabaseOffline();
-              } else {
-                console.info(`[Nexa Server] [share/session] Supabase messages query notice (${messagesError.code || "NO_CODE"}).`);
-              }
-            }
 
             session = {
               id: chatData.id,
@@ -1977,52 +2080,30 @@ async function startServer() {
                 researchReport: msg.research_report || null,
                 quiz: msg.quiz || null,
                 attachment: msg.attachment || null,
-                reaction: msg.reaction || null
-              }))
+                reaction: msg.reaction || null,
+              })),
             };
-            console.log(`[Nexa Server] [share/session] Loaded from Supabase: "${session.title}" with ${session.messages.length} messages.`);
-          } else if (chatError) {
-            if (isSupabaseNetworkError(chatError)) {
-              markSupabaseOffline();
-              console.info("[Nexa Server] [share/session] Cloud store offline; falling back to local storage.");
-            } else {
-              console.info(`[Nexa Server] [share/session] Supabase record unavailable (${chatError.code || "NO_CODE"}). Falling back to local storage.`);
-            }
-          } else {
-            console.info(`[Nexa Server] [share/session] Chat record "${actualChatId}" not found in Supabase table "chats". Falling back to local storage.`);
+          } else if (chatError && isSupabaseNetworkError(chatError)) {
+            markSupabaseOffline();
           }
         } catch (supaErr: any) {
           if (isSupabaseNetworkError(supaErr)) {
             markSupabaseOffline();
           }
-          console.info("[Nexa Server] [share/session] Cloud store unavailable; falling back to local storage.");
         }
-      } else {
-        console.info("[Nexa Server] [share/session] Using local session storage.");
       }
 
-      // 2. Fallback to local user DB if not found in Supabase
       if (!session) {
-        console.info(`[Nexa Server] [share/session] Falling back to local db for actualChatId "${actualChatId}"...`);
         const userDb = readDB();
         const ownerRecord = userDb[config.ownerEmail];
-
         if (ownerRecord && Array.isArray(ownerRecord.chats)) {
           session = ownerRecord.chats.find((c: any) => c.id === actualChatId);
-          if (session) {
-            console.log(`[Nexa Server] [share/session] Session successfully resolved from local DB of owner: "${config.ownerEmail}"`);
-          }
-        } else {
-          console.info(`[Nexa Server] [share/session] Owner record not found or has no chats in local database.`);
         }
       }
 
-      // 3. Fallback to active collaborative chat session structure or sharedDb if not in Supabase or local DB
       if (!session) {
-        console.info(`[Nexa Server] [share/session] Constructing active collaborative chat session object for actualChatId "${actualChatId}"`);
         const sharedDb = readSharedDB();
         const sharedRecord = sharedDb[actualChatId];
-        
         session = {
           id: actualChatId,
           title: sharedRecord?.title || "Collaborative Chat",
@@ -2031,9 +2112,9 @@ async function startServer() {
           isPinned: false,
           mode: "general",
           userEmail: config.ownerEmail,
-          messages: sharedRecord?.messages || []
+          messages: sharedRecord?.messages || [],
         };
-      } else if ((!session.messages || session.messages.length === 0)) {
+      } else if (!session.messages || session.messages.length === 0) {
         const sharedDb = readSharedDB();
         const sharedRecord = sharedDb[actualChatId];
         if (sharedRecord && Array.isArray(sharedRecord.messages) && sharedRecord.messages.length > 0) {
@@ -2042,171 +2123,79 @@ async function startServer() {
         }
       }
 
-      console.info(`[Nexa Server] [share/session] Successfully returning shared session for actualChatId: "${actualChatId}" to user: "${email}"`);
       return res.status(200).json({
         success: true,
         session,
-        config
+        config: sanitizeShareConfigForViewer(config, isOwner),
       });
     } catch (e: any) {
-      console.error("[Nexa Server] [share/session] Error retrieving shared session:", e);
-      return res.status(500).json({ success: false, error: `Internal Server Error: ${e.message}` });
+      return res.status(500).json({ success: false, error: "Failed to retrieve shared session." });
     }
   });
 
-  // 9. Diagnostic info for shared chats
-  app.get("/api/share/diagnostics/:chatId", async (req, res) => {
+  // 9. Diagnostic info for shared chats (strictly owner, participant, or admin only; redacted secrets)
+  app.get("/api/share/diagnostics/:chatId", diagnosticsLimiter, async (req, res) => {
     try {
       const { chatId } = req.params;
-      const email = (req.query.email as string)?.toLowerCase().trim();
-      const token = req.query.token as string;
+      if (!isValidChatId(chatId)) {
+        return res.status(400).json({ success: false, error: "Valid chatId is required." });
+      }
 
-      console.info(`[Nexa Diagnostics] Diagnostic query for chatId: "${chatId}", email: "${email || 'none'}", token: "${token || 'none'}"`);
+      const authUser = await verifyRequestAuth(req, getSupabaseServer());
+      if (!authUser) {
+        return res.status(401).json({ success: false, error: "Authentication required for diagnostics." });
+      }
+
+      const sharedDb = readSharedDB();
+      const config = sharedDb[chatId];
+      if (!config) {
+        return res.status(404).json({ success: false, error: "Shared configuration not found." });
+      }
+
+      const isOwner = normalizeEmail(config.ownerEmail) === authUser.email;
+      const isParticipant =
+        Array.isArray(config.participants) &&
+        config.participants.some((p: any) => normalizeEmail(p.email) === authUser.email);
+
+      if (!isOwner && !isParticipant) {
+        return res.status(403).json({ success: false, error: "Forbidden: only the owner or registered participants can view diagnostics." });
+      }
 
       const results: any = {
         timestamp: new Date().toISOString(),
         chatId,
-        inputEmail: email || null,
-        inputToken: token || null,
         errors: [],
         warnings: [],
-        checks: {}
+        checks: {
+          sharedDb: {
+            exists: true,
+            hasConfig: true,
+            config: {
+              isSharingActive: Boolean(config.isSharingActive),
+              expiresAt: config.expiresAt || null,
+              hasExpired: config.expiresAt ? new Date(config.expiresAt) < new Date() : false,
+              participantsCount: Array.isArray(config.participants) ? config.participants.length : 0,
+              accessCodeEnabled: Boolean(config.accessCode && config.accessCodeIsActive),
+            },
+          },
+          authorization: {
+            isOwner,
+            isParticipant,
+            isSharingActive: Boolean(config.isSharingActive),
+            canAccess: true,
+          },
+          supabase: {
+            clientInitialized: Boolean(getSupabaseServer()),
+            urlConfigured: Boolean(process.env.VITE_SUPABASE_URL),
+            anonKeyConfigured: Boolean(process.env.VITE_SUPABASE_ANON_KEY),
+          },
+        },
+        success: true,
       };
-
-      // 1. Check shared_chats_db.json
-      let config: any = null;
-      try {
-        const sharedDb = readSharedDB();
-        config = sharedDb[chatId];
-        results.checks.sharedDb = {
-          exists: true,
-          hasConfig: !!config
-        };
-        if (!config) {
-          results.warnings.push(`No configuration found for chatId ${chatId} in shared_chats_db.json`);
-        } else {
-          results.checks.sharedDb.config = {
-            ownerEmail: config.ownerEmail,
-            shareToken: config.shareToken,
-            isSharingActive: config.isSharingActive,
-            expiresAt: config.expiresAt,
-            hasExpired: config.expiresAt ? new Date(config.expiresAt) < new Date() : false,
-            participantsCount: Array.isArray(config.participants) ? config.participants.length : 0,
-            accessCodeEnabled: !!config.accessCode
-          };
-        }
-      } catch (dbErr: any) {
-        results.errors.push(`Failed to read shared_chats_db.json: ${dbErr.message}`);
-        results.checks.sharedDb = { exists: false, error: dbErr.message };
-      }
-
-      // 2. Authorization rules check
-      if (config) {
-        const isOwner = email && config.ownerEmail === email;
-        const isParticipant = email && Array.isArray(config.participants) && config.participants.some((p: any) => p.email === email);
-        const tokenMatches = token && config.shareToken === token;
-        
-        results.checks.authorization = {
-          isOwner: !!isOwner,
-          isParticipant: !!isParticipant,
-          tokenMatches: !!tokenMatches,
-          isSharingActive: !!config.isSharingActive,
-          canAccess: isOwner || isParticipant || (tokenMatches && config.isSharingActive)
-        };
-
-        if (!results.checks.authorization.canAccess) {
-          results.warnings.push(`Requesting user "${email}" is NOT owner or registered participant, and has no valid token / sharing is inactive.`);
-        }
-      }
-
-      // 3. Supabase Integration Check
-      const supabase = getSupabaseServer();
-      results.checks.supabase = {
-        clientInitialized: !!supabase,
-        urlConfigured: !!process.env.VITE_SUPABASE_URL,
-        anonKeyConfigured: !!process.env.VITE_SUPABASE_ANON_KEY
-      };
-
-      if (supabase) {
-        try {
-          const { data: chatData, error: chatError } = await supabase
-            .from("chats")
-            .select("*")
-            .eq("id", chatId)
-            .maybeSingle();
-
-          results.checks.supabase.chatRecord = {
-            found: !!chatData,
-            error: chatError ? chatError.message : null
-          };
-
-          if (chatData) {
-            results.checks.supabase.chatRecord.details = {
-              title: chatData.title,
-              userEmail: chatData.user_email,
-              mode: chatData.mode,
-              created_at: chatData.created_at
-            };
-
-            const { count, error: countError } = await supabase
-              .from("messages")
-              .select("*", { count: "exact", head: true })
-              .eq("chat_id", chatId);
-
-            results.checks.supabase.messagesCount = {
-              count: count || 0,
-              error: countError ? countError.message : null
-            };
-          } else if (chatError) {
-            results.warnings.push(`Supabase query notice for chat ${chatId}: ${chatError.message}`);
-          } else {
-            results.warnings.push(`Chat ${chatId} not found in Supabase chats table.`);
-          }
-        } catch (supaErr: any) {
-          results.warnings.push(`Exception querying Supabase for chat diagnostics: ${supaErr.message}`);
-          results.checks.supabase.exception = supaErr.message;
-        }
-      } else {
-        results.warnings.push("Supabase is not configured on the server-side. Falling back entirely to local JSON files.");
-      }
-
-      // 4. Local DB Fallback Check
-      try {
-        const userDb = readDB();
-        results.checks.localDb = {
-          exists: true
-        };
-        if (config) {
-          const ownerRecord = userDb[config.ownerEmail];
-          results.checks.localDb.ownerRecordFound = !!ownerRecord;
-          if (ownerRecord) {
-            const localChat = Array.isArray(ownerRecord.chats) && ownerRecord.chats.find((c: any) => c.id === chatId);
-            results.checks.localDb.chatFoundInOwnerRecord = !!localChat;
-            if (localChat) {
-              results.checks.localDb.localMessagesCount = Array.isArray(localChat.messages) ? localChat.messages.length : 0;
-            } else {
-              results.warnings.push(`Chat ${chatId} was not found in owner ${config.ownerEmail}'s local profile chats.`);
-            }
-          } else {
-            results.warnings.push(`Owner ${config.ownerEmail} record not found in local user_db.json.`);
-          }
-        }
-      } catch (localDbErr: any) {
-        results.errors.push(`Failed to check local user_db.json: ${localDbErr.message}`);
-        results.checks.localDb = { exists: false, error: localDbErr.message };
-      }
-
-      // Set diagnostic success status
-      results.success = results.errors.length === 0;
 
       return res.status(200).json(results);
     } catch (err: any) {
-      console.error("[Nexa Diagnostics] Diagnostic error:", err);
-      return res.status(500).json({
-        success: false,
-        error: `Diagnostic endpoint exception: ${err.message}`,
-        stack: err.stack
-      });
+      return res.status(500).json({ success: false, error: "Diagnostic check failed." });
     }
   });
 
@@ -2254,70 +2243,123 @@ async function startServer() {
 
   // Bind to 0.0.0.0 on port 3000 exclusively
   const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[Nexa Server] Dynamic fullstack service running on http://0.0.0.0:${PORT}`);
-    
-    // Execute a test email immediate startup check using the existing SMTP configuration
-    sendStartupTestEmail();
+    console.log(`[Imbris Server] Dynamic fullstack service running on http://0.0.0.0:${PORT}`);
   });
 
-  // WebSocket upgrade and connection setup
-  const wss = new WebSocketServer({ noServer: true });
+  // WebSocket upgrade and connection setup (Origin validation + maxPayload)
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 
   server.on("upgrade", (request, socket, head) => {
+    const origin = request.headers.origin as string | undefined;
+    if (origin && !isOriginAllowed(origin, request)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(request, socket, head, (ws) => {
       wss.emit("connection", ws, request);
     });
   });
 
   wss.on("connection", (ws: any) => {
-    console.info("[Nexa WS] New client connection established");
     ws.isAlive = true;
 
     ws.on("pong", () => {
       ws.isAlive = true;
     });
 
-    ws.on("message", (message: string) => {
+    ws.on("message", async (message: string) => {
       try {
-        const payload = JSON.parse(message);
-        const { type, chatId } = payload;
+        const raw = typeof message === "string" ? message : String(message);
+        if (raw.length > 128 * 1024) return;
+        const payload = JSON.parse(raw);
+        const { type, chatId } = payload || {};
 
-        if (!chatId) return;
+        if (!isValidChatId(chatId)) return;
 
         switch (type) {
           case "join-room": {
-            const { user } = payload;
-            ws.chatId = chatId;
-            ws.userEmail = user.email.toLowerCase().trim();
-            ws.userName = user.fullName || user.email.split("@")[0];
-            ws.userAvatar = user.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${ws.userName}`;
-
-            if (!activeRooms.has(chatId)) {
-              activeRooms.set(chatId, new Set());
+            const { user, shareToken, accessCode, authToken } = payload;
+            const found = await findSharedConfigAsync(chatId);
+            if (!found || !found.config) {
+              ws.send(JSON.stringify({ type: "revoked", message: "Shared conversation does not exist." }));
+              ws.close(1008, "Room not found");
+              return;
             }
-            activeRooms.get(chatId)!.add(ws);
 
-            console.info(`[Nexa WS] User ${ws.userEmail} joined room ${chatId}`);
+            const config = found.config;
+            const reqAuthHeader = typeof authToken === "string" && authToken.trim()
+              ? { headers: { authorization: `Bearer ${authToken.trim()}` } }
+              : { headers: {} };
+            const verifiedUser = await verifyRequestAuth(reqAuthHeader, getSupabaseServer());
 
-            // Gather all active participants in this room
-            const participants = Array.from(activeRooms.get(chatId)!).map((client: any) => ({
+            const storedOwner = normalizeEmail(config.ownerEmail || "");
+            const isOwner = Boolean(
+              verifiedUser && storedOwner && storedOwner !== "guest@nexa.ai" && verifiedUser.email === storedOwner
+            );
+            const matchedParticipant = verifiedUser && Array.isArray(config.participants)
+              ? config.participants.find((p: any) => normalizeEmail(p.email) === verifiedUser.email)
+              : null;
+            const normalizedToken = typeof shareToken === "string" ? shareToken.trim() : "";
+            const normalizedCode = typeof accessCode === "string" ? accessCode.trim().toUpperCase().replace(/[- ]/g, "") : "";
+            const configCode = (config.accessCode || "").toUpperCase().replace(/[- ]/g, "");
+
+            const hasValidToken = Boolean(
+              (normalizedToken && normalizedToken === config.shareToken) ||
+                (normalizedCode && configCode && normalizedCode === configCode) ||
+                (normalizedToken && configCode && normalizedToken.toUpperCase().replace(/[- ]/g, "") === configCode)
+            );
+
+            if (!isOwner && !matchedParticipant && !hasValidToken) {
+              ws.send(JSON.stringify({ type: "revoked", message: "Unauthorized to join this room." }));
+              ws.close(1008, "Unauthorized");
+              return;
+            }
+
+            if (!config.isSharingActive && !isOwner) {
+              ws.send(JSON.stringify({ type: "revoked", message: "Sharing is currently disabled by the owner." }));
+              ws.close(1008, "Sharing disabled");
+              return;
+            }
+
+            let resolvedRole: "owner" | "editor" | "viewer" = "viewer";
+            if (isOwner) {
+              resolvedRole = "owner";
+            } else if (matchedParticipant) {
+              resolvedRole = matchedParticipant.role === "editor" ? "editor" : "viewer";
+            } else {
+              resolvedRole = config.defaultPermission === "chat" ? "editor" : "viewer";
+            }
+
+            const email = verifiedUser?.email || normalizeEmail(user?.email) || "guest@nexa.ai";
+            const displayName = (verifiedUser?.fullName || user?.fullName || email.split("@")[0] || "Collaborator")
+              .toString()
+              .trim()
+              .slice(0, 60);
+
+            ws.chatId = found.actualChatId;
+            ws.userEmail = email;
+            ws.userName = displayName;
+            ws.role = resolvedRole;
+            ws.userAvatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(displayName)}`;
+
+            if (!activeRooms.has(ws.chatId)) {
+              activeRooms.set(ws.chatId, new Set());
+            }
+            activeRooms.get(ws.chatId)!.add(ws);
+
+            const participants = Array.from(activeRooms.get(ws.chatId)!).map((client: any) => ({
               email: client.userEmail,
               name: client.userName,
               avatarUrl: client.userAvatar,
-              isTyping: !!client.isTyping
+              isTyping: Boolean(client.isTyping),
             }));
 
-            // Broadcast presence update
-            broadcastToRoom(chatId, {
-              type: "presence-update",
-              participants
-            });
-
-            // Broadcast join notification message
-            broadcastToRoom(chatId, {
+            broadcastToRoom(ws.chatId, { type: "presence-update", participants });
+            broadcastToRoom(ws.chatId, {
               type: "notification",
               message: `${ws.userName} joined the session`,
-              timestamp: new Date().toISOString()
+              timestamp: new Date().toISOString(),
             });
             break;
           }
@@ -2328,83 +2370,95 @@ async function startServer() {
           }
 
           case "typing": {
-            const { isTyping } = payload;
-            ws.isTyping = isTyping;
+            if (!ws.chatId || ws.chatId !== chatId) return;
+            ws.isTyping = Boolean(payload.isTyping);
+            const roomClients = activeRooms.get(chatId);
+            if (!roomClients) return;
 
-            // Gather active participants with typing status
-            const participants = Array.from(activeRooms.get(chatId)!).map((client: any) => ({
+            const participants = Array.from(roomClients).map((client: any) => ({
               email: client.userEmail,
               name: client.userName,
               avatarUrl: client.userAvatar,
-              isTyping: !!client.isTyping
+              isTyping: Boolean(client.isTyping),
             }));
 
-            // Broadcast typing update
-            broadcastToRoom(chatId, {
-              type: "presence-update",
-              participants
-            }, ws);
+            broadcastToRoom(chatId, { type: "presence-update", participants }, ws);
             break;
           }
 
           case "message-sync": {
-            const { message: msg } = payload;
-            if (!msg) return;
+            if (!ws.chatId || ws.chatId !== chatId) return;
+            if (ws.role === "viewer") {
+              ws.send(JSON.stringify({ type: "error", message: "Viewers have read-only access in this room." }));
+              return;
+            }
 
-            // Save message to owner's users_db.json
+            const { message: msg } = payload;
+            if (!msg || typeof msg !== "object" || typeof msg.id !== "string" || typeof msg.content !== "string") {
+              return;
+            }
+
+            const sanitizedContent = msg.content.slice(0, 32000);
+            const safeRole = msg.role === "assistant" ? "assistant" : "user";
+
             const sharedDb = readSharedDB();
             const config = sharedDb[chatId];
-            if (config) {
+            if (config && (config.isSharingActive || ws.role === "owner")) {
+              const enrichedMsg = {
+                id: msg.id.slice(0, 128),
+                role: safeRole,
+                content: sanitizedContent,
+                timestamp: typeof msg.timestamp === "string" ? msg.timestamp : new Date().toISOString(),
+                senderName: ws.userName,
+                senderEmail: ws.userEmail,
+              };
+
               const userDb = readDB();
               const ownerRecord = userDb[config.ownerEmail];
               if (ownerRecord && Array.isArray(ownerRecord.chats)) {
                 const session = ownerRecord.chats.find((c: any) => c.id === chatId);
                 if (session) {
-                  if (!Array.isArray(session.messages)) {
-                    session.messages = [];
-                  }
-                  
-                  // Ensure we show who sent the message!
-                  // We add a sender field to the message:
-                  const enrichedMsg = {
-                    ...msg,
-                    senderName: ws.userName,
-                    senderEmail: ws.userEmail
-                  };
-
-                  // Guard against duplicates
+                  if (!Array.isArray(session.messages)) session.messages = [];
                   const exists = session.messages.some((m: any) => m.id === enrichedMsg.id);
                   if (!exists) {
                     session.messages.push(enrichedMsg);
                     session.updatedAt = new Date().toISOString();
                     writeDB(userDb);
-                    console.info(`[Nexa WS] Saved enriched message ${enrichedMsg.id} to chat ${chatId} in owners database.`);
                   }
-
-                  // Broadcast enriched message in real-time
-                  broadcastToRoom(chatId, {
-                    type: "message-sync",
-                    message: enrichedMsg
-                  }, ws);
                 }
               }
+
+              broadcastToRoom(
+                chatId,
+                {
+                  type: "message-sync",
+                  message: enrichedMsg,
+                },
+                ws
+              );
             }
             break;
           }
 
           case "read-receipt": {
+            if (!ws.chatId || ws.chatId !== chatId) return;
             const { messageId } = payload;
-            broadcastToRoom(chatId, {
-              type: "read-receipt",
-              messageId,
-              userEmail: ws.userEmail,
-              userName: ws.userName
-            }, ws);
+            if (typeof messageId !== "string") return;
+            broadcastToRoom(
+              chatId,
+              {
+                type: "read-receipt",
+                messageId: messageId.slice(0, 128),
+                userEmail: ws.userEmail,
+                userName: ws.userName,
+              },
+              ws
+            );
             break;
           }
         }
-      } catch (err) {
-        console.error("[Nexa WS] Error processing WS message:", err);
+      } catch {
+        // Ignore malformed WS payloads cleanly
       }
     });
 
@@ -2412,8 +2466,7 @@ async function startServer() {
       handleClientLeave(ws);
     });
 
-    ws.on("error", (err: any) => {
-      console.error("[Nexa WS] Socket error:", err);
+    ws.on("error", () => {
       handleClientLeave(ws);
     });
   });
@@ -2425,29 +2478,26 @@ async function startServer() {
     const clients = activeRooms.get(chatId);
     if (clients) {
       clients.delete(ws);
-      console.info(`[Nexa WS] User ${ws.userEmail} left room ${chatId}`);
 
       if (clients.size === 0) {
         activeRooms.delete(chatId);
       } else {
-        // Broadcast presence update
         const participants = Array.from(clients).map((client: any) => ({
           email: client.userEmail,
           name: client.userName,
           avatarUrl: client.userAvatar,
-          isTyping: !!client.isTyping
+          isTyping: Boolean(client.isTyping),
         }));
 
         broadcastToRoom(chatId, {
           type: "presence-update",
-          participants
+          participants,
         });
 
-        // Broadcast leave notification
         broadcastToRoom(chatId, {
           type: "notification",
           message: `${ws.userName} left the session`,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         });
       }
     }
@@ -2459,7 +2509,6 @@ async function startServer() {
     wss.clients.forEach((ws: any) => {
       const customWs = ws as any;
       if (customWs.isAlive === false) {
-        console.info(`[Nexa WS] Client dead, terminating connection: ${customWs.userEmail}`);
         return ws.terminate();
       }
       customWs.isAlive = false;
@@ -2470,92 +2519,6 @@ async function startServer() {
   wss.on("close", () => {
     clearInterval(interval);
   });
-}
-
-async function sendStartupTestEmail() {
-  console.log("[Nexa SMTP Startup Test] Starting immediate SMTP startup test email...");
-  
-  const host = process.env.SMTP_HOST || "smtp.gmail.com";
-  const port = parseInt(process.env.SMTP_PORT || "587", 10);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.SMTP_FROM || `Imbris <${user}>`;
-  const recipient = "mayanktechnologies00@gmail.com";
-
-  console.log("[Nexa SMTP Startup Test] Configuration details:");
-  console.log(`  - SMTP_HOST: ${host}`);
-  console.log(`  - SMTP_PORT: ${port}`);
-  console.log(`  - SMTP_USER: ${user ? "DEFINED" : "UNDEFINED"}`);
-  console.log(`  - SMTP_PASS: ${pass ? "DEFINED" : "UNDEFINED"}`);
-  console.log(`  - SMTP_FROM: ${from}`);
-  console.log(`  - Target Recipient: ${recipient}`);
-
-  if (!user || !pass) {
-    console.error("[Nexa SMTP Startup Test] SMTP credentials are not configured in environment variables. Aborting test.");
-    return;
-  }
-
-  try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: {
-        user,
-        pass,
-      },
-      tls: {
-        rejectUnauthorized: false, // Ensures TLS connection inside sandboxed networks is permissive
-      },
-      debug: true,
-      logger: true,
-      connectionTimeout: 15000,
-      greetingTimeout: 15000,
-      socketTimeout: 15000,
-    });
-
-    console.log("[Nexa SMTP Startup Test] Verifying transporter...");
-    try {
-      await transporter.verify();
-      console.log("[Nexa SMTP Startup Test] transporter.verify() result: SUCCESS! SMTP connection is verified.");
-    } catch (verifyErr: any) {
-      console.error("[Nexa SMTP Startup Test] transporter.verify() result: FAILED. Error details:", {
-        message: verifyErr.message,
-        code: verifyErr.code,
-        command: verifyErr.command,
-        response: verifyErr.response,
-        responseCode: verifyErr.responseCode,
-        stack: verifyErr.stack,
-      });
-      throw verifyErr;
-    }
-
-    const mailOptions = {
-      from,
-      to: recipient,
-      subject: "Imbris SMTP Diagnostic Test Email",
-      text: "This is a simple startup test email to verify that Imbris SMTP is configured and working correctly.",
-      html: "<p>This is a simple startup test email to verify that Imbris SMTP is configured and working correctly.</p>"
-    };
-
-    console.log("[Nexa SMTP Startup Test] Sending email...");
-    const info = await transporter.sendMail(mailOptions);
-    
-    console.log("[Nexa SMTP Startup Test] sendMail() result: SUCCESS!");
-    console.log(`[Nexa SMTP Startup Test] Message ID: ${info.messageId}`);
-    console.log(`[Nexa SMTP Startup Test] SMTP response: ${info.response}`);
-    console.log("SMTP is working correctly");
-
-  } catch (err: any) {
-    console.error("[Nexa SMTP Startup Test] TEST EMAIL FAILED! Detailed SMTP Error:", {
-      message: err.message,
-      code: err.code,
-      command: err.command,
-      response: err.response,
-      responseCode: err.responseCode,
-      stack: err.stack,
-    });
-  }
 }
 
 startServer();

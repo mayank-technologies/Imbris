@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, KeyRound, ArrowRight, RefreshCw, AlertCircle, Sparkles } from "lucide-react";
+import { safeFetchJson } from "../utils/safeFetch";
 
 interface JoinModalProps {
   isOpen: boolean;
@@ -70,25 +71,18 @@ export const JoinModal: React.FC<JoinModalProps> = ({
         accessCode: token,
       };
 
-      const res = await fetch("/api/share/join", {
+      const { ok, status, data, error: fetchError } = await safeFetchJson("/api/share/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      let data: any;
-      try {
-        data = await res.json();
-      } catch (parseErr) {
-        throw new Error(`Server returned non-JSON response (HTTP status ${res.status})`);
-      }
-
-      if (res.ok && data.success) {
+      if (ok && data?.success) {
         onJoinSuccess(data.chatId);
         onClose();
         setShareInput("");
       } else {
-        setError(data.error || `Failed to join conversation (HTTP status ${res.status})`);
+        setError(data?.error || fetchError || `Failed to join conversation (HTTP status ${status})`);
       }
     } catch (err: any) {
       console.error("Error joining shared conversation:", err);
@@ -117,6 +111,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close join dialog"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />

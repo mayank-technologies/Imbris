@@ -4,7 +4,9 @@
  */
 
 import { Type } from "@google/genai";
-import { AI_PROVIDER_CONFIG, validateSelectedEngineId } from "./modelConfig";
+import { validateSelectedEngineId } from "./modelConfig";
+import { validateRequestedModelId } from "./modelRegistry";
+import { parseProviderPreference } from "./providerConfig";
 import { buildImbrisSystemInstruction } from "./promptConfig";
 import {
   generateUnifiedContent,
@@ -13,6 +15,11 @@ import {
   extractJsonFromText,
   GroundingSource,
 } from "./aiProvider";
+import {
+  isStaticPublicUrlSyntaxValid,
+  redactSensitiveText,
+  safePublicFetch,
+} from "./security";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -188,58 +195,8 @@ const ALLOWED_INLINE_MIME_TYPES = new Set([
   "text/plain",
 ]);
 
-function isPrivateOrBlockedIpv4(ip: string): boolean {
-  const parts = ip.split(".").map((n) => Number(n));
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
-    return false;
-  }
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
-
 export function isSafePublicUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return false;
-    }
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (!host) return false;
-
-    if (
-      host === "localhost" ||
-      host.endsWith(".localhost") ||
-      host.endsWith(".local") ||
-      host.endsWith(".internal") ||
-      host.endsWith(".arpa")
-    ) {
-      return false;
-    }
-
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-      return !isPrivateOrBlockedIpv4(host);
-    }
-
-    if (host.includes(":")) {
-      if (host === "::" || host === "::1") return false;
-      if (host.startsWith("fe80:") || /^(fc|fd)[0-9a-f]{2}:/i.test(host)) return false;
-      if (host.startsWith("::ffff:")) {
-        const mappedV4 = host.slice(7);
-        if (/^\d{1,3}(\.\d{1,3}){3}$/.test(mappedV4) && isPrivateOrBlockedIpv4(mappedV4)) {
-          return false;
-        }
-      }
-    }
-
-    return true;
-  } catch {
-    return false;
-  }
+  return isStaticPublicUrlSyntaxValid(rawUrl);
 }
 
 function looksLikeBinaryGibberish(text: string): boolean {
@@ -404,9 +361,12 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
         if (docIdMatch) {
           const docId = docIdMatch[1];
           const exportUrl = `https://docs.google.com/document/d/${docId}/export?format=txt`;
-          const res = await fetch(exportUrl, { signal: AbortSignal.timeout(4000) });
+          const { response: res, bodyBuffer } = await safePublicFetch(exportUrl, {
+            timeoutMs: 4000,
+            maxBytes: 2 * 1024 * 1024,
+          });
           if (res.ok) {
-            const text = await res.text();
+            const text = bodyBuffer.toString("utf8");
             return {
               url,
               type: "google-doc",
@@ -420,9 +380,12 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
         if (sheetIdMatch) {
           const sheetId = sheetIdMatch[1];
           const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`;
-          const res = await fetch(exportUrl, { signal: AbortSignal.timeout(4000) });
+          const { response: res, bodyBuffer } = await safePublicFetch(exportUrl, {
+            timeoutMs: 4000,
+            maxBytes: 2 * 1024 * 1024,
+          });
           if (res.ok) {
-            const csv = await res.text();
+            const csv = bodyBuffer.toString("utf8");
             return {
               url,
               type: "google-sheet",
@@ -436,10 +399,12 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
         if (slideIdMatch) {
           const slideId = slideIdMatch[1];
           const exportUrl = `https://docs.google.com/presentation/d/${slideId}/export/pdf`;
-          const res = await fetch(exportUrl, { signal: AbortSignal.timeout(6000) });
+          const { response: res, bodyBuffer } = await safePublicFetch(exportUrl, {
+            timeoutMs: 6000,
+            maxBytes: 10 * 1024 * 1024,
+          });
           if (res.ok) {
-            const arrayBuffer = await res.arrayBuffer();
-            const base64 = Buffer.from(arrayBuffer).toString("base64");
+            const base64 = bodyBuffer.toString("base64");
             return {
               url,
               type: "google-slide",
@@ -455,54 +420,57 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
     if (hostname === "github.com" || hostname === "www.github.com") {
       const parts = pathname.split("/").filter(Boolean);
       if (parts.length >= 2) {
-        const owner = parts[0];
-        const repo = parts[1];
-        const gitHubApiUrl = `https://api.github.com/repos/${owner}/${repo}`;
-        let repoData: any = null;
-        let readmeText = "";
+        const owner = parts[0].replace(/[^a-zA-Z0-9._-]/g, "");
+        const repo = parts[1].replace(/[^a-zA-Z0-9._-]/g, "");
+        if (owner && repo) {
+          const gitHubApiUrl = `https://api.github.com/repos/${owner}/${repo}`;
+          let repoData: any = null;
+          let readmeText = "";
 
-        try {
-          const apiRes = await fetch(gitHubApiUrl, {
-            headers: { "User-Agent": "Imbris-Link-Analyzer" },
-            signal: AbortSignal.timeout(3000),
-          });
-          if (apiRes.ok) {
-            repoData = await apiRes.json();
-          }
-        } catch (e) {
-          console.error("[Nexa Link Analyzer] GitHub API error:", e);
-        }
-
-        try {
-          const readmeRes = await fetch(
-            `https://raw.githubusercontent.com/${owner}/${repo}/main/README.md`,
-            { signal: AbortSignal.timeout(3000) }
-          );
-          if (readmeRes.ok) {
-            readmeText = await readmeRes.text();
-          } else {
-            const readmeResMaster = await fetch(
-              `https://raw.githubusercontent.com/${owner}/${repo}/master/README.md`,
-              { signal: AbortSignal.timeout(3000) }
-            );
-            if (readmeResMaster.ok) {
-              readmeText = await readmeResMaster.text();
+          try {
+            const { response: apiRes, bodyBuffer } = await safePublicFetch(gitHubApiUrl, {
+              headers: { "User-Agent": "Imbris-Link-Analyzer" },
+              timeoutMs: 3000,
+              maxBytes: 1024 * 1024,
+            });
+            if (apiRes.ok) {
+              repoData = JSON.parse(bodyBuffer.toString("utf8"));
             }
+          } catch (e: any) {
+            console.error("[Nexa Link Analyzer] GitHub API error:", redactSensitiveText(e?.message || e));
           }
-        } catch (e) {
-          console.error("[Nexa Link Analyzer] GitHub README error:", e);
-        }
 
-        return {
-          url,
-          type: "github-repo",
-          title: repoData ? repoData.full_name : `${owner}/${repo}`,
-          description: repoData ? repoData.description : "GitHub repository",
-          gitHubData: repoData,
-          bodyText: readmeText
-            ? readmeText.substring(0, 15000)
-            : "No README available or fetched.",
-        };
+          try {
+            const { response: readmeRes, bodyBuffer } = await safePublicFetch(
+              `https://raw.githubusercontent.com/${owner}/${repo}/main/README.md`,
+              { timeoutMs: 3000, maxBytes: 1024 * 1024 }
+            );
+            if (readmeRes.ok) {
+              readmeText = bodyBuffer.toString("utf8");
+            } else {
+              const { response: readmeResMaster, bodyBuffer: masterBuf } = await safePublicFetch(
+                `https://raw.githubusercontent.com/${owner}/${repo}/master/README.md`,
+                { timeoutMs: 3000, maxBytes: 1024 * 1024 }
+              );
+              if (readmeResMaster.ok) {
+                readmeText = masterBuf.toString("utf8");
+              }
+            }
+          } catch (e: any) {
+            console.error("[Nexa Link Analyzer] GitHub README error:", redactSensitiveText(e?.message || e));
+          }
+
+          return {
+            url,
+            type: "github-repo",
+            title: repoData ? repoData.full_name : `${owner}/${repo}`,
+            description: repoData ? repoData.description : "GitHub repository",
+            gitHubData: repoData,
+            bodyText: readmeText
+              ? readmeText.substring(0, 15000)
+              : "No README available or fetched.",
+          };
+        }
       }
     }
 
@@ -524,22 +492,14 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
 
     // 4. PDF Files
     if (pathname.endsWith(".pdf") || url.toLowerCase().includes(".pdf")) {
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const { response: res, bodyBuffer } = await safePublicFetch(url, {
+        timeoutMs: 8000,
+        maxBytes: 10 * 1024 * 1024,
+      });
       if (res.ok) {
         const contentType = res.headers.get("content-type") || "";
         if (contentType.includes("pdf") || pathname.endsWith(".pdf")) {
-          const contentLength = parseInt(res.headers.get("content-length") || "0", 10);
-          if (contentLength > 12 * 1024 * 1024) {
-            return {
-              url,
-              type: "pdf-file-large",
-              title: pathname.split("/").pop() || "PDF Document",
-              isPrivateOrError: true,
-              errorMessage: "PDF file is too large (>12MB) for direct server processing.",
-            };
-          }
-          const arrayBuffer = await res.arrayBuffer();
-          const base64 = Buffer.from(arrayBuffer).toString("base64");
+          const base64 = bodyBuffer.toString("base64");
           return {
             url,
             type: "pdf-file",
@@ -551,13 +511,14 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
     }
 
     // 5. Standard webpages, blogs, news, e-commerce, etc.
-    const res = await fetch(url, {
+    const { response: res, bodyBuffer } = await safePublicFetch(url, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
         Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
       },
-      signal: AbortSignal.timeout(4500),
+      timeoutMs: 4500,
+      maxBytes: 2 * 1024 * 1024,
     });
 
     if (!res.ok) {
@@ -571,8 +532,7 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
 
     const contentType = res.headers.get("content-type") || "";
     if (contentType.includes("application/pdf")) {
-      const arrayBuffer = await res.arrayBuffer();
-      const base64 = Buffer.from(arrayBuffer).toString("base64");
+      const base64 = bodyBuffer.toString("base64");
       return {
         url,
         type: "pdf-file",
@@ -586,7 +546,7 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
       contentType.includes("xml") ||
       contentType.includes("text")
     ) {
-      const html = await res.text();
+      const html = bodyBuffer.toString("utf8");
       let pageTitle = "";
       const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       if (titleMatch) {
@@ -627,12 +587,15 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
       bodyText: `Static asset of type: ${contentType}`,
     };
   } catch (err: any) {
-    console.error(`[Nexa Link Analyzer] Fetch exception for ${safeHostname}:`, err?.message || err);
+    console.error(
+      `[Nexa Link Analyzer] Fetch exception for ${safeHostname}:`,
+      redactSensitiveText(err?.message || err)
+    );
     return {
       url,
       type: "webpage-error",
       isPrivateOrError: true,
-      errorMessage: err.message || "Timeout or network unreachable",
+      errorMessage: redactSensitiveText(err?.message || "Timeout or network unreachable"),
     };
   }
 }
@@ -653,11 +616,16 @@ export async function handleChatRequest(
       turboMode = true,
       otherSessions = [],
       selectedEngineId,
+      requestedProvider,
+      preferredProvider,
+      requestedModel,
+      allowFallback,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return { status: 400, payload: { error: "No messages provided" } };
     }
+    const boundedMessages = messages.slice(-32);
 
     const engineCheck = validateSelectedEngineId(selectedEngineId);
     if (!engineCheck.isValid) {
@@ -667,7 +635,24 @@ export async function handleChatRequest(
       };
     }
 
-    const activeMessage = messages[messages.length - 1] || {};
+    const rawProvider = requestedProvider !== undefined ? requestedProvider : preferredProvider;
+    const providerCheck = parseProviderPreference(rawProvider);
+    if (!providerCheck.valid) {
+      return {
+        status: 400,
+        payload: { error: providerCheck.error || "Invalid provider selection.", errorCategory: "validation" },
+      };
+    }
+
+    const modelCheck = validateRequestedModelId(requestedModel, providerCheck.preference);
+    if (!modelCheck.valid) {
+      return {
+        status: 400,
+        payload: { error: modelCheck.error || "Invalid model selection.", errorCategory: "validation" },
+      };
+    }
+
+    const activeMessage = boundedMessages[boundedMessages.length - 1] || {};
     const userPrompt = typeof activeMessage.content === "string" ? activeMessage.content : "";
     const attachment = activeMessage.attachment;
     const hasImage = Boolean(attachment && attachment.type === "image");
@@ -676,7 +661,7 @@ export async function handleChatRequest(
         (attachment.type === "pdf" || (attachment.name || "").toLowerCase().endsWith(".pdf")) &&
         !attachment.unreadableReason
     );
-    const hasAttachments = Boolean(attachment || messages.some((m: any) => Boolean(m?.attachment)));
+    const hasAttachments = Boolean(attachment || boundedMessages.some((m: any) => Boolean(m?.attachment)));
 
     const urlRegex = /(https?:\/\/[^\s<>()]+)/g;
     const rawMatchedUrls = userPrompt.match(urlRegex) || [];
@@ -810,7 +795,7 @@ ${
       }
     };
 
-    messages.forEach((msg: any) => {
+    boundedMessages.forEach((msg: any) => {
       if (!msg || typeof msg !== "object") return;
       if (typeof msg.id === "string" && msg.id && msg.id === lastSeenId) {
         return;
@@ -923,10 +908,17 @@ ${
       }
     }
 
-    const preferredGeminiModel =
-      mode === "research"
-        ? AI_PROVIDER_CONFIG.activeGemini.research
-        : AI_PROVIDER_CONFIG.activeGemini.primaryChat;
+    const commonRoutingFields = {
+      taskType: "chat" as const,
+      mode,
+      engineId,
+      hasUrls,
+      hasImage,
+      hasPdf: hasPdfAttachment,
+      requestedProvider: providerCheck.preference,
+      requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
+      allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
+    };
 
     // CASE A: QUIZ GENERATOR MODE
     if (isQuizRequest) {
@@ -959,11 +951,7 @@ ${
       };
 
       const result = await generateUnifiedContent({
-        taskType: "chat",
-        mode,
-        engineId,
-        hasUrls,
-        preferredGeminiModel,
+        ...commonRoutingFields,
         contents,
         systemInstruction,
         responseSchema,
@@ -982,6 +970,8 @@ ${
           providerUsed: result.provider,
           modelUsed: result.model,
           fallbackUsed: result.fallbackUsed,
+          fallbackFrom: result.fallbackFrom,
+          durationMs: result.durationMs,
           grounded: result.grounded,
           usage: result.usage,
           isError: true,
@@ -1007,6 +997,8 @@ ${
         providerUsed: result.provider,
         modelUsed: result.model,
         fallbackUsed: result.fallbackUsed,
+        fallbackFrom: result.fallbackFrom,
+        durationMs: result.durationMs,
         grounded: result.grounded,
         usage: result.usage,
         quiz: quizData,
@@ -1059,11 +1051,7 @@ ${
       };
 
       const result = await generateUnifiedContent({
-        taskType: "chat",
-        mode,
-        engineId,
-        hasUrls,
-        preferredGeminiModel,
+        ...commonRoutingFields,
         contents,
         systemInstruction,
         useSearch,
@@ -1096,6 +1084,8 @@ ${
         providerUsed: result.provider,
         modelUsed: result.model,
         fallbackUsed: result.fallbackUsed,
+        fallbackFrom: result.fallbackFrom,
+        durationMs: result.durationMs,
         grounded: Boolean(result.grounded && verifiedSources.length > 0),
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
@@ -1137,11 +1127,7 @@ ${
       };
 
       const result = await generateUnifiedContent({
-        taskType: "chat",
-        mode,
-        engineId,
-        hasUrls,
-        preferredGeminiModel,
+        ...commonRoutingFields,
         contents,
         systemInstruction,
         useSearch,
@@ -1165,6 +1151,8 @@ ${
         providerUsed: result.provider,
         modelUsed: result.model,
         fallbackUsed: result.fallbackUsed,
+        fallbackFrom: result.fallbackFrom,
+        durationMs: result.durationMs,
         grounded: isGroundedResearch,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
@@ -1188,22 +1176,9 @@ ${
 
     // CASE D: STANDARD / STUDY / WRITING / REASONING / VISION / LANGUAGE CHAT
     if (options?.stream && options.onStreamEvent) {
-      options.onStreamEvent({
-        event: "meta",
-        data: {
-          engineId,
-          providerUsed: AI_PROVIDER_CONFIG.activePrimaryProvider,
-          modelUsed: preferredGeminiModel,
-        },
-      });
-
       const result = await generateUnifiedStream(
         {
-          taskType: "chat",
-          mode,
-          engineId,
-          hasUrls,
-          preferredGeminiModel,
+          ...commonRoutingFields,
           contents,
           systemInstruction,
           useSearch,
@@ -1213,6 +1188,16 @@ ${
         },
         (chunkText) => {
           options.onStreamEvent?.({ event: "delta", data: { text: chunkText } });
+        },
+        (meta) => {
+          options.onStreamEvent?.({
+            event: "meta",
+            data: {
+              engineId,
+              providerUsed: meta.provider,
+              modelUsed: meta.model,
+            },
+          });
         }
       );
 
@@ -1222,6 +1207,8 @@ ${
         providerUsed: result.provider,
         modelUsed: result.model,
         fallbackUsed: result.fallbackUsed,
+        fallbackFrom: result.fallbackFrom,
+        durationMs: result.durationMs,
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
@@ -1232,11 +1219,7 @@ ${
     }
 
     const result = await generateUnifiedContent({
-      taskType: "chat",
-      mode,
-      engineId,
-      hasUrls,
-      preferredGeminiModel,
+      ...commonRoutingFields,
       contents,
       systemInstruction,
       useSearch,
@@ -1253,6 +1236,8 @@ ${
         providerUsed: result.provider,
         modelUsed: result.model,
         fallbackUsed: result.fallbackUsed,
+        fallbackFrom: result.fallbackFrom,
+        durationMs: result.durationMs,
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
@@ -1270,10 +1255,29 @@ ${
       };
     }
 
+    if (
+      err?.statusCode === 400 &&
+      (err?.errorCategory === "validation" ||
+        err?.errorCategory === "provider_disabled" ||
+        err?.errorCategory === "capability_mismatch")
+    ) {
+      return {
+        status: 400,
+        payload: {
+          error: err.message || "Invalid AI routing request.",
+          errorCategory: err.errorCategory,
+          isError: true,
+        },
+      };
+    }
+
     console.info("[Imbris Gateway] AI Request Error:", err?.errorCategory || "provider_error");
     const reasonLines: string[] = [];
     if (err?.geminiError) {
       reasonLines.push(`- **Gemini Error:** ${err.geminiError}`);
+    }
+    if (err?.anthropicError) {
+      reasonLines.push(`- **Claude Error:** ${err.anthropicError}`);
     }
     const reasonDetails =
       reasonLines.length > 0
@@ -1281,7 +1285,7 @@ ${
         : `**Reason:** ${err?.message || "Unknown gateway timeout"}`;
 
     const errorPayload = {
-      content: `### 🔴 System Alert\n\nImbris's secure core could not complete the request because the active Gemini provider returned an error:\n\n${reasonDetails}\n\n*Please verify your **GEMINI_API_KEY** quota or validity in AI Studio **Settings > Secrets** or your environment settings.*`,
+      content: `### 🔴 System Alert\n\nImbris's secure core could not complete the request because the active AI provider returned an error:\n\n${reasonDetails}\n\n*Please verify your provider configuration, quota, or validity in AI Studio **Settings > Secrets** or your environment settings.*`,
       engineId: "core",
       isError: true,
       errorCategory: err?.errorCategory || "provider_error",
@@ -1319,7 +1323,6 @@ export async function handleGenerateTitleRequest(
 
     const result = await generateUnifiedContent({
       taskType: "title",
-      preferredGeminiModel: AI_PROVIDER_CONFIG.activeGemini.titlePrimary,
       contents: [
         {
           role: "user",
@@ -1338,7 +1341,15 @@ export async function handleGenerateTitleRequest(
       .replace(/^["']|["']$/g, "")
       .replace(/[#*_`]/g, "");
 
-    return { status: 200, payload: { title: title || "New Chat" } };
+    return {
+      status: 200,
+      payload: {
+        title: title || "New Chat",
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        durationMs: result.durationMs,
+      },
+    };
   } catch {
     return { status: 200, payload: { title: "New Chat" } };
   }

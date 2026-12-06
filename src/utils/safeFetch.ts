@@ -1,4 +1,24 @@
-import { safeStorage } from "./storage";
+import { supabase } from "./supabaseClient";
+
+export async function getSupabaseBearerToken(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAuthHeaders(extra?: HeadersInit): Promise<Headers> {
+  const headers = new Headers(extra || {});
+  if (!headers.has("Authorization")) {
+    const token = await getSupabaseBearerToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+  return headers;
+}
 
 export async function safeFetchJson<T = any>(
   input: RequestInfo | URL,
@@ -6,18 +26,13 @@ export async function safeFetchJson<T = any>(
 ): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
   try {
     const urlStr = typeof input === "string" ? input : input.toString();
-    const headers = new Headers(init?.headers || {});
+    const isSameOriginApi =
+      urlStr.startsWith("/api/") ||
+      (typeof window !== "undefined" && urlStr.startsWith(`${window.location.origin}/api/`));
 
-    if (urlStr.includes("/api/share")) {
-      const isPremium =
-        safeStorage.getItem("nexa_is_premium") === "true" ||
-        safeStorage.getItem("nexa_user_plan") === "premium" ||
-        safeStorage.getItem("nexa_premium_waitlist_joined") === "true";
-      if (isPremium) {
-        headers.set("x-nexa-premium", "true");
-        headers.set("x-is-premium", "true");
-      }
-    }
+    const headers = isSameOriginApi
+      ? await getAuthHeaders(init?.headers)
+      : new Headers(init?.headers || {});
 
     const modifiedInit = {
       ...init,
@@ -79,12 +94,41 @@ export async function safeParseJsonResponse<T = any>(response: Response): Promis
   }
 }
 
+export interface ProviderStatusSnapshot {
+  gemini: boolean;
+  anthropic: boolean;
+  anthropicConfigured?: boolean;
+  anthropicEnabled?: boolean;
+  activePrimaryProvider?: "gemini" | "anthropic";
+  activeModels?: Record<string, string>;
+  providers?: {
+    gemini?: {
+      status?: string;
+      enabled?: boolean;
+      configured?: boolean;
+      configValid?: boolean;
+    };
+    anthropic?: {
+      status?: string;
+      enabled?: boolean;
+      configured?: boolean;
+      configValid?: boolean;
+    };
+  };
+}
+
 export interface ChatResponsePayload {
   content?: string;
   engineId?: string;
   providerUsed?: "gemini" | "anthropic";
   modelUsed?: string;
   fallbackUsed?: boolean;
+  fallbackFrom?: {
+    provider: "gemini" | "anthropic";
+    model: string;
+    reason: string;
+  };
+  durationMs?: number;
   grounded?: boolean;
   groundingUnavailableReason?: string;
   usage?: {

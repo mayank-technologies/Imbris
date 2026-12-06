@@ -98,16 +98,14 @@ export function MessageList({
     }
   }, [feedbackToastId]);
 
-  // Cancel active speech on list change or unmounting
+  // Cancel active speech when MessageList unmounts (do not interrupt mid-stream message deltas)
   useEffect(() => {
-    console.log("[Nexa Debug] [MessageList Mount] MessageList component has mounted. Active messages count:", messages?.length, "activeEngine:", activeEngine);
     return () => {
-      console.log("[Nexa Debug] [MessageList Unmount] MessageList component has unmounted.");
       if (typeof window !== "undefined" && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
     };
-  }, [messages]);
+  }, []);
 
   const handleToggleSpeech = (msgId: string, content: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) {
@@ -248,9 +246,28 @@ export function MessageList({
                       </>
                     )}
                   </h5>
-                  <div className="flex items-center gap-1 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
+                  <div className="flex items-center flex-wrap gap-1.5 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                     <Clock className="w-3 h-3 shrink-0" />
                     <span>{msg.timestamp}</span>
+                    {isModel && msg.providerUsed && (
+                      <>
+                        <span className="opacity-40">•</span>
+                        <span
+                          className="text-slate-400 dark:text-slate-500"
+                          title={
+                            msg.fallbackUsed && msg.fallbackFrom
+                              ? `Fallback from ${msg.fallbackFrom.provider} (${msg.fallbackFrom.model}): ${msg.fallbackFrom.reason}`
+                              : msg.durationMs
+                              ? `Completed in ${msg.durationMs}ms`
+                              : undefined
+                          }
+                        >
+                          {msg.providerUsed === "anthropic" ? "Claude" : "Gemini"}
+                          {msg.modelUsed ? ` · ${msg.modelUsed}` : ""}
+                          {msg.fallbackUsed ? " (fallback)" : ""}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

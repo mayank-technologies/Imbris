@@ -22,6 +22,10 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 console.log("Supabase URL:", SUPABASE_URL);
 
+function sanitizePostgrestFilterVal(value: string): string {
+  return (value || "").replace(/[,()\\'"`\s]/g, "").trim();
+}
+
 /**
  * Helper to identify whether a Supabase query error is due to missing tables or uninitialized schema cache.
  */
@@ -527,11 +531,10 @@ export async function syncChatToSupabase(chat: ChatSession, userEmail?: string, 
       } catch (e) {}
     }
 
-    // Sync all messages inside chat if present
     if (chat.messages && Array.isArray(chat.messages) && chat.messages.length > 0) {
       for (const msg of chat.messages) {
         try {
-          await syncMessageToSupabase(chat.id, msg, effectiveUserId);
+          await syncMessageToSupabase(chat.id, msg, effectiveUserId, effectiveEmail);
         } catch (mErr) {
           console.warn("[Nexa Supabase] Error syncing individual message during chat sync:", mErr);
         }
@@ -564,16 +567,14 @@ export async function syncChatToSupabase(chat: ChatSession, userEmail?: string, 
 /**
  * Sync an individual chat message to Supabase.
  */
-export async function syncMessageToSupabase(chatId: string, message: Message, userId?: string): Promise<boolean> {
-  console.log("INSIDE syncMessageToSupabase");
-  console.log("==================================================");
-  console.log("[Nexa Supabase DEBUG] 🚀 syncMessageToSupabase INVOCATION STARTED");
-  console.log("[Nexa Supabase DEBUG] Target Chat ID:", chatId);
-  console.log("[Nexa Supabase DEBUG] Target User ID:", userId);
-  console.log("[Nexa Supabase DEBUG] Message ID:", message?.id, "Role:", message?.role);
-
+export async function syncMessageToSupabase(
+  chatId: string,
+  message: Message,
+  userId?: string,
+  userEmail?: string
+): Promise<boolean> {
   if (!chatId || !message || !message.id) {
-    console.warn("⚠️ [Nexa Supabase DEBUG] ABORTED: Missing required parameters (chatId, message, or message.id)", { chatId, message });
+    console.warn("⚠️ [Nexa Supabase] Aborted message sync: missing required chatId or message.id");
     return false;
   }
 
@@ -584,6 +585,7 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
 
   try {
     const effectiveUserId = userId || "guest";
+    const effectiveUserEmail = (userEmail || "").trim().toLowerCase() || (effectiveUserId === "guest" ? "guest@nexa.ai" : "");
 
     // Proactively ensure parent chat exists in 'chats' and 'conversations' tables
     try {
@@ -593,7 +595,7 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         title: "Conversation",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-        user_email: "guest@nexa.ai"
+        user_email: effectiveUserEmail
       };
       const { error: parentErr } = await supabase
         .from("chats")
@@ -618,7 +620,7 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
       chat_id: chatId,
       conversation_id: chatId,
       user_id: effectiveUserId,
-      user_email: "guest@nexa.ai",
+      user_email: effectiveUserEmail,
       role: message.role,
       content: message.content || "",
       timestamp: message.timestamp || new Date().toISOString(),
@@ -632,17 +634,12 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
       reaction: message.reaction || null
     };
 
-    console.log("[Nexa Supabase DEBUG] 📦 EXACT PAYLOAD BEING SENT TO SUPABASE:");
-    console.log(JSON.stringify(payload, null, 2));
-
-    let response = await supabase
+    const response = await supabase
       .from("messages")
       .upsert(payload, { onConflict: "id" })
-      .select();
+      .select("id");
 
-    console.log("AFTER upsert", response.data, response.error);
-
-    let finalError = response.error;
+    const finalError = response.error;
 
     if (finalError) {
       if (isFetchOrNetworkError(finalError)) {
@@ -658,13 +655,13 @@ export async function syncMessageToSupabase(chatId: string, message: Message, us
         chat_id: chatId,
         conversation_id: chatId,
         user_id: effectiveUserId,
-        user_email: "guest@nexa.ai",
+        user_email: effectiveUserEmail,
         role: message.role,
         content: message.content || "",
         timestamp: message.timestamp || new Date().toISOString(),
         created_at: message.timestamp || new Date().toISOString()
       };
-      let fb = await supabase.from("messages").upsert(stdPayload, { onConflict: "id" }).select();
+      let fb = await supabase.from("messages").upsert(stdPayload, { onConflict: "id" }).select("id");
       if (!fb.error) {
         console.log("✅ [Nexa Supabase SUCCESS] Message inserted with standard payload!");
         return true;
@@ -1016,14 +1013,17 @@ export async function fetchChatsFromSupabase(userEmail: string, userId?: string)
       }
     }
 
+    const safeUserId = sanitizePostgrestFilterVal(userId || "");
+    const safeEmail = sanitizePostgrestFilterVal(normalizedEmail);
+
     let query = supabase.from("chats").select("*");
 
-    if (userId && normalizedEmail) {
-      query = query.or(`user_id.eq.${userId},user_email.ilike.${normalizedEmail},user_email.eq.${normalizedEmail}`);
-    } else if (userId) {
-      query = query.eq("user_id", userId);
-    } else if (normalizedEmail) {
-      query = query.or(`user_email.ilike.${normalizedEmail},user_email.eq.${normalizedEmail}`);
+    if (safeUserId && safeEmail) {
+      query = query.or(`user_id.eq.${safeUserId},user_email.ilike.${safeEmail},user_email.eq.${safeEmail}`);
+    } else if (safeUserId) {
+      query = query.eq("user_id", safeUserId);
+    } else if (safeEmail) {
+      query = query.or(`user_email.ilike.${safeEmail},user_email.eq.${safeEmail}`);
     } else {
       return [];
     }
@@ -1102,28 +1102,40 @@ export async function fetchChatsFromSupabase(userEmail: string, userId?: string)
 export async function fetchDeletedChatsFromSupabase(userEmail: string, userId?: string): Promise<ChatSession[]> {
   try {
     const normalizedEmail = (userEmail || "").toLowerCase().trim();
-    console.log("[Nexa Supabase] Fetching deleted chats for email:", normalizedEmail, "userId:", userId);
-    
-    let resultsMap: Record<string, ChatSession> = {};
+    const safeEmail = sanitizePostgrestFilterVal(normalizedEmail);
+    const safeUserId = sanitizePostgrestFilterVal(userId || "");
 
-    let query = supabase.from("chats").select("*");
-
-    if (userId && normalizedEmail) {
-      query = query.or(`user_id.eq.${userId},user_email.ilike.${normalizedEmail},user_email.eq.${normalizedEmail}`);
-    } else if (userId) {
-      query = query.eq("user_id", userId);
-    } else if (normalizedEmail) {
-      query = query.or(`user_email.ilike.${normalizedEmail},user_email.eq.${normalizedEmail}`);
-    } else {
-      query = query.or("user_email.eq.guest@nexa.ai,user_id.eq.guest");
+    if (!safeUserId && !safeEmail) {
+      return [];
     }
 
-    const { data, error } = await query
+    const resultsMap: Record<string, ChatSession> = {};
+    const buildUserOrFilter = () => {
+      if (safeUserId && safeEmail) {
+        return `user_id.eq.${safeUserId},user_email.ilike.${safeEmail},user_email.eq.${safeEmail}`;
+      }
+      if (safeUserId) return `user_id.eq.${safeUserId}`;
+      return `user_email.ilike.${safeEmail},user_email.eq.${safeEmail}`;
+    };
+
+    const rowBelongsToCurrentUser = (row: any): boolean => {
+      const rUid = (row?.user_id || "").trim();
+      const rEmail = (row?.user_email || "").toLowerCase().trim();
+      if (safeUserId && rUid && rUid === safeUserId) return true;
+      if (safeEmail && rEmail && rEmail === safeEmail) return true;
+      return false;
+    };
+
+    const { data, error } = await supabase
+      .from("chats")
+      .select("*")
+      .or(buildUserOrFilter())
       .eq("is_deleted", true)
       .order("deleted_at", { ascending: false });
 
     if (!error && data && data.length > 0) {
       for (const row of data) {
+        if (!rowBelongsToCurrentUser(row)) continue;
         const delDate = row.deleted_at || row.updated_at || new Date().toISOString();
         const autoDelDate = row.auto_delete_at || new Date(new Date(delDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
         resultsMap[row.id] = {
@@ -1135,7 +1147,7 @@ export async function fetchDeletedChatsFromSupabase(userEmail: string, userId?: 
           pinOrder: row.pin_order,
           mode: row.mode || "general",
           selectedEngineId: row.selected_engine_id,
-          userEmail: row.user_email || normalizedEmail || "guest@nexa.ai",
+          userEmail: row.user_email || normalizedEmail,
           isDeleted: true,
           deletedAt: delDate,
           autoDeleteAt: autoDelDate,
@@ -1146,11 +1158,17 @@ export async function fetchDeletedChatsFromSupabase(userEmail: string, userId?: 
       console.warn("[Nexa Supabase] Primary deleted chats fetch returned error:", error.message);
     }
 
-    // Secondary fetch from deleted_conversations
+    // Secondary fetch from deleted_conversations (strictly scoped to current user)
     try {
-      const { data: delConvData } = await supabase.from("deleted_conversations").select("*");
+      const delConvQuery = supabase.from("deleted_conversations").select("*");
+      const { data: delConvData } = safeUserId && safeEmail
+        ? await delConvQuery.or(buildUserOrFilter())
+        : safeUserId
+        ? await delConvQuery.eq("user_id", safeUserId)
+        : await delConvQuery.eq("user_email", safeEmail);
       if (delConvData && delConvData.length > 0) {
         for (const row of delConvData) {
+          if (!rowBelongsToCurrentUser(row)) continue;
           const id = row.id || row.chat_id || row.conversation_id;
           if (id && !resultsMap[id]) {
             resultsMap[id] = {
@@ -1170,11 +1188,17 @@ export async function fetchDeletedChatsFromSupabase(userEmail: string, userId?: 
       }
     } catch (e) {}
 
-    // Secondary fetch from deleted_chats
+    // Secondary fetch from deleted_chats (strictly scoped to current user)
     try {
-      const { data: delChatsData } = await supabase.from("deleted_chats").select("*");
+      const delChatsQuery = supabase.from("deleted_chats").select("*");
+      const { data: delChatsData } = safeUserId && safeEmail
+        ? await delChatsQuery.or(buildUserOrFilter())
+        : safeUserId
+        ? await delChatsQuery.eq("user_id", safeUserId)
+        : await delChatsQuery.eq("user_email", safeEmail);
       if (delChatsData && delChatsData.length > 0) {
         for (const row of delChatsData) {
+          if (!rowBelongsToCurrentUser(row)) continue;
           const id = row.id || row.chat_id;
           if (id && !resultsMap[id]) {
             resultsMap[id] = {
@@ -1371,11 +1395,10 @@ export async function softDeleteChatInSupabase(
       savedRow = upsertData?.[0];
     }
 
-    // Also persist messages in Supabase if present
     if (chatData?.messages && chatData.messages.length > 0) {
       for (const msg of chatData.messages) {
         try {
-          await syncMessageToSupabase(chatId, msg, effectiveUserId);
+          await syncMessageToSupabase(chatId, msg, effectiveUserId, effectiveEmail);
         } catch (e) {}
       }
     }

@@ -112,7 +112,7 @@ table.markdown-table td {
 }
 
 .dark table.markdown-table td {
-  border-bottom-color: var(--color-slate-800/60, #1e293b);
+  border-bottom-color: rgba(30, 41, 59, 0.6);
   color: var(--color-slate-300, #cbd5e1);
 }
 

@@ -7,6 +7,10 @@ export type Role = "user" | "assistant";
 
 export type NexaEngineId = "core" | "reasoning" | "vision" | "language" | "learning";
 
+export type AIProviderName = "gemini" | "anthropic";
+
+export type AIProviderPreference = "auto" | AIProviderName;
+
 export interface GroundingSource {
   title: string;
   uri: string;
@@ -49,9 +53,15 @@ export interface Message {
   content: string;
   timestamp: string;
   engineId?: NexaEngineId;
-  providerUsed?: "gemini" | "anthropic";
+  providerUsed?: AIProviderName;
   modelUsed?: string;
   fallbackUsed?: boolean;
+  fallbackFrom?: {
+    provider: AIProviderName;
+    model: string;
+    reason: string;
+  };
+  durationMs?: number;
   grounded?: boolean;
   groundingUnavailableReason?: string;
   usage?: {
@@ -90,6 +100,7 @@ export interface ChatSession {
   pinOrder?: number | null;
   mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
+  preferredProvider?: AIProviderPreference; // "auto" | "gemini" | "anthropic"
   userId?: string;
   userEmail?: string;
   isDeleted?: boolean;

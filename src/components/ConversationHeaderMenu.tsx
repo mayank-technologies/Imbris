@@ -293,21 +293,25 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
     playUiSound("success");
   };
 
+  const escapeHtml = (raw: unknown): string =>
+    String(raw ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
   const handleExportPdf = () => {
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
 
     const messagesHtml = activeSession.messages
       .map((m) => {
-        const sender = m.senderName || (m.role === "user" ? "User" : "Imbris Assistant");
+        const sender = escapeHtml(m.senderName || (m.role === "user" ? "User" : "Imbris Assistant"));
         const roleClass = m.role === "user" ? "user-msg" : "assistant-msg";
-        const time = new Date(m.timestamp).toLocaleString();
-        
-        let formattedContent = m.content
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/\n/g, "<br/>");
+        const time = escapeHtml(new Date(m.timestamp).toLocaleString());
+
+        const formattedContent = escapeHtml(m.content).replace(/\n/g, "<br/>");
 
         return `
           <div class="message ${roleClass}">
@@ -321,10 +325,15 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       })
       .join("");
 
+    const safeTitle = escapeHtml(activeSession.title);
+    const safeMode = escapeHtml((activeSession.mode || "general").toUpperCase());
+    const safeId = escapeHtml(activeSession.id);
+    const safeExportTime = escapeHtml(new Date().toLocaleString());
+
     printWindow.document.write(`
       <html>
         <head>
-          <title>Imbris Export - ${activeSession.title}</title>
+          <title>Imbris Export - ${safeTitle}</title>
           <style>
             body {
               font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -398,11 +407,11 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
         </head>
         <body>
           <div class="header-banner">
-            <h1>${activeSession.title}</h1>
+            <h1>${safeTitle}</h1>
             <div class="meta-grid">
-              <div><strong>Workspace:</strong> ${activeSession.mode.toUpperCase()} Workspace</div>
-              <div><strong>Exported:</strong> ${new Date().toLocaleString()}</div>
-              <div><strong>ID:</strong> ${activeSession.id}</div>
+              <div><strong>Workspace:</strong> ${safeMode} Workspace</div>
+              <div><strong>Exported:</strong> ${safeExportTime}</div>
+              <div><strong>ID:</strong> ${safeId}</div>
               <div><strong>Messages:</strong> ${activeSession.messages.length} log points</div>
             </div>
           </div>
@@ -497,7 +506,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       : []),
     {
       id: "archive",
-      label: "Archive Chat",
+      label: isArchived ? "Unarchive Chat" : "Archive Chat",
       icon: Archive,
       action: handleArchiveAction,
       active: isArchived,

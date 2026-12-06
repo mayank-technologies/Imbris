@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+admin_credentials.json
+users_db.json
+feedback_db.json
+shared_chats_db.json

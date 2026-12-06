@@ -34,9 +34,11 @@ import {
 } from "lucide-react";
 import { AdminMetrics, NexaFeedback } from "../types";
 import { playUiSound } from "../utils/sounds";
+import { getAuthHeaders } from "../utils/safeFetch";
 
 interface AdminDashboardProps {
   metrics: AdminMetrics;
+  adminToken?: string | null;
   onRefresh: () => void;
   onSimulateError: () => void;
   onSimulateFeedback: (rating: number, comment: string) => void;
@@ -45,6 +47,7 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({
   metrics,
+  adminToken,
   onRefresh,
   onSimulateError,
   onSimulateFeedback,
@@ -62,17 +65,91 @@ export function AdminDashboard({
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"newest" | "oldest">("newest");
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{ type: "error" | "success" | "info"; text: string } | null>(null);
+  const [providerSnapshot, setProviderSnapshot] = useState<{
+    gemini?: boolean;
+    anthropic?: boolean;
+    anthropicEnabled?: boolean;
+    activePrimaryProvider?: string;
+    activeModels?: Record<string, string>;
+  } | null>(null);
+  const [aiUsageSummary, setAiUsageSummary] = useState<
+    Array<{ provider: string; model: string; requests: number; fallbacks: number; avgDurationMs: number }>
+  >([]);
+  const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const [healthCheckResult, setHealthCheckResult] = useState<string | null>(null);
+
+  const buildAdminHeaders = async (includeJsonContentType = false): Promise<Headers> => {
+    const extra: Record<string, string> = {};
+    if (includeJsonContentType) {
+      extra["Content-Type"] = "application/json";
+    }
+    if (adminToken) {
+      extra["Authorization"] = `Bearer ${adminToken}`;
+      return new Headers(extra);
+    }
+    return getAuthHeaders(extra);
+  };
+
+  const fetchSystemDiagnostics = async () => {
+    try {
+      const provRes = await fetch("/api/ai/providers");
+      if (provRes.ok) {
+        const provData = await provRes.json();
+        setProviderSnapshot(provData);
+      }
+      const headers = await buildAdminHeaders(false);
+      const usageRes = await fetch("/api/ai/usage", { headers });
+      if (usageRes.ok) {
+        const usageData = await usageRes.json();
+        if (Array.isArray(usageData?.byModel)) {
+          setAiUsageSummary(usageData.byModel);
+        }
+      }
+    } catch {
+      // Keep non-fatal fallback UI if endpoints unavailable
+    }
+  };
+
+  const handleRunGeminiHealthCheck = async () => {
+    setIsCheckingHealth(true);
+    setHealthCheckResult(null);
+    try {
+      const headers = await buildAdminHeaders(true);
+      const res = await fetch("/api/ai/health", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ provider: "gemini" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setHealthCheckResult(`Gemini healthy (${data.model}, ${data.durationMs} ms)`);
+      } else {
+        setHealthCheckResult(data?.message || data?.error || "Health check returned unhealthy status.");
+      }
+      await fetchSystemDiagnostics();
+    } catch {
+      setHealthCheckResult("Unable to reach AI health endpoint.");
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  };
 
   const fetchFeedback = async () => {
     setIsFetchingFeedback(true);
     try {
-      const response = await fetch("/api/feedback");
+      const headers = await buildAdminHeaders(false);
+      const response = await fetch("/api/feedback", { headers });
       const data = await response.json();
       if (response.ok && data.success) {
         setRealFeedback(data.feedback);
+      } else {
+        setStatusBanner({ type: "error", text: data?.error || "Failed to load feedback submissions." });
       }
     } catch (e) {
       console.error("Failed to fetch feedback submissions:", e);
+      setStatusBanner({ type: "error", text: "Unable to connect to feedback service." });
     } finally {
       setIsFetchingFeedback(false);
     }
@@ -80,45 +157,54 @@ export function AdminDashboard({
 
   useEffect(() => {
     fetchFeedback();
-  }, [activeTab]); // Refetch when changing tab or on refresh
+  }, [activeTab, adminToken]); // Refetch when changing tab or token
 
   const handleDeleteFeedback = async (id: string) => {
-    if (!confirm("Are you sure you want to permanently delete this feedback?")) return;
     try {
+      const headers = await buildAdminHeaders(false);
       const response = await fetch(`/api/feedback/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers,
       });
       if (response.ok) {
         setRealFeedback(prev => prev.filter(item => item.id !== id));
+        setConfirmDeleteId(null);
+        setStatusBanner({ type: "success", text: "Feedback entry deleted." });
       } else {
-        alert("Failed to delete feedback");
+        const data = await response.json().catch(() => ({}));
+        setStatusBanner({ type: "error", text: data?.error || "Failed to delete feedback." });
       }
     } catch (e) {
       console.error("Delete feedback error:", e);
+      setStatusBanner({ type: "error", text: "Network error deleting feedback." });
     }
   };
 
   const handleUpdateStatus = async (id: string, newStatus: "reviewed" | "resolved" | "pending") => {
     try {
+      const headers = await buildAdminHeaders(true);
       const response = await fetch(`/api/feedback/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ status: newStatus })
       });
       if (response.ok) {
         setRealFeedback(prev => prev.map(item => item.id === id ? { ...item, status: newStatus } : item));
+        setStatusBanner({ type: "success", text: `Feedback marked as ${newStatus}.` });
       } else {
-        alert("Failed to update status");
+        const data = await response.json().catch(() => ({}));
+        setStatusBanner({ type: "error", text: data?.error || "Failed to update status." });
       }
     } catch (e) {
       console.error("Update status error:", e);
+      setStatusBanner({ type: "error", text: "Network error updating feedback status." });
     }
   };
 
   const handleExportCSV = () => {
     const feedbackList = realFeedback.length > 0 ? realFeedback : [];
     if (feedbackList.length === 0) {
-      alert("No feedback submissions to export.");
+      setStatusBanner({ type: "info", text: "No feedback submissions to export." });
       return;
     }
 
@@ -180,7 +266,7 @@ export function AdminDashboard({
     onSimulateFeedback(feedRating, feedComment);
     setFeedComment("");
     playUiSound("success");
-    alert("Feedback received! Successfully synced metrics to Admin Monitoring streams.");
+    setStatusBanner({ type: "success", text: "Feedback received and synced to Admin Monitoring metrics." });
   };
 
   // Calculating SVG path coordinate for engine query chart
@@ -245,6 +331,28 @@ export function AdminDashboard({
           )}
         </div>
       </div>
+
+      {statusBanner && (
+        <div
+          className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border ${
+            statusBanner.type === "error"
+              ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
+              : statusBanner.type === "success"
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+              : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20"
+          }`}
+        >
+          <span>{statusBanner.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusBanner(null)}
+            aria-label="Dismiss notification"
+            className="opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* KPI Quad Grid Card Columns */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -315,8 +423,13 @@ export function AdminDashboard({
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`pb-3 font-semibold transition-colors relative ${
+            onClick={() => {
+              setActiveTab(tab.id as any);
+              if (tab.id === "systems") {
+                fetchSystemDiagnostics();
+              }
+            }}
+            className={`pb-3 font-semibold transition-colors relative cursor-pointer ${
               activeTab === tab.id
                 ? "text-[#C96A3D]"
                 : "text-slate-400 hover:text-slate-650 dark:hover:text-slate-305"
@@ -455,7 +568,8 @@ export function AdminDashboard({
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    aria-label="Clear feedback search"
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -517,6 +631,7 @@ export function AdminDashboard({
                 <button
                   onClick={fetchFeedback}
                   disabled={isFetchingFeedback}
+                  aria-label="Refresh feedback list"
                   className="p-2 border border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
                   title="Refresh lists"
                 >
@@ -696,13 +811,31 @@ export function AdminDashboard({
                                 </button>
                               )}
 
-                              <button
-                                onClick={() => handleDeleteFeedback(feedback.id)}
-                                className="p-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 text-rose-500 border border-rose-100 dark:border-rose-500/20 rounded-lg transition-all cursor-pointer"
-                                title="Delete submission"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {confirmDeleteId === feedback.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    onClick={() => handleDeleteFeedback(feedback.id)}
+                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-[10px] transition-colors cursor-pointer"
+                                  >
+                                    Confirm
+                                  </button>
+                                  <button
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-bold rounded-lg text-[10px] transition-colors cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  onClick={() => setConfirmDeleteId(feedback.id)}
+                                  aria-label="Delete submission"
+                                  className="p-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 text-rose-500 border border-rose-100 dark:border-rose-500/20 rounded-lg transition-all cursor-pointer"
+                                  title="Delete submission"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -724,6 +857,7 @@ export function AdminDashboard({
                 <div className="relative max-w-4xl max-h-[85vh] overflow-hidden rounded-2xl border border-white/10 bg-[#0f172a] shadow-2xl z-10 p-2 text-center animate-scaleIn flex items-center justify-center">
                   <button
                     onClick={() => setZoomedImage(null)}
+                    aria-label="Close screenshot preview"
                     className="absolute top-4 right-4 p-2 bg-black/40 hover:bg-black/60 rounded-full text-white/80 hover:text-white transition-colors cursor-pointer"
                     title="Close preview"
                   >
@@ -818,20 +952,47 @@ export function AdminDashboard({
               </div>
             </div>
 
-            {/* Cluster deployment specifications */}
-            <div className="p-5 bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/80 rounded-2xl flex items-center gap-4">
-              <div className="p-3.5 bg-indigo-500/10 text-indigo-505 rounded-xl shrink-0">
-                <Cpu className="w-6 h-6 shrink-0" />
+            {/* Cluster & Live AI Provider Status */}
+            <div className="p-5 bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/80 rounded-2xl flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-4">
+                <div className="p-3.5 bg-indigo-500/10 text-indigo-505 rounded-xl shrink-0">
+                  <Cpu className="w-6 h-6 shrink-0" />
+                </div>
+                <div className="space-y-1 text-left leading-normal flex-1">
+                  <h5 className="font-bold text-slate-700 dark:text-slate-200">AI Orchestrator & Provider Status</h5>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed font-normal">
+                    Primary: {providerSnapshot?.activePrimaryProvider === "anthropic" ? "Anthropic Claude" : "Google Gemini"} (
+                    {providerSnapshot?.activeModels?.primaryChat || "gemini-4-hydrogen"})
+                    <br />
+                    Gemini: {providerSnapshot?.gemini === false ? "Unavailable" : "Configured"} · Claude:{" "}
+                    {providerSnapshot?.anthropicEnabled ? (providerSnapshot.anthropic ? "Enabled" : "Not verified") : "Disabled (Default)"}
+                  </p>
+                  {aiUsageSummary.length > 0 && (
+                    <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5 font-mono">
+                      {aiUsageSummary.slice(0, 3).map((row) => (
+                        <div key={`${row.provider}:${row.model}`}>
+                          {row.model}: {row.requests} req · {row.avgDurationMs}ms avg · {row.fallbacks} fallback
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="space-y-1 text-left leading-normal">
-                <h5 className="font-bold text-slate-700 dark:text-slate-200">Cluster: Imbris-Asia-SE1</h5>
-                <p className="text-[10px] text-slate-450 leading-relaxed font-normal">
-                  Serving micro-nodes via sandboxed docker containers.
-                  <br />
-                  Ingress routing: Nginx reverse-proxy on Port 3000.
-                  <br />
-                  Engine Host: Gemini 4 Hydrogen + Claude Sonnet 5.5 (Dual Core)
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+                <button
+                  type="button"
+                  onClick={handleRunGeminiHealthCheck}
+                  disabled={isCheckingHealth}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isCheckingHealth ? "animate-spin" : ""}`} />
+                  <span>{isCheckingHealth ? "Checking Gemini..." : "Run Gemini Health Check"}</span>
+                </button>
+                {healthCheckResult && (
+                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    {healthCheckResult}
+                  </span>
+                )}
               </div>
             </div>
 

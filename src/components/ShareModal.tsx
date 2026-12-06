@@ -54,6 +54,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Expiry & permission state for access code creation/update
   const [codeExpiryValue, setCodeExpiryValue] = useState<string>("never");
@@ -100,6 +101,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setActionError(null);
       fetchShareConfig();
     }
   }, [isOpen, effectiveChatId, userEmail]);
@@ -107,6 +109,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const handleEnableSharing = async () => {
     try {
       setActionLoading("enable");
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
       const effectiveName = userName || (userEmail ? userEmail.split("@")[0] : "Guest Collaborator");
       
@@ -135,11 +138,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       } else {
         const errorMsg = data?.error || error || "Failed to enable collaborative sharing.";
         console.error("[Nexa Share Modal] Enable sharing failed:", errorMsg);
-        alert("Error: " + errorMsg);
+        setActionError(errorMsg);
       }
     } catch (err: any) {
       console.error("[Nexa Share Modal] Network error enabling sharing:", err);
-      alert("Network Error: Could not enable collaborative sharing. " + (err.message || "Please check server status."));
+      setActionError("Network Error: Could not enable collaborative sharing.");
     } finally {
       setActionLoading(null);
     }
@@ -148,6 +151,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const handleToggleSharing = async (active: boolean) => {
     try {
       setActionLoading("toggle");
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
       console.log(`[Nexa Share Modal] Toggling sharing state to ${active} for chatId: ${effectiveChatId}`);
       const { data, error } = await safeFetchJson(`/api/share/toggle/${effectiveChatId}`, {
@@ -165,11 +169,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           onShareEnabled(data.config);
         }
       } else {
-        alert(data?.error || error || "Failed to toggle sharing.");
+        setActionError(data?.error || error || "Failed to toggle sharing.");
       }
     } catch (err: any) {
       console.error("[Nexa Share Modal] Error toggling sharing:", err);
-      alert("Network error toggling sharing: " + err.message);
+      setActionError("Network error toggling sharing: " + (err?.message || "Please try again."));
     } finally {
       setActionLoading(null);
     }
@@ -178,8 +182,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const handleRegenerateLink = async () => {
     try {
       setActionLoading("regenerate");
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
-      const { data } = await safeFetchJson(`/api/share/regenerate/${effectiveChatId}`, {
+      const { data, error } = await safeFetchJson(`/api/share/regenerate/${effectiveChatId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ownerEmail: effectiveEmail }),
@@ -188,9 +193,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         setConfig(data.config);
       } else if (data && data.success && data.shareToken) {
         setConfig((prev) => prev ? { ...prev, shareToken: data.shareToken } : null);
+      } else {
+        setActionError(data?.error || error || "Failed to regenerate share link.");
       }
     } catch (err) {
       console.error("Error regenerating share link:", err);
+      setActionError("Failed to regenerate share link.");
     } finally {
       setActionLoading(null);
     }
@@ -199,8 +207,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const handleUpdateParticipantRole = async (targetEmail: string, role: "editor" | "viewer") => {
     try {
       setActionLoading(`role-${targetEmail}`);
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
-      const { data } = await safeFetchJson(`/api/share/participant/role/${effectiveChatId}`, {
+      const { data, error } = await safeFetchJson(`/api/share/participant/role/${effectiveChatId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -211,9 +220,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       });
       if (data && data.success && data.config) {
         setConfig(data.config);
+      } else {
+        setActionError(data?.error || error || "Failed to update participant role.");
       }
     } catch (err) {
       console.error("Error updating role:", err);
+      setActionError("Failed to update participant role.");
     } finally {
       setActionLoading(null);
     }
@@ -222,8 +234,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const handleRemoveParticipant = async (targetEmail: string) => {
     try {
       setActionLoading(`remove-${targetEmail}`);
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
-      const { data } = await safeFetchJson(`/api/share/participant/remove/${effectiveChatId}`, {
+      const { data, error } = await safeFetchJson(`/api/share/participant/remove/${effectiveChatId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -233,9 +246,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       });
       if (data && data.success && data.config) {
         setConfig(data.config);
+      } else {
+        setActionError(data?.error || error || "Failed to remove participant.");
       }
     } catch (err) {
       console.error("Error removing participant:", err);
+      setActionError("Failed to remove participant.");
     } finally {
       setActionLoading(null);
     }
@@ -246,6 +262,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     if (!inviteEmail.trim()) return;
     try {
       setActionLoading("invite");
+      setActionError(null);
       const effectiveEmail = userEmail || "guest@nexa.ai";
       const { data, error } = await safeFetchJson(`/api/share/participant/add/${effectiveChatId}`, {
         method: "POST",
@@ -260,10 +277,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         setConfig(data.config);
         setInviteEmail("");
       } else {
-        alert(data?.error || error || "Failed to invite participant");
+        setActionError(data?.error || error || "Failed to invite participant");
       }
     } catch (err) {
       console.error("Error inviting participant:", err);
+      setActionError("Failed to invite participant.");
     } finally {
       setActionLoading(null);
     }
@@ -353,11 +371,26 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close sharing dialog"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {actionError && (
+          <div className="mb-3 p-2.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20 text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+              className="text-rose-400 hover:text-rose-600 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="flex flex-col items-center justify-center py-12 gap-3 flex-1">
@@ -437,6 +470,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                     <button
                       onClick={() => handleToggleSharing(!config.isSharingActive)}
                       disabled={actionLoading !== null}
+                      aria-label="Toggle collaborator link sharing"
                       className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out ${
                         config.isSharingActive ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-750"
                       }`}

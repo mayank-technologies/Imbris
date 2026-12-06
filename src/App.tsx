@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, ChatResponsePayload } from "./utils/safeFetch";
+import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, getAuthHeaders, getSupabaseBearerToken, ChatResponsePayload, ProviderStatusSnapshot } from "./utils/safeFetch";
 import {
   Sparkles,
   Search,
@@ -47,6 +47,7 @@ import {
   AdminMetrics,
   Message,
   NexaEngineId,
+  AIProviderPreference,
   SearchHistoryItem,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
@@ -298,9 +299,20 @@ export default function App() {
   }, [showSplash]);
 
   const [activeMode, setActiveMode] = useState<ChatSession["mode"]>("general");
+  const [providerStatus, setProviderStatus] = useState<ProviderStatusSnapshot>({
+    gemini: true,
+    anthropic: false,
+    anthropicConfigured: false,
+    anthropicEnabled: false,
+    activePrimaryProvider: "gemini",
+  });
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminConfigured, setAdminConfigured] = useState<boolean | null>(null);
+  const [adminUnlockLoading, setAdminUnlockLoading] = useState(false);
+  const [adminUnlockError, setAdminUnlockError] = useState<string | null>(null);
   const [isShaking, setIsShaking] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | null>(null);
@@ -712,14 +724,14 @@ export default function App() {
       if (cached) {
         const parsed = JSON.parse(cached);
         return { 
-          isAdminVerified: false, 
           soundEffectsActive: true, 
           voiceAutoSend: true, 
           voiceAutoPlay: true, 
           voiceSpeed: 1.0, 
           voiceLanguage: "en-US", 
           renderingSpeed: "turbo",
-          ...parsed 
+          ...parsed,
+          isAdminVerified: false,
         };
       }
     } catch (e) {
@@ -771,6 +783,20 @@ export default function App() {
       window.removeEventListener("click", warmUp);
       window.removeEventListener("keydown", warmUp);
       window.removeEventListener("touchstart", warmUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    safeFetchJson<ProviderStatusSnapshot>("/api/ai/providers")
+      .then((res) => {
+        if (active && res.ok && res.data) {
+          setProviderStatus(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -1213,7 +1239,7 @@ export default function App() {
         }
         const effectiveUserId = user?.uid || "guest";
         console.log("[Nexa Client Background Sync] 🚀 Syncing message:", message?.id);
-        const result = await syncMessageToSupabase(chatId, message, effectiveUserId);
+        const result = await syncMessageToSupabase(chatId, message, effectiveUserId, user?.email);
         if (!result && retries > 0 && (typeof navigator === "undefined" || navigator.onLine !== false)) {
           console.warn(`[Nexa Sync] Message sync failed for ${message?.id}. Retrying in 2s... (${retries} retries left)`);
           setTimeout(() => syncMessageSummaryToSupabase(chatId, message, retries - 1), 2000);
@@ -1254,9 +1280,10 @@ export default function App() {
     titleGeneratingIdsRef.current.add(chatId);
     try {
       console.log("[Nexa Client] Fetching automated title generation...");
+      const titleHeaders = await getAuthHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/generate-title", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: titleHeaders,
         body: JSON.stringify({
           prompt,
           response,
@@ -1519,7 +1546,7 @@ export default function App() {
                     syncChatToSupabase(s, user.email || "", user.uid).catch((e) => console.warn(e));
                     if (s.messages && s.messages.length > 0) {
                       for (const m of s.messages) {
-                        syncMessageToSupabase(s.id, m, user.uid).catch((e) => console.warn(e));
+                        syncMessageToSupabase(s.id, m, user.uid, user.email).catch((e) => console.warn(e));
                       }
                     }
                   }
@@ -2002,7 +2029,12 @@ export default function App() {
 
     const checkSharingAndConnect = async () => {
       try {
-        const { data } = await safeFetchJson(`/api/share/info/${activeSessionId}?email=${encodeURIComponent(user.email || "")}`);
+        const hashToken = window.location.hash.includes("#share=") ? window.location.hash.split("#share=")[1] : "";
+        const initialTokenParam = joinTokenInput || hashToken || "";
+        const infoUrl = `/api/share/info/${activeSessionId}?email=${encodeURIComponent(user.email || "")}${
+          initialTokenParam ? `&token=${encodeURIComponent(initialTokenParam)}` : ""
+        }`;
+        const { data } = await safeFetchJson(infoUrl);
         
         if (!isSubscribed) return;
 
@@ -2027,7 +2059,6 @@ export default function App() {
           setSharedParticipants(config.participants || []);
 
           // Fetch latest shared session messages to ensure synchronization
-          const hashToken = window.location.hash.includes("#share=") ? window.location.hash.split("#share=")[1] : "";
           const tokenParam = joinTokenInput || hashToken || config.shareToken || "";
           
           const { data: sessionData } = await safeFetchJson(`/api/share/session/${targetChatId}?email=${encodeURIComponent(user.email || "")}&token=${encodeURIComponent(tokenParam)}`);
@@ -2063,11 +2094,14 @@ export default function App() {
                 return [formattedSession, ...prev];
               }
             });
-          } else if (!sessionData.success) {
+          } else if (sessionData && !sessionData.success) {
             console.warn("[Nexa Client] Could not fetch shared session:", sessionData.error);
           }
 
           // Connect to WebSocket
+          const supaAuthToken = await getSupabaseBearerToken();
+          if (!isSubscribed) return;
+
           if (wsRef.current) {
             wsRef.current.close();
           }
@@ -2084,6 +2118,8 @@ export default function App() {
               JSON.stringify({
                 type: "join-room",
                 chatId: activeSessionId,
+                shareToken: tokenParam || undefined,
+                authToken: supaAuthToken || undefined,
                 user: {
                   email: user.email,
                   fullName: user.fullName,
@@ -2128,7 +2164,11 @@ export default function App() {
               } else if (payload.type === "notification") {
                 console.info("[Nexa Collaboration Info]", payload.message);
               } else if (payload.type === "revoked") {
-                alert(payload.message || "This sharing session was revoked by the owner.");
+                setCustomToast({
+                  title: "Sharing Session Ended",
+                  message: payload.message || "This sharing session was revoked by the owner.",
+                  type: "warning",
+                });
                 setIsSharedSession(false);
                 setSharedRole(null);
                 ws?.close();
@@ -2181,7 +2221,7 @@ export default function App() {
 
   useEffect(() => {
     console.log("[Nexa Restorations Debug] [settings update] Settings state updated:", settings);
-    safeStorage.setItem("nexa_settings", JSON.stringify(settings));
+    safeStorage.setItem("nexa_settings", JSON.stringify({ ...settings, isAdminVerified: false }));
   }, [settings]);
 
   useEffect(() => {
@@ -2362,18 +2402,63 @@ export default function App() {
     setSettings((prev) => ({ ...prev, ...newSettings }));
   };
 
-  const handleVerifyUnlockAdmin = (e?: React.FormEvent) => {
+  const openAdminUnlockModal = async () => {
+    setAdminUnlockKey("");
+    setAdminUnlockError(null);
+    setShowAdminUnlock(true);
+    try {
+      const { ok, data } = await safeFetchJson("/api/admin/status");
+      if (ok && data && typeof data.configured === "boolean") {
+        setAdminConfigured(data.configured);
+      } else {
+        setAdminConfigured(true);
+      }
+    } catch {
+      setAdminConfigured(true);
+    }
+  };
+
+  const handleVerifyUnlockAdmin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (adminUnlockKey === "Mayank_Admin_2026@792010") {
-      setSettings((prev) => ({ ...prev, isAdminVerified: true }));
-      setShowAdminUnlock(false);
-      setShowAdmin(true);
-      setAdminUnlockKey("");
-    } else {
+    const candidate = adminUnlockKey.trim();
+    if (!candidate) {
+      setAdminUnlockError("Please enter an admin passcode.");
       setIsShaking(true);
-      setTimeout(() => {
-        alert("Incorrect admin passcode! Please try again.");
-      }, 400);
+      return;
+    }
+    if (adminConfigured === false && candidate.length < 10) {
+      setAdminUnlockError("First-time setup passcode must be at least 10 characters.");
+      setIsShaking(true);
+      return;
+    }
+
+    setAdminUnlockLoading(true);
+    setAdminUnlockError(null);
+
+    try {
+      const endpoint = adminConfigured === false ? "/api/admin/claim" : "/api/admin/verify";
+      const { ok, data, error } = await safeFetchJson(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode: candidate }),
+      });
+
+      if (ok && data?.success && data?.adminToken) {
+        setAdminToken(data.adminToken);
+        setAdminConfigured(true);
+        setSettings((prev) => ({ ...prev, isAdminVerified: true }));
+        setShowAdminUnlock(false);
+        setShowAdmin(true);
+        setAdminUnlockKey("");
+      } else {
+        setIsShaking(true);
+        setAdminUnlockError(data?.error || error || "Invalid admin passcode. Please try again.");
+      }
+    } catch {
+      setIsShaking(true);
+      setAdminUnlockError("Unable to reach admin verification service.");
+    } finally {
+      setAdminUnlockLoading(false);
     }
   };
 
@@ -2402,6 +2487,9 @@ export default function App() {
 
   const handleLogout = () => {
     console.log("[Nexa Client] [LOG] handleLogout invoked. Guest Mode trigger reason: user logged out");
+    setAdminToken(null);
+    setShowAdmin(false);
+    setSettings((prev) => ({ ...prev, isAdminVerified: false }));
     playUiSound("logout");
     logout();
   };
@@ -3024,7 +3112,7 @@ export default function App() {
     // Duplicate messages in db too
     original.messages.forEach((msg) => {
       if (user && !user.isGuest && user.uid) {
-        syncMessageToSupabase(duplicateId, msg, user.uid);
+        syncMessageToSupabase(duplicateId, msg, user.uid, user.email);
       }
     });
 
@@ -3378,6 +3466,7 @@ export default function App() {
   };
 
   const handleRegenerateMessage = async (msgId: string) => {
+    if (isLoadingRef.current || isGeneratingRef.current) return;
     const idx = activeSession.messages.findIndex((m) => m.id === msgId);
     if (idx === -1) return;
 
@@ -3428,6 +3517,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: activeSession.selectedEngineId || undefined,
+        requestedProvider: activeSession.preferredProvider || "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -3438,9 +3528,10 @@ export default function App() {
         otherSessions: otherSessionsPayload,
       };
 
+      const chatHeaders1 = await getAuthHeaders({ "Content-Type": "application/json" });
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: chatHeaders1,
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -3462,6 +3553,7 @@ export default function App() {
                   engineId: (meta.engineId as NexaEngineId) || updatedMsgs[idx].engineId || "core",
                   providerUsed: meta.providerUsed,
                   modelUsed: meta.modelUsed,
+                  fallbackUsed: meta.fallbackUsed,
                 };
                 return { ...s, messages: updatedMsgs };
               }
@@ -3494,6 +3586,8 @@ export default function App() {
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
         fallbackUsed: data.fallbackUsed,
+        fallbackFrom: data.fallbackFrom,
+        durationMs: data.durationMs,
         grounded: data.grounded,
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
@@ -3618,6 +3712,7 @@ export default function App() {
         console.log("Regeneration aborted cleanly");
         return;
       }
+      setIsGenerating(false);
       console.error(err);
       setSessions((prev) =>
         prev.map((s) => {
@@ -3682,9 +3777,17 @@ export default function App() {
         return;
       }
       copyToClipboard(`${window.location.origin}/share/thread/${activeSessionId}#${msgId}`);
-      alert("Shareable thread link copied to clipboard successfully!");
+      setCustomToast({
+        title: "Link Copied",
+        message: "Shareable thread link copied to clipboard.",
+        type: "success",
+      });
     } else if (action === "bookmark") {
-      alert("Successfully bookmarks listed message components inside active user preferences storage!");
+      setCustomToast({
+        title: "Bookmarked",
+        message: "Message bookmarked in your preferences.",
+        type: "success",
+      });
     } else if (action === "export") {
       // PDF Export system trigger client-side formatted doc downloader
       const msg = activeSession.messages.find((m) => m.id === msgId);
@@ -3740,6 +3843,7 @@ export default function App() {
   };
 
   const handleEditPromptMessage = async (msgId: string, newContent: string) => {
+    if (isLoadingRef.current || isGeneratingRef.current) return;
     if (!newContent.trim()) return;
 
     const idx = activeSession.messages.findIndex((m) => m.id === msgId);
@@ -3821,6 +3925,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: activeSession.selectedEngineId || undefined,
+        requestedProvider: activeSession.preferredProvider || "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -3831,9 +3936,10 @@ export default function App() {
         otherSessions: otherSessionsPayload,
       };
 
+      const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: chatHeaders2,
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -3857,6 +3963,7 @@ export default function App() {
                     engineId: (meta.engineId as NexaEngineId) || currentMsgs[aIdx].engineId || "core",
                     providerUsed: meta.providerUsed,
                     modelUsed: meta.modelUsed,
+                    fallbackUsed: meta.fallbackUsed,
                   };
                 }
                 return { ...s, messages: currentMsgs };
@@ -3891,6 +3998,8 @@ export default function App() {
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
         fallbackUsed: data.fallbackUsed,
+        fallbackFrom: data.fallbackFrom,
+        durationMs: data.durationMs,
         grounded: data.grounded,
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
@@ -4017,6 +4126,7 @@ export default function App() {
         console.log("Edit prompt fetch aborted cleanly");
         return;
       }
+      setIsGenerating(false);
       console.error(err);
       setSessions((prev) =>
         prev.map((s) => {
@@ -4316,6 +4426,7 @@ export default function App() {
 
   // Submit Main Chat Trigger
   const handleChatSubmit = async (customPrompt?: string, customAttachment?: any) => {
+    if (isLoadingRef.current || isGeneratingRef.current) return;
     const tClick = performance.now(); // 1. CLICK
 
     const promptToSend = customPrompt || inputPrompt;
@@ -4441,6 +4552,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: currentSession?.selectedEngineId || undefined,
+        requestedProvider: currentSession?.preferredProvider || "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -4453,9 +4565,10 @@ export default function App() {
 
       // 3. IMMEDIATELY start AI API request without waiting for database operations
       const tGeminiRequestStarted = performance.now(); // 3. AI REQUEST STARTED
+      const chatHeaders3 = await getAuthHeaders({ "Content-Type": "application/json" });
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: chatHeaders3,
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -4480,6 +4593,7 @@ export default function App() {
           engineId: (meta.engineId as NexaEngineId) || currentSession?.selectedEngineId || "core",
           providerUsed: meta.providerUsed,
           modelUsed: meta.modelUsed,
+          fallbackUsed: meta.fallbackUsed,
         };
 
         setSessions((prev) =>
@@ -4558,6 +4672,8 @@ export default function App() {
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
         fallbackUsed: data.fallbackUsed,
+        fallbackFrom: data.fallbackFrom,
+        durationMs: data.durationMs,
         grounded: data.grounded,
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
@@ -4983,11 +5099,10 @@ export default function App() {
             onRenameSession={handleRenameSession}
             onDuplicateSession={handleDuplicateSession}
             onTitleDoubleClick={() => {
-              if (settings.isAdminVerified) {
+              if (settings.isAdminVerified && adminToken) {
                 setShowAdmin(!showAdmin);
               } else {
-                setShowAdminUnlock(true);
-                setAdminUnlockKey("");
+                openAdminUnlockModal();
               }
             }}
             onToggleSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
@@ -4997,14 +5112,16 @@ export default function App() {
           <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative p-3 sm:p-6 pb-0 sm:pb-0">
           
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
-          {showAdmin && settings.isAdminVerified ? (
+          {showAdmin && settings.isAdminVerified && adminToken ? (
             <div className="w-full max-w-4xl mx-auto mb-4 shrink-0">
               <AdminDashboard
                 metrics={adminMetrics}
+                adminToken={adminToken}
                 onRefresh={handleRefreshMetrics}
                 onSimulateError={handleSimulateError}
                 onSimulateFeedback={handleSimulateFeedback}
                 onSignOutAdmin={() => {
+                  setAdminToken(null);
                   setSettings((prev) => ({ ...prev, isAdminVerified: false }));
                   setShowAdmin(false);
                 }}
@@ -5453,6 +5570,68 @@ export default function App() {
                                   );
                                 })}
                               </div>
+
+                              {/* Compact AI Provider Preference */}
+                              <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/60">
+                                <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-1.5 flex justify-between items-center">
+                                  <span>AI Provider</span>
+                                  <span className="text-[9px] font-mono text-slate-500 dark:text-slate-400">
+                                    {(activeSession?.preferredProvider || "auto") === "auto"
+                                      ? "Smart Router"
+                                      : activeSession?.preferredProvider === "anthropic"
+                                      ? "Claude"
+                                      : "Gemini"}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  {([
+                                    { id: "auto", label: "Smart Router", disabled: false, hint: "Automatic provider selection" },
+                                    { id: "gemini", label: "Gemini", disabled: !providerStatus.gemini, hint: "Google Gemini (Operational)" },
+                                    {
+                                      id: "anthropic",
+                                      label: "Claude",
+                                      disabled: !providerStatus.anthropic,
+                                      hint: providerStatus.anthropic
+                                        ? "Anthropic Claude (Operational)"
+                                        : "Anthropic Claude is currently disabled on the server",
+                                    },
+                                  ] as Array<{ id: AIProviderPreference; label: string; disabled: boolean; hint: string }>).map((prov) => {
+                                    const selectedProv = activeSession?.preferredProvider || "auto";
+                                    const isSelected = selectedProv === prov.id;
+                                    return (
+                                      <button
+                                        key={prov.id}
+                                        type="button"
+                                        disabled={prov.disabled}
+                                        title={prov.hint}
+                                        onClick={() => {
+                                          setSessions((prev) =>
+                                            prev.map((s) =>
+                                              s.id === activeSessionId
+                                                ? { ...s, preferredProvider: prov.id === "auto" ? undefined : prov.id }
+                                                : s
+                                            )
+                                          );
+                                          setShowUploadOptions(false);
+                                          setShowInputMoreActions(false);
+                                        }}
+                                        className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg text-center border transition-all ${
+                                          prov.disabled
+                                            ? "opacity-45 cursor-not-allowed border-slate-100 dark:border-slate-800/40 text-slate-400"
+                                            : isSelected
+                                            ? "cursor-pointer border-[#C96A3D] bg-[#C96A3D]/5 text-[#C96A3D] font-bold"
+                                            : "cursor-pointer border-slate-100 dark:border-slate-800/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                                        }`}
+                                      >
+                                        <span className="text-[10px] font-bold leading-tight">{prov.label}</span>
+                                        {prov.id === "anthropic" && !providerStatus.anthropic && (
+                                          <span className="text-[8px] font-mono uppercase text-slate-400 leading-none mt-0.5">Disabled</span>
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
                             </div>
                           </div>
                         </motion.div>
@@ -5793,6 +5972,7 @@ export default function App() {
           >
             <button
                onClick={() => setShowAdminUnlock(false)}
+               aria-label="Close admin authentication dialog"
                className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -5803,23 +5983,32 @@ export default function App() {
                 <Lock className="w-5 h-5 animate-pulse" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Admin Console Authentication
+                {adminConfigured === false ? "Initialize Admin Console" : "Admin Console Authentication"}
               </h3>
               <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                Unlock the Imbris Operations Monitor. Please input your secure admin passcode below.
+                {adminConfigured === false
+                  ? "First-time setup: create a secure admin passcode (minimum 10 characters) to claim ownership of the Operations Monitor."
+                  : "Unlock the Imbris Operations Monitor. Please input your secure admin passcode below."}
               </p>
             </div>
+
+            {adminUnlockError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20 text-[11px] font-semibold">
+                {adminUnlockError}
+              </div>
+            )}
 
             <form onSubmit={handleVerifyUnlockAdmin} className="space-y-4 pt-1">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest block">
-                  Secure Admin Passkey
+                  {adminConfigured === false ? "New Admin Passcode (Min 10 Chars)" : "Secure Admin Passkey"}
                 </label>
                 <input
                   type="password"
-                  placeholder="Enter Passkey"
+                  placeholder={adminConfigured === false ? "Create strong passcode" : "Enter Passkey"}
                   value={adminUnlockKey}
                   onChange={(e) => setAdminUnlockKey(e.target.value)}
+                  disabled={adminUnlockLoading}
                   className="w-full text-xs py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-indigo-500 outline-none text-[#14213D] dark:text-white font-mono placeholder:text-slate-350 dark:placeholder:text-slate-600 transition-all focus:ring-2 focus:ring-indigo-500/10"
                   autoFocus
                 />
@@ -5829,15 +6018,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowAdminUnlock(false)}
+                  disabled={adminUnlockLoading}
                   className="flex-1 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all active:scale-98 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all shadow-md active:scale-98 cursor-pointer"
+                  disabled={adminUnlockLoading}
+                  className="flex-1 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-xl transition-all shadow-md active:scale-98 cursor-pointer"
                 >
-                  Verify Key
+                  {adminUnlockLoading ? "Verifying..." : adminConfigured === false ? "Save & Unlock" : "Verify Key"}
                 </button>
               </div>
             </form>
