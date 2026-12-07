@@ -1,19 +1,21 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
-import { applyRateLimit } from "../../../server/rateLimit";
+import { applyRateLimit } from "../../../server/rateLimit.js";
 import {
   isOriginAllowed,
   isValidEmail,
   normalizeEmail,
+  redactSensitiveText,
   sanitizeEmailHeaderValue,
-} from "../../../server/security";
+} from "../../../server/security.js";
 
 dotenv.config();
 
 export default async function handler(req: any, res: any) {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  try {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
 
   const origin = req?.headers?.origin;
   if (origin && typeof origin === "string") {
@@ -163,5 +165,10 @@ export default async function handler(req: any, res: any) {
       emailSent: false,
       message: "You're officially on the Imbris Premium Waitlist! (Confirmation email delivery is currently unavailable.)",
     });
+  }
+  } catch (err: any) {
+    console.error("[Imbris Waitlist API Error]", redactSensitiveText(err?.message || err));
+    if (res.writableEnded) return;
+    return res.status(500).json({ success: false, error: "Failed to process waitlist request." });
   }
 }

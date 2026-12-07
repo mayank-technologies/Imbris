@@ -8,7 +8,7 @@ import type {
   ModelRegistryEntry,
   RequiredCapabilities,
   UnifiedGenerateParams,
-} from "./providers/types";
+} from "./providers/types.js";
 
 export function computeRequiredCapabilities(params: UnifiedGenerateParams): RequiredCapabilities {
   const hasImage =

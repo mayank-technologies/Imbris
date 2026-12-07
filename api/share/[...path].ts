@@ -2,8 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { applyRateLimit } from "../../server/rateLimit";
-import { isOriginAllowed } from "../../server/security";
+import { applyRateLimit } from "../../server/rateLimit.js";
+import { isOriginAllowed } from "../../server/security.js";
 
 const DB_PATH = path.join("/tmp", "nexa_shared_db.json");
 let memorySharedDb: Record<string, any> = {};
@@ -385,6 +385,7 @@ function isOwnerAuthorized(conf: any, authUser: VerifiedUser | null): boolean {
 }
 
 export default async function handler(req: any, res: any) {
+  try {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -443,7 +444,6 @@ export default async function handler(req: any, res: any) {
   const supabase = getSupabaseServer();
   const authUser = await verifySupabaseBearer(req, supabase);
 
-  try {
     // 1. CREATE or ENABLE sharing (requires authenticated Premium owner)
     if (action === "create" || action === "enable") {
       if (!authUser) {

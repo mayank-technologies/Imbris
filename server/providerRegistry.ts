@@ -9,10 +9,10 @@ import {
   getModelsForProvider,
   getRegisteredModels,
   markModelVerified,
-} from "./modelRegistry";
-import { getActivePrimaryProvider, isAnthropicFeatureEnabled } from "./providerConfig";
-import { AnthropicProviderAdapter } from "./providers/anthropic/anthropicProvider";
-import { GeminiProviderAdapter } from "./providers/gemini/geminiProvider";
+} from "./modelRegistry.js";
+import { getActivePrimaryProvider, isAnthropicFeatureEnabled } from "./providerConfig.js";
+import { AnthropicProviderAdapter } from "./providers/anthropic/anthropicProvider.js";
+import { GeminiProviderAdapter } from "./providers/gemini/geminiProvider.js";
 import type {
   AIErrorCategory,
   AIProviderAdapter,
@@ -20,7 +20,7 @@ import type {
   ProviderHealthState,
   ProviderStatusInfo,
   UsageAccountingRecord,
-} from "./providers/types";
+} from "./providers/types.js";
 
 interface RuntimeHealthTrack {
   liveVerified: boolean;

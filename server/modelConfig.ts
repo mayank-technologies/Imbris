@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isAnthropicFeatureEnabled, isGeminiFeatureEnabled } from "./providerConfig";
+import { isAnthropicFeatureEnabled, isGeminiFeatureEnabled } from "./providerConfig.js";
 import {
   ACTIVE_GEMINI_MODELS,
   CLAUDE_MODEL_CATALOG,
@@ -11,13 +11,13 @@ import {
   VALID_ENGINE_IDS,
   validateSelectedEngineId,
   type EngineResolution,
-} from "./modelRegistry";
+} from "./modelRegistry.js";
 import type {
   AIProviderName,
   ModelCapabilities,
   ModelRegistryEntry,
   ValidEngineId,
-} from "./providers/types";
+} from "./providers/types.js";
 
 export type { AIProviderName, ValidEngineId, ModelCapabilities, ModelRegistryEntry, EngineResolution };
 export { VALID_ENGINE_IDS, validateSelectedEngineId };

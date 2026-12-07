@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { decideModelRoute, RouteCandidate } from "./modelRouter";
-import { providerRegistry } from "./providerRegistry";
+import { decideModelRoute, RouteCandidate } from "./modelRouter.js";
+import { providerRegistry } from "./providerRegistry.js";
 import {
   classifyErrorCategory,
   computeBackoffDelayMs,
@@ -16,13 +16,13 @@ import {
   ProviderAdapterError,
   sanitizeProviderErrorMessage,
   sleep,
-} from "./providers/shared";
+} from "./providers/shared.js";
 import type {
   AIErrorCategory,
   AIProviderName,
   UnifiedGenerateParams,
   UnifiedGenerateResult,
-} from "./providers/types";
+} from "./providers/types.js";
 
 export class OrchestrationError extends Error {
   statusCode: number;

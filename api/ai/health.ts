@@ -5,15 +5,16 @@
 
 import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
-import { providerRegistry } from "../../server/providerRegistry";
-import { applyRateLimit } from "../../server/rateLimit";
+import { providerRegistry } from "../../server/providerRegistry.js";
+import { applyRateLimit } from "../../server/rateLimit.js";
 import {
   extractBearerToken,
   getAdminAllowlistEmails,
   isOriginAllowed,
+  redactSensitiveText,
   verifyAdminBearerToken,
   verifyRequestAuth,
-} from "../../server/security";
+} from "../../server/security.js";
 
 dotenv.config();
 
@@ -68,56 +69,62 @@ async function authorizeAdmin(req: any): Promise<{ ok: boolean; status: number; 
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  try {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
 
-  const origin = req?.headers?.origin;
-  if (origin && typeof origin === "string") {
-    if (isOriginAllowed(origin, req)) {
-      res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Credentials", "true");
-    } else if (req.method === "OPTIONS" || req.method === "POST") {
-      return res.status(403).json({ success: false, error: "Origin not permitted by CORS policy." });
+    const origin = req?.headers?.origin;
+    if (origin && typeof origin === "string") {
+      if (isOriginAllowed(origin, req)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Vary", "Origin");
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+      } else if (req.method === "OPTIONS" || req.method === "POST") {
+        return res.status(403).json({ success: false, error: "Origin not permitted by CORS policy." });
+      }
     }
-  }
-  res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Requested-With");
+    res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Requested-With");
 
-  if (req.method === "OPTIONS") {
-    return res.status(204).end();
-  }
-  if (req.method !== "POST") {
-    return res.status(405).json({ success: false, error: "Method not allowed. Use POST." });
-  }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    if (req.method !== "POST") {
+      return res.status(405).json({ success: false, error: "Method not allowed. Use POST." });
+    }
 
-  const allowed = await applyRateLimit(req, res, {
-    id: "vercel-ai-health",
-    windowMs: 60 * 1000,
-    maxRequests: 15,
-    message: "Too many health check attempts. Please try again later.",
-  });
-  if (!allowed || res.writableEnded) return;
-
-  const auth = await authorizeAdmin(req);
-  if (!auth.ok) {
-    return res.status(auth.status).json({ success: false, error: auth.error });
-  }
-
-  const body = parseRequestBody(req);
-  const providerParam = body?.provider;
-  if (providerParam !== undefined && providerParam !== "gemini" && providerParam !== "anthropic") {
-    return res.status(400).json({
-      success: false,
-      error: "Invalid provider specified. Expected 'gemini' or 'anthropic'.",
+    const allowed = await applyRateLimit(req, res, {
+      id: "vercel-ai-health",
+      windowMs: 60 * 1000,
+      maxRequests: 15,
+      message: "Too many health check attempts. Please try again later.",
     });
-  }
+    if (!allowed || res.writableEnded) return;
 
-  const targetProvider = providerParam === "anthropic" ? "anthropic" : "gemini";
-  const result = await providerRegistry.runControlledHealthCheck(targetProvider);
-  return res.status(200).json({
-    success: result.ok,
-    ...result,
-  });
+    const auth = await authorizeAdmin(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
+    }
+
+    const body = parseRequestBody(req);
+    const providerParam = body?.provider;
+    if (providerParam !== undefined && providerParam !== "gemini" && providerParam !== "anthropic") {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid provider specified. Expected 'gemini' or 'anthropic'.",
+      });
+    }
+
+    const targetProvider = providerParam === "anthropic" ? "anthropic" : "gemini";
+    const result = await providerRegistry.runControlledHealthCheck(targetProvider);
+    return res.status(200).json({
+      success: result.ok,
+      ...result,
+    });
+  } catch (err: any) {
+    console.error("[Imbris Health API Error]", redactSensitiveText(err?.message || err));
+    if (res.writableEnded) return;
+    return res.status(500).json({ success: false, error: "Failed to run AI provider health check." });
+  }
 }

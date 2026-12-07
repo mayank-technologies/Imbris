@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, getAuthHeaders, getSupabaseBearerToken, ChatResponsePayload, ProviderStatusSnapshot } from "./utils/safeFetch";
+import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, formatChatErrorMarkdown, getAuthHeaders, getSupabaseBearerToken, ChatResponsePayload, ProviderStatusSnapshot } from "./utils/safeFetch";
 import {
   Sparkles,
   Search,
@@ -3720,7 +3720,7 @@ export default function App() {
             const updatedMsgs = [...s.messages];
             updatedMsgs[idx] = {
               ...updatedMsgs[idx],
-              content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+              content: formatChatErrorMarkdown(err),
               timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
               engineId: "core",
             };
@@ -4136,7 +4136,7 @@ export default function App() {
             if (aIdx !== -1) {
               currentMsgs[aIdx] = {
                 ...currentMsgs[aIdx],
-                content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+                content: formatChatErrorMarkdown(err),
                 timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
                 engineId: "core",
               };
@@ -4860,7 +4860,7 @@ export default function App() {
       const errorMsg: Message = {
         id: assistantPlaceholderAdded ? assistantMsgId : `ast-${Date.now()}`,
         role: "assistant",
-        content: `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${err.message || "Unknown error state"}`,
+        content: formatChatErrorMarkdown(err),
         timestamp: assistantTimestamp,
         engineId: "core",
       };

@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { orchestrateGenerate, orchestrateStream, OrchestrationError } from "./aiOrchestrator";
-import { parseProviderPreference, resolveProviderKeys } from "./providerConfig";
-import { getProviderStatusSnapshot } from "./providerRegistry";
-import { isSearchGroundingAvailable } from "./providers/gemini/geminiProvider";
-import { extractJsonFromText, sanitizeProviderErrorMessage } from "./providers/shared";
+import { orchestrateGenerate, orchestrateStream, OrchestrationError } from "./aiOrchestrator.js";
+import { parseProviderPreference, resolveProviderKeys } from "./providerConfig.js";
+import { getProviderStatusSnapshot } from "./providerRegistry.js";
+import { isSearchGroundingAvailable } from "./providers/gemini/geminiProvider.js";
+import { extractJsonFromText, sanitizeProviderErrorMessage } from "./providers/shared.js";
 import type {
   AIProviderName,
   AIProviderPreference,
@@ -17,7 +17,7 @@ import type {
   UnifiedGenerateResult,
   UnifiedPart,
   UnifiedUsageMetrics,
-} from "./providers/types";
+} from "./providers/types.js";
 
 export type {
   AIProviderName,

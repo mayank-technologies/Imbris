@@ -7,26 +7,26 @@ import {
   computeRequiredCapabilities,
   findUnsupportedCapabilities,
   supportsRequiredCapabilities,
-} from "./modelCapabilities";
+} from "./modelCapabilities.js";
 import {
   ACTIVE_GEMINI_MODELS,
   CLAUDE_MODEL_CATALOG,
   getModelEntry,
   validateRequestedModelId,
-} from "./modelRegistry";
+} from "./modelRegistry.js";
 import {
   isAnthropicFeatureEnabled,
   isCrossProviderFallbackAllowed,
   parseProviderPreference,
-} from "./providerConfig";
-import { providerRegistry } from "./providerRegistry";
+} from "./providerConfig.js";
+import { providerRegistry } from "./providerRegistry.js";
 import type {
   AIProviderName,
   AIProviderPreference,
   ModelRegistryEntry,
   RequiredCapabilities,
   UnifiedGenerateParams,
-} from "./providers/types";
+} from "./providers/types.js";
 
 export interface RouteCandidate {
   provider: AIProviderName;

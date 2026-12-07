@@ -8,7 +8,7 @@ import {
   isGeminiFeatureEnabled,
   resolveProviderKeys,
   validateProviderKeyFormat,
-} from "../../providerConfig";
+} from "../../providerConfig.js";
 import {
   classifyErrorCategory,
   createLinkedAbortController,
@@ -17,7 +17,7 @@ import {
   isQuotaOrSearchToolError,
   ProviderAdapterError,
   sanitizeProviderErrorMessage,
-} from "../shared";
+} from "../shared.js";
 import type {
   AIProviderAdapter,
   GroundingSource,
@@ -25,7 +25,7 @@ import type {
   ProviderHealthState,
   UnifiedGenerateResult,
   UnifiedUsageMetrics,
-} from "../types";
+} from "../types.js";
 
 let cachedGeminiKey: string | null = null;
 let cachedGeminiClient: GoogleGenAI | null = null;

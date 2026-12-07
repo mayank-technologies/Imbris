@@ -4,13 +4,13 @@
  */
 
 import assert from "node:assert/strict";
-import { setGeminiClientFactory } from "../server/providers/gemini/geminiProvider";
-import { setAnthropicClientFactory } from "../server/providers/anthropic/anthropicProvider";
-import { orchestrateGenerate, orchestrateStream } from "../server/aiOrchestrator";
-import { decideModelRoute } from "../server/modelRouter";
-import { providerRegistry } from "../server/providerRegistry";
-import { handleChatRequest } from "../server/chatService";
-import { applyRateLimit } from "../server/rateLimit";
+import { setGeminiClientFactory } from "../server/providers/gemini/geminiProvider.js";
+import { setAnthropicClientFactory } from "../server/providers/anthropic/anthropicProvider.js";
+import { orchestrateGenerate, orchestrateStream } from "../server/aiOrchestrator.js";
+import { decideModelRoute } from "../server/modelRouter.js";
+import { providerRegistry } from "../server/providerRegistry.js";
+import { handleChatRequest } from "../server/chatService.js";
+import { applyRateLimit } from "../server/rateLimit.js";
 import {
   containsCrlfInjection,
   createAdminSessionToken,
@@ -18,7 +18,7 @@ import {
   sanitizeEmailHeaderValue,
   validateFeedbackSubmission,
   validatePublicUrlWithDns,
-} from "../server/security";
+} from "../server/security.js";
 
 interface TestResult {
   name: string;

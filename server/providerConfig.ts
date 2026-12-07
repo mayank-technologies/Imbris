@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { AIProviderName, AIProviderPreference } from "./providers/types";
+import type { AIProviderName, AIProviderPreference } from "./providers/types.js";
 
 const PLACEHOLDER_KEYS = new Set([
   "MY_GEMINI_API_KEY",

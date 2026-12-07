@@ -8,13 +8,13 @@ import {
   AnthropicProviderAdapter,
   setAnthropicClientFactory,
   toAnthropicMessages,
-} from "../server/providers/anthropic/anthropicProvider";
-import { setGeminiClientFactory } from "../server/providers/gemini/geminiProvider";
-import { orchestrateGenerate, orchestrateStream, OrchestrationError } from "../server/aiOrchestrator";
-import { decideModelRoute } from "../server/modelRouter";
-import { getProviderStatusSnapshot, providerRegistry } from "../server/providerRegistry";
-import { handleChatRequest, handleGenerateTitleRequest } from "../server/chatService";
-import { getModelEntry } from "../server/modelRegistry";
+} from "../server/providers/anthropic/anthropicProvider.js";
+import { setGeminiClientFactory } from "../server/providers/gemini/geminiProvider.js";
+import { orchestrateGenerate, orchestrateStream, OrchestrationError } from "../server/aiOrchestrator.js";
+import { decideModelRoute } from "../server/modelRouter.js";
+import { getProviderStatusSnapshot, providerRegistry } from "../server/providerRegistry.js";
+import { handleChatRequest, handleGenerateTitleRequest } from "../server/chatService.js";
+import { getModelEntry } from "../server/modelRegistry.js";
 
 interface TestResult {
   name: string;

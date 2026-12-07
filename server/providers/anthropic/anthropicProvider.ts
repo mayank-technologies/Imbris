@@ -4,12 +4,12 @@
  */
 
 import Anthropic from "@anthropic-ai/sdk";
-import { getModelEntry } from "../../modelRegistry";
+import { getModelEntry } from "../../modelRegistry.js";
 import {
   isAnthropicFeatureEnabled,
   resolveProviderKeys,
   validateProviderKeyFormat,
-} from "../../providerConfig";
+} from "../../providerConfig.js";
 import {
   classifyErrorCategory,
   createLinkedAbortController,
@@ -17,7 +17,7 @@ import {
   isAbortError,
   ProviderAdapterError,
   sanitizeProviderErrorMessage,
-} from "../shared";
+} from "../shared.js";
 import type {
   AIProviderAdapter,
   GroundingSource,
@@ -26,7 +26,7 @@ import type {
   UnifiedContent,
   UnifiedGenerateResult,
   UnifiedUsageMetrics,
-} from "../types";
+} from "../types.js";
 
 let cachedAnthropicKey: string | null = null;
 let cachedAnthropicClient: Anthropic | null = null;

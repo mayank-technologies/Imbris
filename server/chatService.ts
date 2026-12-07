@@ -4,22 +4,22 @@
  */
 
 import { Type } from "@google/genai";
-import { validateSelectedEngineId } from "./modelConfig";
-import { validateRequestedModelId } from "./modelRegistry";
-import { parseProviderPreference } from "./providerConfig";
-import { buildImbrisSystemInstruction } from "./promptConfig";
+import { validateSelectedEngineId } from "./modelConfig.js";
+import { validateRequestedModelId } from "./modelRegistry.js";
+import { parseProviderPreference } from "./providerConfig.js";
+import { buildImbrisSystemInstruction } from "./promptConfig.js";
 import {
   generateUnifiedContent,
   generateUnifiedStream,
   isSearchGroundingAvailable,
   extractJsonFromText,
   GroundingSource,
-} from "./aiProvider";
+} from "./aiProvider.js";
 import {
   isStaticPublicUrlSyntaxValid,
   redactSensitiveText,
   safePublicFetch,
-} from "./security";
+} from "./security.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";

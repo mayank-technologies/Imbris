@@ -2,11 +2,12 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
-import { applyRateLimit } from "../server/rateLimit";
+import { applyRateLimit } from "../server/rateLimit.js";
 import {
   isOriginAllowed,
+  redactSensitiveText,
   sanitizeEmailHeaderValue,
-} from "../server/security";
+} from "../server/security.js";
 
 dotenv.config();
 
@@ -80,6 +81,7 @@ async function isAuthorizedAdmin(req: any): Promise<{ ok: boolean; status: numbe
 }
 
 export default async function handler(req: any, res: any) {
+  try {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
@@ -190,5 +192,10 @@ export default async function handler(req: any, res: any) {
       success: false,
       error: "Failed to send test email. Verify SMTP configuration.",
     });
+  }
+  } catch (err: any) {
+    console.error("[Imbris Test Email API Outer Error]", redactSensitiveText(err?.message || err));
+    if (res.writableEnded) return;
+    return res.status(500).json({ success: false, error: "Failed to process test-email request." });
   }
 }

@@ -11,9 +11,9 @@ import dotenv from "dotenv";
 import nodemailer from "nodemailer";
 import { WebSocketServer, WebSocket } from "ws";
 import { createClient } from "@supabase/supabase-js";
-import { getProviderAvailability } from "./server/aiProvider";
-import { providerRegistry } from "./server/providerRegistry";
-import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService";
+import { getProviderAvailability } from "./server/aiProvider.js";
+import { providerRegistry } from "./server/providerRegistry.js";
+import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
 import {
   applyApiCorsAndOriginGuard,
   applySecurityHeadersMiddleware,
@@ -37,8 +37,8 @@ import {
   verifyAdminPasscode,
   verifyPasswordScrypt,
   verifyRequestAuth,
-} from "./server/security";
-import { createRateLimiter, getClientIp } from "./server/rateLimit";
+} from "./server/security.js";
+import { createRateLimiter, getClientIp } from "./server/rateLimit.js";
 
 dotenv.config();
 const initialProviders = getProviderAvailability();
@@ -822,74 +822,113 @@ async function startServer() {
 
   // Imbris Core Smart Chat API Gateway (supports standard JSON & opt-in SSE streaming + AbortSignal cancellation)
   app.post("/api/chat", chatLimiter, async (req, res) => {
+    let headersSentAsStream = false;
     const abortController = new AbortController();
-    res.on("close", () => {
-      if (!res.writableEnded) {
-        abortController.abort();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const wantsStream =
+        req.body?.stream === true &&
+        req.body?.mode !== "research" &&
+        req.body?.mode !== "quiz" &&
+        req.body?.mode !== "factcheck";
+
+      if (!wantsStream) {
+        const { status, payload } = await handleChatRequest(req.body, {
+          signal: abortController.signal,
+        });
+        if (abortController.signal.aborted || res.writableEnded) {
+          return;
+        }
+        return res.status(status).json(payload);
       }
-    });
 
-    const wantsStream =
-      req.body?.stream === true &&
-      req.body?.mode !== "research" &&
-      req.body?.mode !== "quiz" &&
-      req.body?.mode !== "factcheck";
+      const ensureStreamHeaders = () => {
+        if (!headersSentAsStream) {
+          headersSentAsStream = true;
+          res.status(200);
+          res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+          res.setHeader("Cache-Control", "no-cache, no-transform");
+          res.setHeader("Connection", "keep-alive");
+          res.flushHeaders?.();
+        }
+      };
 
-    if (!wantsStream) {
       const { status, payload } = await handleChatRequest(req.body, {
         signal: abortController.signal,
+        stream: true,
+        onStreamEvent: (evt) => {
+          if (abortController.signal.aborted || res.writableEnded) return;
+          try {
+            ensureStreamHeaders();
+            res.write(`event: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`);
+          } catch {
+            abortController.abort();
+          }
+        },
       });
+
       if (abortController.signal.aborted || res.writableEnded) {
         return;
       }
-      return res.status(status).json(payload);
-    }
 
-    let headersSentAsStream = false;
-    const ensureStreamHeaders = () => {
       if (!headersSentAsStream) {
-        headersSentAsStream = true;
-        res.status(200);
-        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-        res.setHeader("Cache-Control", "no-cache, no-transform");
-        res.setHeader("Connection", "keep-alive");
-        res.flushHeaders?.();
+        return res.status(status).json(payload);
       }
-    };
-
-    const { status, payload } = await handleChatRequest(req.body, {
-      signal: abortController.signal,
-      stream: true,
-      onStreamEvent: (evt) => {
-        if (abortController.signal.aborted || res.writableEnded) return;
-        ensureStreamHeaders();
-        res.write(`event: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`);
-      },
-    });
-
-    if (abortController.signal.aborted || res.writableEnded) {
-      return;
+      return res.end();
+    } catch (err: any) {
+      console.error("[Imbris Express Chat Error]", redactSensitiveText(err?.message || err));
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      if (headersSentAsStream) {
+        try {
+          res.write(
+            `event: error\ndata: ${JSON.stringify({
+              content: "### 🔴 Server Error\n\nImbris encountered an internal error while streaming your response.",
+              engineId: "core",
+              isError: true,
+              errorCategory: "server_error",
+            })}\n\n`
+          );
+          return res.end();
+        } catch {
+          return;
+        }
+      }
+      return res.status(500).json({
+        error: "Imbris gateway encountered an internal server error.",
+        errorCategory: "server_error",
+        isError: true,
+      });
     }
-
-    if (!headersSentAsStream) {
-      return res.status(status).json(payload);
-    }
-    return res.end();
   });
 
   // Automated Title Generation from Prompt and Response
   app.post("/api/generate-title", titleLimiter, async (req, res) => {
     const abortController = new AbortController();
-    res.on("close", () => {
-      if (!res.writableEnded) {
-        abortController.abort();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+      const { status, payload } = await handleGenerateTitleRequest(req.body, abortController.signal);
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
       }
-    });
-    const { status, payload } = await handleGenerateTitleRequest(req.body, abortController.signal);
-    if (abortController.signal.aborted || res.writableEnded) {
-      return;
+      return res.status(status).json(payload);
+    } catch (err: any) {
+      console.error("[Imbris Express Title Error]", redactSensitiveText(err?.message || err));
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      return res.status(500).json({ error: "Failed to generate title.", title: "New Chat" });
     }
-    return res.status(status).json(payload);
   });
 
   // --- SHARED CONVERSATIONS ENDPOINTS ---
@@ -2205,6 +2244,25 @@ async function startServer() {
     return res.status(404).json({
       success: false,
       error: `API endpoint not found: ${req.method} ${req.originalUrl}`
+    });
+  });
+
+  // JSON error handler for /api/* (handles malformed JSON bodies, payload too large, and unexpected errors without HTML)
+  app.use("/api", (err: any, _req: any, res: any, _next: any) => {
+    if (res.writableEnded) return;
+    const status = err?.status || err?.statusCode || (err?.type === "entity.parse.failed" ? 400 : 500);
+    const isJsonSyntax = err?.type === "entity.parse.failed" || (err instanceof SyntaxError && status === 400);
+    const message = isJsonSyntax
+      ? "Invalid JSON request body."
+      : status === 413
+        ? "Request payload exceeds allowed size limit."
+        : "Internal API error.";
+    console.error("[Imbris Express API Error]", redactSensitiveText(err?.message || err));
+    return res.status(status).json({
+      success: false,
+      error: message,
+      errorCategory: status >= 500 ? "server_error" : "validation",
+      isError: true,
     });
   });
 

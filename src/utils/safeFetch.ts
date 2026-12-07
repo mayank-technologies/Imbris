@@ -234,3 +234,38 @@ export async function consumeChatResponse(
   };
 }
 
+function redactClientErrorText(raw: string): string {
+  return raw
+    .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/sk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
+    .replace(/__AISTUDIO_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]");
+}
+
+export function formatChatErrorMarkdown(err: unknown): string {
+  const rawMsg =
+    typeof err === "string"
+      ? err
+      : err && typeof err === "object" && "message" in err
+        ? String((err as any).message || "")
+        : "";
+  const safeMsg = redactClientErrorText(rawMsg.trim()) || "Unknown error state";
+
+  if (/^HTTP\s+429\b/i.test(safeMsg)) {
+    return `### ⏳ Rate Limit Reached\n\nToo many requests were sent in a short window. Please wait a moment and try again.\n\n*Details:* ${safeMsg}`;
+  }
+  if (/^HTTP\s+4\d\d\b/i.test(safeMsg)) {
+    return `### ⚠️ Request Error\n\nImbris could not process this request.\n\n*Details:* ${safeMsg}`;
+  }
+  if (
+    /^HTTP\s+5\d\d\b/i.test(safeMsg) ||
+    /non-JSON response \(HTTP\s+\d+/i.test(safeMsg) ||
+    /empty response \(HTTP\s+\d+/i.test(safeMsg) ||
+    /Empty response received from Imbris core/i.test(safeMsg)
+  ) {
+    return `### 🔴 Server Error\n\nImbris's backend gateway returned an unexpected server error while processing this request.\n\n*Details:* ${safeMsg}`;
+  }
+
+  return `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${safeMsg}`;
+}
+

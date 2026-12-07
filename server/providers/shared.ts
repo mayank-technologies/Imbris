@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { AIErrorCategory, AIProviderName } from "./types";
+import type { AIErrorCategory, AIProviderName } from "./types.js";
 
 export class ProviderAdapterError extends Error {
   provider: AIProviderName;

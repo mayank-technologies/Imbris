@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isAnthropicFeatureEnabled, isGeminiFeatureEnabled } from "./providerConfig";
-import type { AIProviderName, ModelRegistryEntry, ValidEngineId } from "./providers/types";
+import { isAnthropicFeatureEnabled, isGeminiFeatureEnabled } from "./providerConfig.js";
+import type { AIProviderName, ModelRegistryEntry, ValidEngineId } from "./providers/types.js";
 
 export const ACTIVE_GEMINI_MODELS = {
   primaryChat: "gemini-4-hydrogen",
