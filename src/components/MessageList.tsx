@@ -47,6 +47,22 @@ import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
 import { copyToClipboard } from "../utils/storage";
 
+function formatDisplayTime(raw?: string): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (/^\d{1,2}:\d{2}(\s?[AP]M)?$/i.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  return trimmed;
+}
+
 interface MessageListProps {
   messages: Message[];
   activeEngine: string;
@@ -248,7 +264,7 @@ export function MessageList({
                   </h5>
                   <div className="flex items-center flex-wrap gap-1.5 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                     <Clock className="w-3 h-3 shrink-0" />
-                    <span>{msg.timestamp}</span>
+                    <span>{formatDisplayTime(msg.timestamp)}</span>
                   </div>
                 </div>
               </div>
