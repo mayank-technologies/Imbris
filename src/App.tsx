@@ -75,7 +75,7 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { ChatSearchModal } from "./components/ChatSearchModal";
-import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase } from "./utils/supabaseClient";
+import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
@@ -160,7 +160,7 @@ function GoogleAuthBridgeView() {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: {
-            redirectTo: window.location.origin
+            redirectTo: getOAuthRedirectUrl()
           }
         });
         if (error) throw error;
@@ -234,7 +234,7 @@ function GoogleAuthBridgeView() {
                     const { error } = await supabase.auth.signInWithOAuth({
                       provider: "google",
                       options: {
-                        redirectTo: window.location.origin
+                        redirectTo: getOAuthRedirectUrl()
                       }
                     });
                     if (error) throw error;

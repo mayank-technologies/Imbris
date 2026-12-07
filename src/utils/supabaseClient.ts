@@ -20,6 +20,42 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   }
 });
 
+export function getOAuthRedirectUrl(explicitOrigin?: string): string {
+  const rawOrigin = (
+    explicitOrigin ??
+    (typeof window !== "undefined" ? window.location.origin : "")
+  ).trim();
+
+  if (!rawOrigin) {
+    throw new Error("Unable to determine application origin for OAuth redirect.");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawOrigin);
+  } catch {
+    throw new Error("Invalid application origin for OAuth redirect.");
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isTargetLocal =
+    host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "[::1]";
+
+  if (typeof window !== "undefined") {
+    const currentHost = window.location.hostname.toLowerCase();
+    const isRunningLocal =
+      currentHost === "localhost" ||
+      currentHost === "127.0.0.1" ||
+      currentHost === "0.0.0.0" ||
+      currentHost === "[::1]";
+    if (!isRunningLocal && isTargetLocal) {
+      throw new Error("Blocked OAuth redirect to localhost from non-local environment.");
+    }
+  }
+
+  return parsed.origin;
+}
+
 console.log("Supabase URL:", SUPABASE_URL);
 
 function sanitizePostgrestFilterVal(value: string): string {

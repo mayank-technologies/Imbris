@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { X, Mail, Lock, Eye, ArrowRight, User, Copy, Check, ExternalLink, HelpCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Logo } from "./Logo";
 import { UserProfile } from "../types";
-import { supabase, syncUserProfileToSupabase } from "../utils/supabaseClient";
+import { supabase, syncUserProfileToSupabase, getOAuthRedirectUrl } from "../utils/supabaseClient";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -106,7 +106,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin
+          redirectTo: getOAuthRedirectUrl()
         }
       });
       if (error) throw error;
