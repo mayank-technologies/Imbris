@@ -249,25 +249,6 @@ export function MessageList({
                   <div className="flex items-center flex-wrap gap-1.5 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                     <Clock className="w-3 h-3 shrink-0" />
                     <span>{msg.timestamp}</span>
-                    {isModel && msg.providerUsed && (
-                      <>
-                        <span className="opacity-40">•</span>
-                        <span
-                          className="text-slate-400 dark:text-slate-500"
-                          title={
-                            msg.fallbackUsed && msg.fallbackFrom
-                              ? `Fallback from ${msg.fallbackFrom.provider} (${msg.fallbackFrom.model}): ${msg.fallbackFrom.reason}`
-                              : msg.durationMs
-                              ? `Completed in ${msg.durationMs}ms`
-                              : undefined
-                          }
-                        >
-                          {msg.providerUsed === "anthropic" ? "Claude" : "Gemini"}
-                          {msg.modelUsed ? ` · ${msg.modelUsed}` : ""}
-                          {msg.fallbackUsed ? " (fallback)" : ""}
-                        </span>
-                      </>
-                    )}
                   </div>
                 </div>
               </div>

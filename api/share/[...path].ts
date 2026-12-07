@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { applyRateLimit } from "../../server/rateLimit";
+import { isOriginAllowed } from "../../server/security";
 
 const DB_PATH = path.join("/tmp", "nexa_shared_db.json");
 let memorySharedDb: Record<string, any> = {};
@@ -12,7 +14,7 @@ function readSharedDB(): Record<string, any> {
       const content = fs.readFileSync(DB_PATH, "utf8");
       return JSON.parse(content);
     }
-  } catch (e) {
+  } catch {
     console.error("[Imbris Share Serverless] Error reading DB");
   }
   return memorySharedDb;
@@ -39,69 +41,7 @@ function getSupabaseServer() {
 function getAllowedCorsOrigin(req: any): string | null {
   const origin = req?.headers?.origin;
   if (!origin || typeof origin !== "string") return null;
-  const allowed = new Set<string>();
-  const addUrlOrigin = (val?: string) => {
-    if (!val) return;
-    try {
-      allowed.add(new URL(val.trim()).origin);
-    } catch {
-      // ignore
-    }
-  };
-  addUrlOrigin(process.env.APP_URL);
-  addUrlOrigin(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
-  for (const item of (process.env.ALLOWED_ORIGINS || "").split(",")) {
-    addUrlOrigin(item);
-  }
-  const host = typeof req?.headers?.host === "string" ? req.headers.host.split(",")[0].trim() : "";
-  if (host) {
-    addUrlOrigin(`https://${host}`);
-    addUrlOrigin(`http://${host}`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    allowed.add("http://localhost:3000");
-    allowed.add("http://127.0.0.1:3000");
-    allowed.add("http://localhost:5173");
-    allowed.add("http://127.0.0.1:5173");
-  }
-  if (allowed.has(origin)) return origin;
-  try {
-    if (host && new URL(origin).host.toLowerCase() === host.toLowerCase()) {
-      return origin;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-const shareRateBuckets = new Map<string, { count: number; resetAt: number }>();
-function checkShareRateLimit(
-  req: any,
-  bucketKey: string,
-  maxRequests: number,
-  windowMs: number
-): { allowed: boolean; retryAfterSec: number } {
-  const fwd = req?.headers?.["x-forwarded-for"];
-  const rawIp = Array.isArray(fwd) ? fwd[0] : typeof fwd === "string" ? fwd.split(",")[0] : "";
-  const ip = (rawIp || req?.socket?.remoteAddress || "unknown").trim();
-  const key = `${bucketKey}:${ip}`;
-  const now = Date.now();
-  let bucket = shareRateBuckets.get(key);
-  if (!bucket || now >= bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + windowMs };
-    shareRateBuckets.set(key, bucket);
-  }
-  bucket.count += 1;
-  if (shareRateBuckets.size > 3000) {
-    for (const [k, v] of shareRateBuckets) {
-      if (v.resetAt <= now) shareRateBuckets.delete(k);
-    }
-  }
-  return {
-    allowed: bucket.count <= maxRequests,
-    retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
-  };
+  return isOriginAllowed(origin, req?.headers?.host) ? origin : null;
 }
 
 function isValidChatId(raw: unknown): raw is string {
@@ -446,6 +386,7 @@ function isOwnerAuthorized(conf: any, authUser: VerifiedUser | null): boolean {
 
 export default async function handler(req: any, res: any) {
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Content-Type", "application/json");
 
@@ -470,11 +411,13 @@ export default async function handler(req: any, res: any) {
     return res.status(204).end();
   }
 
-  const generalRl = checkShareRateLimit(req, "share_general", 60, 60_000);
-  if (!generalRl.allowed) {
-    res.setHeader("Retry-After", String(generalRl.retryAfterSec));
-    return res.status(429).json({ success: false, error: "Too many share requests. Please slow down." });
-  }
+  const generalOk = await applyRateLimit(req, res, {
+    id: "share_general",
+    maxRequests: 60,
+    windowMs: 60_000,
+    message: "Too many share requests. Please slow down.",
+  });
+  if (!generalOk) return;
 
   const pathQuery = req.query ? req.query.path : undefined;
   const pathSegments = Array.isArray(pathQuery) ? pathQuery : typeof pathQuery === "string" ? [pathQuery] : [];
@@ -894,11 +837,13 @@ export default async function handler(req: any, res: any) {
 
     // 7. JOIN (rate limited + requires verified credential + authenticated user)
     if (action === "join") {
-      const joinRl = checkShareRateLimit(req, "share_join", 10, 60_000);
-      if (!joinRl.allowed) {
-        res.setHeader("Retry-After", String(joinRl.retryAfterSec));
-        return res.status(429).json({ success: false, error: "Too many join attempts. Try again shortly." });
-      }
+      const joinOk = await applyRateLimit(req, res, {
+        id: "share_join",
+        maxRequests: 10,
+        windowMs: 60_000,
+        message: "Too many join attempts. Try again shortly.",
+      });
+      if (!joinOk) return;
       if (!authUser) {
         return res.status(401).json({ success: false, error: "Please sign in to join a shared conversation." });
       }
@@ -955,11 +900,13 @@ export default async function handler(req: any, res: any) {
 
     // 8. VALIDATE (rate limited, NEVER leaks full config or secrets)
     if (action === "validate") {
-      const valRl = checkShareRateLimit(req, "share_validate", 12, 60_000);
-      if (!valRl.allowed) {
-        res.setHeader("Retry-After", String(valRl.retryAfterSec));
-        return res.status(429).json({ success: false, error: "Too many validation attempts. Try again shortly." });
-      }
+      const valOk = await applyRateLimit(req, res, {
+        id: "share_validate",
+        maxRequests: 12,
+        windowMs: 60_000,
+        message: "Too many validation attempts. Try again shortly.",
+      });
+      if (!valOk) return;
 
       const input = body.input || targetId || (reqQuery.input as string) || "";
       if (!input || typeof input !== "string" || input.length > 512) {
@@ -1274,11 +1221,13 @@ export default async function handler(req: any, res: any) {
 
     // 11. DIAGNOSTICS (owner, participant, or allowlisted admin only + rate limited)
     if (action === "diagnostics") {
-      const diagRl = checkShareRateLimit(req, "share_diag", 10, 60_000);
-      if (!diagRl.allowed) {
-        res.setHeader("Retry-After", String(diagRl.retryAfterSec));
-        return res.status(429).json({ success: false, error: "Too many diagnostic requests." });
-      }
+      const diagOk = await applyRateLimit(req, res, {
+        id: "share_diag",
+        maxRequests: 10,
+        windowMs: 60_000,
+        message: "Too many diagnostic requests.",
+      });
+      if (!diagOk) return;
       if (!authUser) {
         return res.status(401).json({ success: false, error: "Authentication required for share diagnostics." });
       }

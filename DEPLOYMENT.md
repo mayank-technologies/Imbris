@@ -48,7 +48,7 @@ Never commit real secrets, keys, or passcodes to git or client-side code. All AI
 ## 2. Active AI Architecture & Failover Behavior
 
 - **Active Default**: Google Gemini (`gemini-4-hydrogen` primary chat/research with Google Search grounding, `gemini-3.1-flash-lite` fast chat/title/fallback).
-- **Per-Model Quota Cooldown**: If `gemini-4-hydrogen` hits upstream HTTP `429` quota/rate limits, it enters a 60-second model cooldown. Subsequent standard/auto requests immediately route to healthy `gemini-3.1-flash-lite` with `fallbackUsed: true` and `fallbackFrom` metadata, avoiding wasted 429 retries while keeping fallback telemetry transparent.
+- **Per-Model Cooldown**: If `gemini-4-hydrogen` hits upstream HTTP `429` quota/rate limits, a request timeout, or a transient server error, it enters a 60-second model cooldown. Subsequent standard/auto requests immediately route to healthy `gemini-3.1-flash-lite` with `fallbackUsed: true` and `fallbackFrom` metadata, avoiding wasted retries/hangs while keeping fallback telemetry transparent.
 - **Claude Readiness**: `AnthropicProviderAdapter`, model capability filtering, and SSE streaming normalization are dormant behind `ANTHROPIC_ENABLED=false`. Explicit `requestedProvider: "anthropic"` returns HTTP `400 provider_disabled` without calling Anthropic.
 
 ---

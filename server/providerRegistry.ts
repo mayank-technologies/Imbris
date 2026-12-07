@@ -112,7 +112,12 @@ class ProviderRegistryManager {
         track.cooldownUntil = Date.now() + 30 * 1000;
       }
     } else if (category === "transient_network_or_server" || category === "timeout") {
-      if (!model) {
+      if (model) {
+        this.modelCooldowns.set(model, {
+          category,
+          until: Date.now() + 60 * 1000,
+        });
+      } else {
         track.cooldownUntil = Date.now() + 10 * 1000;
       }
     }

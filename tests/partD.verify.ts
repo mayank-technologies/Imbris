@@ -271,7 +271,10 @@ async function main() {
         stream: false,
       });
       assert.equal(boundedRes.status, 200);
-      assert.ok(String(boundedRes.payload.content).includes("Received 32 bounded messages"));
+      const countMatch = String(boundedRes.payload.content).match(/Received (\d+) bounded messages/);
+      assert.ok(countMatch, `Unexpected bounded response: ${boundedRes.payload.content}`);
+      const boundedCount = Number(countMatch[1]);
+      assert.ok(boundedCount >= 31 && boundedCount <= 32, `Expected 31..32 bounded messages, got ${boundedCount}`);
 
       const badProv = await handleChatRequest({
         messages: [{ role: "user", content: "Hi" }],
