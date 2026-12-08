@@ -5109,11 +5109,11 @@ export default function App() {
           />
 
           {/* 3. Main Stage Content */}
-          <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative p-3 sm:p-6 pb-0 sm:pb-0">
+          <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative">
           
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
           {showAdmin && settings.isAdminVerified && adminToken ? (
-            <div className="w-full max-w-4xl mx-auto mb-4 shrink-0">
+            <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-3 sm:pt-6 mb-4 shrink-0">
               <AdminDashboard
                 metrics={adminMetrics}
                 adminToken={adminToken}
@@ -5130,16 +5130,18 @@ export default function App() {
           ) : null}
 
           {currentView === "recently_deleted" ? (
-            <RecentlyDeleted
-              user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
-              deletedSessions={deletedSessions}
-              isLoading={isDeletedLoading}
-              onRestore={handleRestoreSession}
-              onDeleteForever={handleDeleteSessionForever}
-              onEmptyAll={handleEmptyAllRecentlyDeleted}
-              onClose={() => setCurrentView("chat")}
-              onRefresh={() => loadDeletedChats()}
-            />
+            <div className="flex-1 min-h-0 p-3 sm:p-6 overflow-hidden">
+              <RecentlyDeleted
+                user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
+                deletedSessions={deletedSessions}
+                isLoading={isDeletedLoading}
+                onRestore={handleRestoreSession}
+                onDeleteForever={handleDeleteSessionForever}
+                onEmptyAll={handleEmptyAllRecentlyDeleted}
+                onClose={() => setCurrentView("chat")}
+                onRefresh={() => loadDeletedChats()}
+              />
+            </div>
           ) : currentView === "archive" ? (
             <ArchiveView
               user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
@@ -5155,11 +5157,11 @@ export default function App() {
           ) : (
             <>
               {/* Chat thread feed section */}
-              <div className="flex-1 min-h-0 flex flex-col max-w-4xl w-full mx-auto overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
             {activeSession.messages.length === 0 ? (
               // Empty Thread Page (Curated Hero + Bentley Highlights + FAQs)
-              <div className="flex-1 overflow-y-auto py-10 pb-28 md:pb-10 text-center animate-fadeIn scrollbar-thin flex flex-col" id="nexa-hero-landing-page">
-                <div className="w-full my-auto space-y-12">
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-10 pb-28 md:pb-10 text-center animate-fadeIn scrollbar-thin flex flex-col" id="nexa-hero-landing-page">
+                <div className="w-full max-w-4xl mx-auto my-auto space-y-12">
                   {/* Greeting */}
                   <div className="space-y-4 flex flex-col items-center justify-center">
                     <Logo size={60} showText={false} animate={true} />
@@ -5209,11 +5211,11 @@ export default function App() {
               </div>
             ) : (
               // Message Logs list feeds
-              <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+              <div className="flex-1 flex flex-col min-h-0 w-full overflow-hidden relative">
                 <div 
                   ref={chatScrollContainerRef}
                   onScroll={handleChatScroll}
-                  className="flex-1 overflow-y-auto pb-28 md:pb-4 pr-1 scrollbar-thin relative"
+                  className="flex-1 overflow-y-auto px-4 sm:px-6 pt-3 sm:pt-6 pb-28 md:pb-4 scrollbar-thin relative"
                 >
                   <MessageList
                     messages={activeSession.messages}
@@ -5242,11 +5244,12 @@ export default function App() {
           </div>
 
           {/* Dynamic Active input Dock Control Bars anchored */}
-          <div 
-            className={`fixed bottom-0 left-0 right-0 md:relative md:bottom-auto md:left-auto md:right-auto z-40 bg-slate-50/90 dark:bg-[#0e1628]/95 backdrop-blur-md pt-3 px-4 md:px-0 max-w-4xl w-full mx-auto select-none shrink-0 ${isFocusMode ? "hidden" : ""}`} 
-            id="nexa-dock"
-            style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
-          >
+          <div className={`fixed bottom-0 left-0 right-0 md:relative md:bottom-auto md:left-auto md:right-auto z-40 w-full px-4 sm:px-6 bg-white/95 dark:bg-[#0e1628]/95 backdrop-blur-md shrink-0 ${isFocusMode ? "hidden" : ""}`}>
+            <div 
+              className="relative pt-3 max-w-4xl w-full mx-auto select-none" 
+              id="nexa-dock"
+              style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
+            >
             
             {/* Floating Scroll to Bottom Button */}
             <AnimatePresence>
@@ -5805,6 +5808,7 @@ export default function App() {
               </AnimatePresence>
             </form>
 
+            </div>
           </div>
           </>
           )}
