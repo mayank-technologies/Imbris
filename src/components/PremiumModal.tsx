@@ -18,10 +18,8 @@ import {
   Star,
   MessageSquare,
   Smile,
-  Phone,
   Camera,
   Heart,
-  Users,
   Target,
   Moon,
   PartyPopper,
@@ -30,7 +28,6 @@ import {
   ShieldCheck,
   CheckCircle,
   Clock,
-  UserCheck,
   LogIn
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -369,12 +366,9 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
   const companionFeatures = [
     { icon: <MessageSquare className="w-4 h-4 text-[#C96A3D]" />, title: "Natural Hinglish Conversations", desc: "Talk naturally in Hindi, English, or Hinglish seamlessly." },
     { icon: <Smile className="w-4 h-4 text-pink-500" />, title: "Human-like Personality", desc: "Expressive, engaging, and genuinely engaging conversational styles." },
-    { icon: <Phone className="w-4 h-4 text-emerald-500" />, title: "AI Voice Calls", desc: "Talk naturally with AI using ultra-realistic voice interactions and tone." },
     { icon: <Brain className="w-4 h-4 text-indigo-500" />, title: "Long-Term Personal Memory", desc: "Intuitively remembers your favorites, key preferences, and traits over time." },
     { icon: <Camera className="w-4 h-4 text-purple-500" />, title: "Photo Understanding", desc: "Share high-fidelity photos and receive insightful responses and visual breakdown." },
     { icon: <Smile className="w-4 h-4 text-amber-500" />, title: "Photo Reactions", desc: "AI companion reacts naturally, empathetically, or humorously to your shared moments." },
-    { icon: <UserCheck className="w-4 h-4 text-cyan-500" />, title: "AI Characters", desc: "Conversations with unique digital companions: Riya, Arjun, Maya, and Kabir.", subtext: "Riya, Arjun, Maya, Kabir" },
-    { icon: <Users className="w-4 h-4 text-blue-500" />, title: "AI Group Chat", desc: "Form group chats with multiple distinctive AI characters running in parallel." },
     { icon: <Heart className="w-4 h-4 text-rose-500" />, title: "Personalized Conversations", desc: "Interactions grow increasingly custom, warm, and structured the more you converse." },
     { icon: <Palette className="w-4 h-4 text-teal-500" />, title: "Multiple Personalities", desc: "Swap and choose separate, highly specific persona configurations anytime." },
     { icon: <Target className="w-4 h-4 text-red-500" />, title: "Learns Your Preferences", desc: "Harnesses past interactions to tailor answers precisely to your project scope." },
@@ -546,18 +540,6 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                       <p className="text-[10px] text-slate-400 dark:text-slate-400 mt-0.5 leading-snug">
                         {feat.desc}
                       </p>
-                      {feat.subtext && (
-                        <div className="flex flex-wrap gap-1 mt-1.5">
-                          {feat.subtext.split(", ").map((charName) => (
-                            <span
-                              key={charName}
-                              className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-[#C96A3D] border border-[#C96A3D]/20 uppercase tracking-wider"
-                            >
-                              {charName}
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
                 ))}
