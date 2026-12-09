@@ -186,7 +186,7 @@ function createMainWindow() {
     title: "Imbris Intelligence",
     backgroundColor: "#0C1222",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "build", "icon.ico"),
+    icon: path.join(__dirname, "assets", "icon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

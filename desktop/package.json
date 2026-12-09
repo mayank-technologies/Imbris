@@ -18,13 +18,13 @@
     "appId": "com.mayanktechnologies.imbris",
     "productName": "Imbris Intelligence",
     "directories": {
-      "buildResources": "build",
+      "buildResources": "assets",
       "output": "dist"
     },
     "files": [
       "main.js",
       "preload.js",
-      "build/**/*"
+      "assets/**/*"
     ],
     "protocols": [
       {
@@ -35,7 +35,7 @@
       }
     ],
     "win": {
-      "icon": "build/icon.ico",
+      "icon": "assets/icon.ico",
       "requestedExecutionLevel": "asInvoker",
       "target": [
         {
@@ -60,9 +60,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Imbris Intelligence",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico"
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
     },
     "portable": {
       "artifactName": "Imbris-Portable-${version}.${ext}"
