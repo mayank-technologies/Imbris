@@ -10,3 +10,10 @@ admin_credentials.json
 users_db.json
 feedback_db.json
 shared_chats_db.json
+.gradle/
+app/build/
+local.properties
+debug.keystore
+*.keystore
+*.jks
+

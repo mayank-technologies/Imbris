@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="imbris_navy">#0C1222</color>
+    <color name="imbris_surface">#11192E</color>
+    <color name="imbris_accent">#C96A3D</color>
+    <color name="imbris_text_primary">#F8FAFC</color>
+    <color name="imbris_text_muted">#94A3B8</color>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Imbris</string>
+    <string name="imbris_url">https://imbris.vercel.app</string>
+    <string name="offline_title">Unable to connect to Imbris</string>
+    <string name="offline_subtitle">Check your internet connection and tap Retry to reload your workspace.</string>
+    <string name="retry_label">Retry</string>
+</resources>
