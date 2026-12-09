@@ -20,7 +20,26 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   }
 });
 
+export const ANDROID_OAUTH_REDIRECT_URL = "imbris://auth-callback";
+
+export function isAndroidApkEnvironment(): boolean {
+  if (typeof window === "undefined") return false;
+  const win = window as any;
+  try {
+    if (win.ImbrisAndroid && typeof win.ImbrisAndroid.isAndroidApp === "function" && win.ImbrisAndroid.isAndroidApp()) {
+      return true;
+    }
+  } catch {
+    // Ignore bridge inspection failure
+  }
+  return typeof navigator !== "undefined" && navigator.userAgent.includes("ImbrisAndroidApp");
+}
+
 export function getOAuthRedirectUrl(explicitOrigin?: string): string {
+  if (!explicitOrigin && isAndroidApkEnvironment()) {
+    return ANDROID_OAUTH_REDIRECT_URL;
+  }
+
   const rawOrigin = (
     explicitOrigin ??
     (typeof window !== "undefined" ? window.location.origin : "")
@@ -54,6 +73,48 @@ export function getOAuthRedirectUrl(explicitOrigin?: string): string {
   }
 
   return parsed.origin;
+}
+
+export async function handleAndroidAuthCallbackUrl(
+  callbackUrl: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const parsed = new URL(callbackUrl);
+    const queryParams = parsed.searchParams;
+    const hashRaw = parsed.hash.startsWith("#") ? parsed.hash.slice(1) : parsed.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+
+    const oauthError =
+      hashParams.get("error_description") ||
+      queryParams.get("error_description") ||
+      hashParams.get("error") ||
+      queryParams.get("error");
+    if (oauthError) {
+      return { ok: false, error: decodeURIComponent(oauthError.replace(/\+/g, " ")) };
+    }
+
+    const accessToken = hashParams.get("access_token") || queryParams.get("access_token");
+    const refreshToken = hashParams.get("refresh_token") || queryParams.get("refresh_token");
+    if (accessToken && refreshToken) {
+      const { error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    }
+
+    const code = queryParams.get("code") || hashParams.get("code");
+    if (code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    }
+
+    return { ok: false, error: "No authentication session data returned from Google." };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "Failed to process Android authentication callback." };
+  }
 }
 
 console.log("Supabase URL:", SUPABASE_URL);

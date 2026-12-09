@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -27,19 +28,29 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final String DEEP_LINK_SCHEME = "imbris";
+    private static final String DEEP_LINK_HOST = "auth-callback";
+
     private WebView webView;
     private SwipeRefreshLayout swipeRefresh;
     private ProgressBar loadingProgress;
     private LinearLayout offlineContainer;
     private boolean hasMainFrameError = false;
+    private boolean webPageLoaded = false;
+    private boolean awaitingAuthResult = false;
+    private String pendingAuthCallbackUri = null;
 
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingWebPermissionRequest;
@@ -83,6 +94,18 @@ public class MainActivity extends AppCompatActivity {
                 pendingWebPermissionRequest = null;
             });
 
+    private class ImbrisAndroidBridge {
+        @JavascriptInterface
+        public boolean isAndroidApp() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openAuthTab(String url) {
+            runOnUiThread(() -> launchCustomAuthTab(url));
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,6 +118,7 @@ public class MainActivity extends AppCompatActivity {
         offlineContainer = findViewById(R.id.offline_container);
         Button retryButton = findViewById(R.id.retry_button);
 
+        extractAuthCallbackFromIntent(getIntent());
         configureWebView();
 
         swipeRefresh.setColorSchemeResources(R.color.imbris_accent);
@@ -134,6 +158,93 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        extractAuthCallbackFromIntent(intent);
+        flushPendingAuthCallback();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (awaitingAuthResult && pendingAuthCallbackUri == null) {
+            awaitingAuthResult = false;
+            if (webView != null && webPageLoaded) {
+                webView.evaluateJavascript(
+                        "if (typeof window.__onAndroidAuthCancelled === 'function') { window.__onAndroidAuthCancelled(); }",
+                        null
+                );
+            }
+        }
+        flushPendingAuthCallback();
+    }
+
+    private void extractAuthCallbackFromIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return;
+        }
+        Uri data = intent.getData();
+        if (data != null
+                && DEEP_LINK_SCHEME.equalsIgnoreCase(data.getScheme())
+                && DEEP_LINK_HOST.equalsIgnoreCase(data.getHost())) {
+            awaitingAuthResult = false;
+            pendingAuthCallbackUri = data.toString();
+        }
+    }
+
+    private void flushPendingAuthCallback() {
+        if (pendingAuthCallbackUri == null || !webPageLoaded || webView == null) {
+            return;
+        }
+        String callbackUri = pendingAuthCallbackUri;
+        pendingAuthCallbackUri = null;
+        String quotedUri = JSONObject.quote(callbackUri);
+        String script = "if (typeof window.__handleAndroidAuthCallback === 'function') { "
+                + "window.__handleAndroidAuthCallback(" + quotedUri + "); "
+                + "} else { window.__pendingAndroidAuthCallback = " + quotedUri + "; }";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void launchCustomAuthTab(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            return;
+        }
+        Uri uri = Uri.parse(url.trim());
+        String scheme = uri.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            return;
+        }
+
+        awaitingAuthResult = true;
+        try {
+            int navyColor = ContextCompat.getColor(this, R.color.imbris_navy);
+            CustomTabColorSchemeParams colorParams = new CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(navyColor)
+                    .setNavigationBarColor(navyColor)
+                    .build();
+
+            CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                    .setDefaultColorSchemeParams(colorParams)
+                    .setShowTitle(true)
+                    .setUrlBarHidingEnabled(true)
+                    .build();
+
+            customTabsIntent.intent.putExtra(
+                    Intent.EXTRA_REFERRER,
+                    Uri.parse("android-app://" + getPackageName())
+            );
+            customTabsIntent.launchUrl(this, uri);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Exception ignored) {
+                awaitingAuthResult = false;
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
@@ -145,6 +256,9 @@ public class MainActivity extends AppCompatActivity {
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setUserAgentString(settings.getUserAgentString() + " ImbrisAndroidApp/1.0");
+
+        webView.addJavascriptInterface(new ImbrisAndroidBridge(), "ImbrisAndroid");
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -157,13 +271,30 @@ public class MainActivity extends AppCompatActivity {
                 if (uri == null) return false;
                 String scheme = uri.getScheme();
                 String host = uri.getHost();
-                if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                        && host != null
-                        && (host.equalsIgnoreCase("imbris.vercel.app")
-                        || host.endsWith(".imbris.vercel.app")
-                        || host.endsWith(".supabase.co"))) {
-                    return false;
+                String path = uri.getPath();
+
+                if (DEEP_LINK_SCHEME.equalsIgnoreCase(scheme) && DEEP_LINK_HOST.equalsIgnoreCase(host)) {
+                    awaitingAuthResult = false;
+                    pendingAuthCallbackUri = uri.toString();
+                    flushPendingAuthCallback();
+                    return true;
                 }
+
+                if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) && host != null) {
+                    boolean isAuthAuthorize = host.endsWith(".supabase.co")
+                            && path != null
+                            && path.startsWith("/auth/v1/authorize");
+                    if (host.equalsIgnoreCase("accounts.google.com") || isAuthAuthorize) {
+                        launchCustomAuthTab(uri.toString());
+                        return true;
+                    }
+                    if (host.equalsIgnoreCase("imbris.vercel.app")
+                            || host.endsWith(".imbris.vercel.app")
+                            || host.endsWith(".supabase.co")) {
+                        return false;
+                    }
+                }
+
                 try {
                     Intent externalIntent = new Intent(Intent.ACTION_VIEW, uri);
                     startActivity(externalIntent);
@@ -180,12 +311,14 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                webPageLoaded = true;
                 loadingProgress.setVisibility(View.GONE);
                 swipeRefresh.setRefreshing(false);
                 if (!hasMainFrameError) {
                     offlineContainer.setVisibility(View.GONE);
                     webView.setVisibility(View.VISIBLE);
                 }
+                flushPendingAuthCallback();
             }
 
             @Override

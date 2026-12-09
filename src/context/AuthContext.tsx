@@ -7,7 +7,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { UserProfile } from "../types";
 import { safeStorage } from "../utils/storage";
 import { trackAction } from "../utils/gamification";
-import { supabase, syncUserProfileToSupabase } from "../utils/supabaseClient";
+import { supabase, syncUserProfileToSupabase, handleAndroidAuthCallbackUrl } from "../utils/supabaseClient";
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -148,7 +148,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const win = window as any;
+    const processAndroidCallback = async (callbackUrl: string) => {
+      if (!callbackUrl) return;
+      const result = await handleAndroidAuthCallbackUrl(callbackUrl);
+      if (!result.ok && result.error) {
+        setAuthError(result.error);
+        window.dispatchEvent(new CustomEvent("imbris-android-auth-error", { detail: result.error }));
+      }
+    };
+    win.__handleAndroidAuthCallback = processAndroidCallback;
+    if (typeof win.__pendingAndroidAuthCallback === "string" && win.__pendingAndroidAuthCallback) {
+      const pendingUrl = win.__pendingAndroidAuthCallback;
+      win.__pendingAndroidAuthCallback = null;
+      processAndroidCallback(pendingUrl);
+    }
+
     return () => {
+      if (win.__handleAndroidAuthCallback === processAndroidCallback) {
+        delete win.__handleAndroidAuthCallback;
+      }
       subscription.unsubscribe();
     };
   }, []);

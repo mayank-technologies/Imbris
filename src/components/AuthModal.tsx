@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { X, Mail, Lock, Eye, ArrowRight, User, Copy, Check, ExternalLink, HelpCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Logo } from "./Logo";
 import { UserProfile } from "../types";
-import { supabase, syncUserProfileToSupabase, getOAuthRedirectUrl } from "../utils/supabaseClient";
+import { supabase, syncUserProfileToSupabase, getOAuthRedirectUrl, isAndroidApkEnvironment, ANDROID_OAUTH_REDIRECT_URL } from "../utils/supabaseClient";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,12 +26,35 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isInIframe] = useState(() => {
+    if (isAndroidApkEnvironment()) return false;
     try {
       return window.self !== window.top;
     } catch (e) {
       return true;
     }
   });
+
+  React.useEffect(() => {
+    const win = window as any;
+    const onCancelled = () => {
+      setLoading(false);
+    };
+    const onAuthError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail) {
+        setErrorFlag(detail);
+      }
+      setLoading(false);
+    };
+    win.__onAndroidAuthCancelled = onCancelled;
+    window.addEventListener("imbris-android-auth-error", onAuthError);
+    return () => {
+      if (win.__onAndroidAuthCancelled === onCancelled) {
+        delete win.__onAndroidAuthCancelled;
+      }
+      window.removeEventListener("imbris-android-auth-error", onAuthError);
+    };
+  }, []);
 
   const copyToClipboard = () => {
     try {
@@ -103,6 +126,27 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
     setErrorFlag("");
 
     try {
+      if (isAndroidApkEnvironment()) {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: ANDROID_OAUTH_REDIRECT_URL,
+            skipBrowserRedirect: true,
+          },
+        });
+        if (error) throw error;
+        const win = window as any;
+        if (data?.url && win.ImbrisAndroid && typeof win.ImbrisAndroid.openAuthTab === "function") {
+          win.ImbrisAndroid.openAuthTab(data.url);
+          return;
+        }
+        if (data?.url) {
+          window.location.assign(data.url);
+          return;
+        }
+        throw new Error("Could not start Google authentication URL.");
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
