@@ -51,6 +51,7 @@ import { playUiSound } from "../utils/sounds";
 import { BADGES, getLevelAndProgress, INITIAL_GAMIFICATION_STATE } from "../utils/gamification";
 import { isPremiumUser } from "../utils/premium";
 import { safeStorage } from "../utils/storage";
+import { PWAInstallButton } from "./PWAInstallButton";
 
 export type SettingsSectionId =
   | "profile"
@@ -1501,6 +1502,19 @@ export function SettingsModal({
                       );
                     })}
                   </div>
+                </div>
+
+                {/* App Installation (PWA / Android) */}
+                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white">
+                      App installation
+                    </h3>
+                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      Install Imbris Intelligence as a standalone app on Android, iOS, or desktop.
+                    </p>
+                  </div>
+                  <PWAInstallButton variant="settings" />
                 </div>
               </section>
             )}

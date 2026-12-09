@@ -101,3 +101,26 @@ Imbris ships with two server execution models:
   - *429 on `gemini-4-hydrogen`*: Free-tier Google AI keys cap `gemini-4-hydrogen` at 20 requests/day or RPM limit; per-model cooldown routes subsequent traffic cleanly to `gemini-3.1-flash-lite` until quota resets or billing is enabled.
   - *Admin login 403 on multi-instance deploy*: Set `SESSION_SECRET` explicitly so signed HMAC admin tokens verify across instances, or authenticate with an allowlisted Supabase account listed in `IMBRIS_ADMIN_EMAILS`.
   - *CORS 403 in custom domain deploy*: Add your domain origin (e.g., `https://imbris.yourdomain.com`) to `ALLOWED_ORIGINS` or `APP_URL`.
+
+---
+
+## 6. Android App (PWA & Google Play Store TWA)
+
+Imbris Intelligence is configured as an installable Progressive Web App (`vite-plugin-pwa` + Workbox) ready for both direct Android installation and Google Play Store packaging via Trusted Web Activity (TWA).
+
+1. **Direct Android Install**:
+   - Visit your deployed HTTPS origin in Android Chrome.
+   - Tap **Install App** in the sidebar, **Settings -> General -> App installation**, or the mobile install prompt.
+2. **Generate a Play Store `.aab` / `.apk` (PWABuilder or Bubblewrap)**:
+   - Using **PWABuilder** (`https://www.pwabuilder.com`): enter your production HTTPS URL (e.g., `https://imbris.vercel.app`), choose **Android -> Store Package**, set package ID `com.mayanktechnologies.imbris`, and download the `.aab` + signing key.
+   - Or using **Google Bubblewrap CLI**:
+     ```bash
+     npm i -g @bubblewrap/cli
+     bubblewrap init --manifest https://imbris.vercel.app/manifest.webmanifest
+     bubblewrap build
+     ```
+3. **Verify Fullscreen TWA (Remove Chrome Address Bar)**:
+   - Copy the **SHA-256 certificate fingerprint** from Google Play Console (*Release -> Setup -> App signing*) or your signing keystore.
+   - Replace `REPLACE_WITH_PLAY_APP_SIGNING_SHA256_FINGERPRINT` in `public/.well-known/assetlinks.json` with that SHA-256 fingerprint and redeploy.
+   - Confirm `https://<your-domain>/.well-known/assetlinks.json` returns HTTP `200` with `application/json`.
+

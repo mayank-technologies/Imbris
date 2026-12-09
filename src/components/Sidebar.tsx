@@ -49,6 +49,7 @@ import { isPremiumUser } from "../utils/premium";
 import { Logo } from "./Logo";
 import { copyToClipboard } from "../utils/storage";
 import { SettingsSectionId } from "./SettingsModal";
+import { PWAInstallButton } from "./PWAInstallButton";
 
 interface SidebarProps {
   sessions: ChatSession[];
@@ -1061,30 +1062,37 @@ export function Sidebar({
         <div
           className={`shrink-0 flex text-xs ${
             isCollapsed
-              ? "px-2 py-3 items-center justify-center"
+              ? "px-2 py-3 flex-col gap-2 items-center justify-center"
               : "p-3 bg-transparent flex-col gap-2"
           }`}
         >
           {isCollapsed ? (
-            <button
-              ref={profileTriggerRef}
-              type="button"
-              onClick={handleToggleProfileMenu}
-              onMouseEnter={(e) => {
-                if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
-              }}
-              onMouseLeave={hideRailTooltip}
-              onFocus={(e) => {
-                if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
-              }}
-              onBlur={hideRailTooltip}
-              aria-label="Open profile menu"
-              aria-expanded={isProfileMenuOpen}
-              aria-haspopup="menu"
-              className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm cursor-pointer hover:ring-2 hover:ring-[#C96A3D]/50 hover:text-[#C96A3D] transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-            >
-              G
-            </button>
+            <>
+              <PWAInstallButton
+                variant="sidebar-icon"
+                onTooltipEnter={showRailTooltip}
+                onTooltipLeave={hideRailTooltip}
+              />
+              <button
+                ref={profileTriggerRef}
+                type="button"
+                onClick={handleToggleProfileMenu}
+                onMouseEnter={(e) => {
+                  if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
+                }}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => {
+                  if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
+                }}
+                onBlur={hideRailTooltip}
+                aria-label="Open profile menu"
+                aria-expanded={isProfileMenuOpen}
+                aria-haspopup="menu"
+                className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm cursor-pointer hover:ring-2 hover:ring-[#C96A3D]/50 hover:text-[#C96A3D] transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              >
+                G
+              </button>
+            </>
           ) : (
             <>
               <div className="flex items-center justify-between gap-2 w-full">
@@ -1133,6 +1141,7 @@ export function Sidebar({
                   <span>Upgrade to Premium</span>
                 </button>
               )}
+              <PWAInstallButton variant="sidebar" onInstalled={onCloseMobile} />
             </>
           )}
         </div>
@@ -1141,46 +1150,53 @@ export function Sidebar({
         <div
           className={`shrink-0 flex text-xs ${
             isCollapsed
-              ? "px-2 py-3 items-center justify-center"
+              ? "px-2 py-3 flex-col gap-2 items-center justify-center"
               : "p-3 bg-transparent flex-col gap-2"
           }`}
           id="nexa-sidebar-footer"
         >
           {isCollapsed ? (
-            <button
-              ref={profileTriggerRef}
-              type="button"
-              id="nexa-sidebar-footer-avatar-btn"
-              onClick={handleToggleProfileMenu}
-              onMouseEnter={(e) => {
-                if (!isProfileMenuOpen) {
-                  showRailTooltip(e, user.fullName || "Account", planLabel);
-                }
-              }}
-              onMouseLeave={hideRailTooltip}
-              onFocus={(e) => {
-                if (!isProfileMenuOpen) {
-                  showRailTooltip(e, user.fullName || "Account", planLabel);
-                }
-              }}
-              onBlur={hideRailTooltip}
-              aria-label="Open profile menu"
-              aria-expanded={isProfileMenuOpen}
-              aria-haspopup="menu"
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 select-none cursor-pointer transition-all hover:ring-2 hover:ring-[#C96A3D]/60 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-            >
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.fullName}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
-                />
-              ) : (
-                <span className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-                  {getUserInitials(user.fullName)}
-                </span>
-              )}
-            </button>
+            <>
+              <PWAInstallButton
+                variant="sidebar-icon"
+                onTooltipEnter={showRailTooltip}
+                onTooltipLeave={hideRailTooltip}
+              />
+              <button
+                ref={profileTriggerRef}
+                type="button"
+                id="nexa-sidebar-footer-avatar-btn"
+                onClick={handleToggleProfileMenu}
+                onMouseEnter={(e) => {
+                  if (!isProfileMenuOpen) {
+                    showRailTooltip(e, user.fullName || "Account", planLabel);
+                  }
+                }}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => {
+                  if (!isProfileMenuOpen) {
+                    showRailTooltip(e, user.fullName || "Account", planLabel);
+                  }
+                }}
+                onBlur={hideRailTooltip}
+                aria-label="Open profile menu"
+                aria-expanded={isProfileMenuOpen}
+                aria-haspopup="menu"
+                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 select-none cursor-pointer transition-all hover:ring-2 hover:ring-[#C96A3D]/60 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              >
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.fullName}
+                    className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
+                  />
+                ) : (
+                  <span className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
+                    {getUserInitials(user.fullName)}
+                  </span>
+                )}
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -1229,6 +1245,7 @@ export function Sidebar({
                   <span>Upgrade to Premium</span>
                 </button>
               )}
+              <PWAInstallButton variant="sidebar" onInstalled={onCloseMobile} />
             </>
           )}
         </div>

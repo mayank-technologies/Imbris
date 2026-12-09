@@ -9,6 +9,7 @@
   "orientation": "portrait-primary",
   "theme_color": "#0C1222",
   "background_color": "#0C1222",
+  "prefer_related_applications": false,
   "categories": ["productivity", "education", "utilities"],
   "icons": [
     {
@@ -28,6 +29,29 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Chat",
+      "short_name": "New Chat",
+      "description": "Start a new conversation with Imbris",
+      "url": "/?mode=general&new=1",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Deep Research",
+      "short_name": "Research",
+      "description": "Start a Deep Research query",
+      "url": "/?mode=research&new=1",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Study Arena",
+      "short_name": "Study",
+      "description": "Open Imbris Study Arena",
+      "url": "/?mode=study&new=1",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

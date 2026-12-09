@@ -75,6 +75,8 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { ChatSearchModal } from "./components/ChatSearchModal";
+import { OfflineIndicator } from "./components/OfflineIndicator";
+import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
@@ -810,6 +812,41 @@ export default function App() {
     };
     window.addEventListener("keydown", handleSearchShortcut);
     return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
+
+  // Handle Android / Desktop PWA app shortcut deep links (?mode=research&new=1)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      const requestedMode = params.get("mode");
+      const shouldStartNew = params.get("new") === "1";
+      const validModes: Array<ChatSession["mode"]> = [
+        "general",
+        "research",
+        "study",
+        "factcheck",
+        "writing",
+        "quiz",
+      ];
+      if (requestedMode && validModes.includes(requestedMode as ChatSession["mode"])) {
+        const mode = requestedMode as ChatSession["mode"];
+        setActiveMode(mode);
+        setCurrentView("chat");
+        if (shouldStartNew) {
+          handleNewSession(mode);
+        }
+        params.delete("mode");
+        params.delete("new");
+        const nextSearch = params.toString();
+        const nextUrl =
+          window.location.pathname +
+          (nextSearch ? `?${nextSearch}` : "") +
+          window.location.hash;
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch {
+      // Ignore malformed shortcut query params
+    }
   }, []);
 
   // Auto-detect share links in URL (hash, search params, path)
@@ -5110,6 +5147,7 @@ export default function App() {
 
           {/* 3. Main Stage Content */}
           <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative">
+          <OfflineIndicator />
           
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
           {showAdmin && settings.isAdminVerified && adminToken ? (
@@ -5350,6 +5388,9 @@ export default function App() {
                 </span>
               </div>
             )}
+
+            {/* Mobile Android/iOS PWA Install Banner (shows after dwell when installable) */}
+            <MobilePWAInstallBanner />
 
             {/* Text input controller box */}
             <form
