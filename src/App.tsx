@@ -78,7 +78,7 @@ import { ChatSearchModal } from "./components/ChatSearchModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
-import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl } from "./utils/supabaseClient";
+import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl, isNativeAppShell } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
@@ -275,8 +275,9 @@ export default function App() {
   }
 
   const { user, isAuthLoading, logout, updateUser, triggerActionTracking: contextTriggerActionTracking } = useAuth();
-  const [showSplash, setShowSplash] = useState(true);
-  const [splashTimerDone, setSplashTimerDone] = useState(false);
+  const inNativeShell = isNativeAppShell();
+  const [showSplash, setShowSplash] = useState(!inNativeShell);
+  const [splashTimerDone, setSplashTimerDone] = useState(inNativeShell);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {

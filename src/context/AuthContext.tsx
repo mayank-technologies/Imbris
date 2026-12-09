@@ -47,42 +47,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (session && session.user) {
           const sUser = session.user;
           console.log("[Nexa AuthProvider] [LOG] Active Supabase session detected:", sUser.email);
-          
-          // Fetch user profile from public.users table in Supabase
-          const { data: profile, error } = await supabase
-            .from("users")
-            .select("*")
-            .eq("id", sUser.id)
-            .maybeSingle();
 
-          if (profile && !error) {
-            console.log("[Nexa AuthProvider] [LOG] Profile loaded from Supabase:", profile);
-            setUser({
-              uid: sUser.id,
-              email: profile.email || sUser.email || "",
-              fullName: profile.full_name || sUser.user_metadata?.full_name || sUser.email?.split("@")[0] || "User",
-              isGuest: false,
-              avatarUrl: profile.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${profile.full_name || sUser.email}`,
-              preferences: profile.preferences || { primaryLanguage: "English", rememberPersonalization: true, personalizationContext: "" },
-              gamification: profile.gamification || { points: 0, unlockedBadges: [], stats: { chatsCompleted: 0, enginesUsed: [], deepResearchCompleted: 0, studyCompleted: 0, quizzesTaken: 0, perfectQuizzes: 0, factChecksCompleted: 0 } }
-            });
-          } else {
-            // Profile doesn't exist yet, seed it!
-            console.log("[Nexa AuthProvider] [LOG] No profile in Supabase table. Seeding new profile row.");
-            const resolvedFullName = sUser.user_metadata?.full_name || sUser.email?.split("@")[0] || "User";
-            const initialProfile = {
-              uid: sUser.id,
-              email: sUser.email || "",
-              fullName: resolvedFullName,
-              isGuest: false,
-              avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${resolvedFullName}`,
-              preferences: { primaryLanguage: "English", rememberPersonalization: true, personalizationContext: "" },
-              gamification: { points: 0, unlockedBadges: [], stats: { chatsCompleted: 0, enginesUsed: [], deepResearchCompleted: 0, studyCompleted: 0, quizzesTaken: 0, perfectQuizzes: 0, factChecksCompleted: 0 } }
-            };
-            
-            setUser(initialProfile);
-            await syncUserProfileToSupabase(initialProfile);
+          const resolvedFullName = sUser.user_metadata?.full_name || sUser.email?.split("@")[0] || "User";
+          const fallbackProfile: UserProfile = {
+            uid: sUser.id,
+            email: sUser.email || "",
+            fullName: resolvedFullName,
+            isGuest: false,
+            avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${resolvedFullName}`,
+            preferences: { primaryLanguage: "English", rememberPersonalization: true, personalizationContext: "" },
+            gamification: { points: 0, unlockedBadges: [], stats: { chatsCompleted: 0, enginesUsed: [], deepResearchCompleted: 0, studyCompleted: 0, quizzesTaken: 0, perfectQuizzes: 0, factChecksCompleted: 0 } }
+          };
+
+          let hydratedProfile = fallbackProfile;
+          try {
+            const cachedRaw = safeStorage.getItem("nexa_user");
+            if (cachedRaw) {
+              const cached = JSON.parse(cachedRaw);
+              if (cached && cached.uid === sUser.id && !cached.isGuest) {
+                hydratedProfile = { ...fallbackProfile, ...cached, uid: sUser.id, isGuest: false };
+              }
+            }
+          } catch {
+            // Ignore cache parse error
           }
+
+          setUser(hydratedProfile);
+          setIsAuthLoading(false);
+
+          // Reconcile latest profile from Supabase in the background without blocking startup
+          void (async () => {
+            try {
+              const { data: profile, error } = await supabase
+                .from("users")
+                .select("*")
+                .eq("id", sUser.id)
+                .maybeSingle();
+
+              if (profile && !error) {
+                setUser({
+                  uid: sUser.id,
+                  email: profile.email || sUser.email || "",
+                  fullName: profile.full_name || resolvedFullName,
+                  isGuest: false,
+                  avatarUrl: profile.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${profile.full_name || sUser.email}`,
+                  preferences: profile.preferences || hydratedProfile.preferences,
+                  gamification: profile.gamification || hydratedProfile.gamification
+                });
+              } else if (!profile && !error) {
+                await syncUserProfileToSupabase(hydratedProfile);
+              }
+            } catch (bgErr) {
+              console.warn("[Nexa AuthProvider] Background profile refresh skipped:", bgErr);
+            }
+          })();
         } else {
           // No active Supabase auth session! Do NOT treat nexa_user in localStorage as an authenticated cloud user.
           console.log("[Nexa AuthProvider] [LOG] No Supabase session detected. Setting Guest User.");
@@ -95,11 +113,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             avatarUrl: "https://api.dicebear.com/7.x/initials/svg?seed=Guest",
             preferences: { primaryLanguage: "English", rememberPersonalization: true, personalizationContext: "" },
           });
+          setIsAuthLoading(false);
         }
       } catch (err: any) {
         console.error("[Nexa AuthProvider] [ERROR] Initialization error:", err);
         setAuthError(err.message || "An error occurred during authentication.");
-      } finally {
         setIsAuthLoading(false);
       }
     };

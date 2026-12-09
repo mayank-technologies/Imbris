@@ -2,14 +2,17 @@ const { app, BrowserWindow, Menu, ipcMain, session, shell } = require("electron"
 const path = require("node:path");
 
 const IMBRIS_URL = "https://imbris.vercel.app";
+const SUPABASE_ORIGIN = "https://pfblkhotgrsabagnyxgn.supabase.co";
 const PROTOCOL_SCHEME = "imbris";
 const CALLBACK_PREFIX = `${PROTOCOL_SCHEME}://auth-callback`;
 
+let splashWindow = null;
 let mainWindow = null;
 let pendingCallbackUrl = null;
 let pageLoaded = false;
 let awaitingAuthResult = false;
 let cancelTimer = null;
+let splashFallbackTimer = null;
 
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -175,6 +178,53 @@ function buildOfflineHtml() {
 </html>`;
 }
 
+function closeSplash() {
+  if (splashFallbackTimer) {
+    clearTimeout(splashFallbackTimer);
+    splashFallbackTimer = null;
+  }
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.close();
+  }
+  splashWindow = null;
+}
+
+function revealMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  closeSplash();
+}
+
+function createSplashWindow() {
+  splashWindow = new BrowserWindow({
+    width: 400,
+    height: 290,
+    frame: false,
+    resizable: false,
+    movable: true,
+    center: true,
+    alwaysOnTop: true,
+    backgroundColor: "#0C1222",
+    icon: path.join(__dirname, "assets", "icon.ico"),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  splashWindow.loadFile(path.join(__dirname, "splash.html"));
+  splashWindow.on("closed", () => {
+    splashWindow = null;
+  });
+
+  splashFallbackTimer = setTimeout(() => {
+    revealMainWindow();
+  }, 8000);
+}
+
 function createMainWindow() {
   Menu.setApplicationMenu(null);
 
@@ -183,6 +233,7 @@ function createMainWindow() {
     height: 820,
     minWidth: 880,
     minHeight: 580,
+    show: false,
     title: "Imbris Intelligence",
     backgroundColor: "#0C1222",
     autoHideMenuBar: true,
@@ -192,10 +243,16 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      v8CacheOptions: "bypassHeatCheck",
+      backgroundThrottling: false,
     },
   });
 
   mainWindow.webContents.userAgent = `${mainWindow.webContents.userAgent} ImbrisDesktopApp/1.0`;
+
+  mainWindow.once("ready-to-show", () => {
+    revealMainWindow();
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
@@ -246,6 +303,7 @@ function createMainWindow() {
       pageLoaded = true;
       flushPendingCallback();
     }
+    revealMainWindow();
   });
 
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, _desc, validatedURL, isMainFrame) => {
@@ -253,6 +311,7 @@ function createMainWindow() {
     if (validatedURL && validatedURL.startsWith("data:")) return;
     pageLoaded = false;
     mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(buildOfflineHtml())}`);
+    revealMainWindow();
   });
 
   mainWindow.on("focus", () => {
@@ -268,6 +327,7 @@ function createMainWindow() {
   });
 
   mainWindow.on("closed", () => {
+    closeSplash();
     mainWindow = null;
     pageLoaded = false;
   });
@@ -298,6 +358,13 @@ app.on("open-url", (event, url) => {
 });
 
 app.whenReady().then(() => {
+  try {
+    session.defaultSession.preconnect({ url: IMBRIS_URL, numSockets: 4 });
+    session.defaultSession.preconnect({ url: SUPABASE_ORIGIN, numSockets: 2 });
+  } catch {
+    // Ignore preconnect unavailability
+  }
+
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents.getURL();
     const isImbris = url.startsWith(IMBRIS_URL);
@@ -318,6 +385,7 @@ app.whenReady().then(() => {
     pendingCallbackUrl = coldStartUrl;
   }
 
+  createSplashWindow();
   createMainWindow();
 });
 

@@ -1,6 +1,6 @@
 {
   "name": "imbris-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Imbris Intelligence Windows Desktop Application",
   "main": "main.js",
   "author": "Mayank Technologies",
@@ -17,6 +17,7 @@
   "build": {
     "appId": "com.mayanktechnologies.imbris",
     "productName": "Imbris Intelligence",
+    "compression": "normal",
     "directories": {
       "buildResources": "assets",
       "output": "dist"
@@ -24,6 +25,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "splash.html",
       "assets/**/*"
     ],
     "protocols": [
