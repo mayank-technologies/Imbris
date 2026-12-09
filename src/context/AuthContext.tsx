@@ -164,9 +164,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       processAndroidCallback(pendingUrl);
     }
 
+    const unsubscribeDesktopCallback =
+      typeof win.ImbrisDesktop?.onAuthCallback === "function"
+        ? win.ImbrisDesktop.onAuthCallback(processAndroidCallback)
+        : undefined;
+    const unsubscribeDesktopCancelled =
+      typeof win.ImbrisDesktop?.onAuthCancelled === "function"
+        ? win.ImbrisDesktop.onAuthCancelled(() => {
+            window.dispatchEvent(new CustomEvent("imbris-native-auth-cancelled"));
+          })
+        : undefined;
+
     return () => {
       if (win.__handleAndroidAuthCallback === processAndroidCallback) {
         delete win.__handleAndroidAuthCallback;
+      }
+      if (typeof unsubscribeDesktopCallback === "function") {
+        unsubscribeDesktopCallback();
+      }
+      if (typeof unsubscribeDesktopCancelled === "function") {
+        unsubscribeDesktopCancelled();
       }
       subscription.unsubscribe();
     };

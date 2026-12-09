@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowUpRight, Smartphone, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { isAndroidApkEnvironment, supabase } from "../utils/supabaseClient";
+import { isNativeAppShell, supabase } from "../utils/supabaseClient";
 
 const INITIAL_OAUTH_ARRIVAL =
   typeof window !== "undefined" &&
@@ -16,7 +16,7 @@ export function AndroidAppReturnBanner() {
   const isAndroidBrowser =
     typeof navigator !== "undefined" &&
     /Android/i.test(navigator.userAgent) &&
-    !isAndroidApkEnvironment();
+    !isNativeAppShell();
 
   useEffect(() => {
     if (!isAndroidBrowser || !INITIAL_OAUTH_ARRIVAL || !user || user.isGuest || dismissed) {

@@ -16,4 +16,6 @@ local.properties
 debug.keystore
 *.keystore
 *.jks
+desktop/node_modules/
+desktop/dist/
 

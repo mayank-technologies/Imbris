@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { X, Mail, Lock, Eye, ArrowRight, User, Copy, Check, ExternalLink, HelpCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Logo } from "./Logo";
 import { UserProfile } from "../types";
-import { supabase, syncUserProfileToSupabase, getOAuthRedirectUrl, isAndroidApkEnvironment, ANDROID_OAUTH_REDIRECT_URL } from "../utils/supabaseClient";
+import { supabase, syncUserProfileToSupabase, getOAuthRedirectUrl, isNativeAppShell, NATIVE_APP_OAUTH_REDIRECT_URL } from "../utils/supabaseClient";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -26,7 +26,7 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isInIframe] = useState(() => {
-    if (isAndroidApkEnvironment()) return false;
+    if (isNativeAppShell()) return false;
     try {
       return window.self !== window.top;
     } catch (e) {
@@ -47,11 +47,13 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
       setLoading(false);
     };
     win.__onAndroidAuthCancelled = onCancelled;
+    window.addEventListener("imbris-native-auth-cancelled", onCancelled);
     window.addEventListener("imbris-android-auth-error", onAuthError);
     return () => {
       if (win.__onAndroidAuthCancelled === onCancelled) {
         delete win.__onAndroidAuthCancelled;
       }
+      window.removeEventListener("imbris-native-auth-cancelled", onCancelled);
       window.removeEventListener("imbris-android-auth-error", onAuthError);
     };
   }, []);
@@ -126,11 +128,11 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
     setErrorFlag("");
 
     try {
-      if (isAndroidApkEnvironment()) {
+      if (isNativeAppShell()) {
         const { data, error } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: {
-            redirectTo: ANDROID_OAUTH_REDIRECT_URL,
+            redirectTo: NATIVE_APP_OAUTH_REDIRECT_URL,
             skipBrowserRedirect: true,
           },
         });
@@ -138,6 +140,10 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
         const win = window as any;
         if (data?.url && win.ImbrisAndroid && typeof win.ImbrisAndroid.openAuthTab === "function") {
           win.ImbrisAndroid.openAuthTab(data.url);
+          return;
+        }
+        if (data?.url && win.ImbrisDesktop && typeof win.ImbrisDesktop.openAuthUrl === "function") {
+          win.ImbrisDesktop.openAuthUrl(data.url);
           return;
         }
         if (data?.url) {

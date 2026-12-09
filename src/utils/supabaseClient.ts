@@ -21,6 +21,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 export const ANDROID_OAUTH_REDIRECT_URL = "imbris://auth-callback";
+export const NATIVE_APP_OAUTH_REDIRECT_URL = ANDROID_OAUTH_REDIRECT_URL;
 
 export function isAndroidApkEnvironment(): boolean {
   if (typeof window === "undefined") return false;
@@ -35,9 +36,26 @@ export function isAndroidApkEnvironment(): boolean {
   return typeof navigator !== "undefined" && navigator.userAgent.includes("ImbrisAndroidApp");
 }
 
+export function isDesktopAppEnvironment(): boolean {
+  if (typeof window === "undefined") return false;
+  const win = window as any;
+  try {
+    if (win.ImbrisDesktop && typeof win.ImbrisDesktop.isDesktopApp === "function" && win.ImbrisDesktop.isDesktopApp()) {
+      return true;
+    }
+  } catch {
+    // Ignore bridge inspection failure
+  }
+  return typeof navigator !== "undefined" && navigator.userAgent.includes("ImbrisDesktopApp");
+}
+
+export function isNativeAppShell(): boolean {
+  return isAndroidApkEnvironment() || isDesktopAppEnvironment();
+}
+
 export function getOAuthRedirectUrl(explicitOrigin?: string): string {
-  if (!explicitOrigin && isAndroidApkEnvironment()) {
-    return ANDROID_OAUTH_REDIRECT_URL;
+  if (!explicitOrigin && isNativeAppShell()) {
+    return NATIVE_APP_OAUTH_REDIRECT_URL;
   }
 
   const rawOrigin = (

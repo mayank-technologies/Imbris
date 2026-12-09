@@ -1,0 +1,166 @@
+name: Build Windows EXE & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build Windows Setup and Portable EXE
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist
+
+      - name: Verify Windows EXE outputs
+        id: verify_exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          SETUP_MATCHES=(desktop/dist/Imbris-Setup-*.exe)
+          PORTABLE_MATCHES=(desktop/dist/Imbris-Portable-*.exe)
+
+          if [ ${#SETUP_MATCHES[@]} -eq 0 ]; then
+            echo "::error::Missing Setup installer EXE in desktop/dist/"
+            ls -la desktop/dist || true
+            exit 1
+          fi
+          if [ ${#PORTABLE_MATCHES[@]} -eq 0 ]; then
+            echo "::error::Missing Portable EXE in desktop/dist/"
+            ls -la desktop/dist || true
+            exit 1
+          fi
+
+          SETUP_EXE="${SETUP_MATCHES[0]}"
+          PORTABLE_EXE="${PORTABLE_MATCHES[0]}"
+
+          if [ ! -f "$SETUP_EXE" ] || [ ! -s "$SETUP_EXE" ]; then
+            echo "::error::Setup EXE is invalid or empty: $SETUP_EXE"
+            exit 1
+          fi
+          if [ ! -f "$PORTABLE_EXE" ] || [ ! -s "$PORTABLE_EXE" ]; then
+            echo "::error::Portable EXE is invalid or empty: $PORTABLE_EXE"
+            exit 1
+          fi
+
+          echo "Verified Setup EXE: $SETUP_EXE ($(wc -c < "$SETUP_EXE") bytes)"
+          echo "Verified Portable EXE: $PORTABLE_EXE ($(wc -c < "$PORTABLE_EXE") bytes)"
+          echo "setup_exe=${SETUP_EXE}" >> "$GITHUB_OUTPUT"
+          echo "portable_exe=${PORTABLE_EXE}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: imbris-windows-exe
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+      - name: Prepare Windows release assets
+        id: prepare_release_assets
+        shell: bash
+        env:
+          SETUP_EXE: ${{ steps.verify_exe.outputs.setup_exe }}
+          PORTABLE_EXE: ${{ steps.verify_exe.outputs.portable_exe }}
+        run: |
+          set -euo pipefail
+          REPO_NAME="${GITHUB_REPOSITORY##*/}"
+          SANITIZED_REPO="$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
+          if [ -z "$SANITIZED_REPO" ]; then
+            SANITIZED_REPO="imbris-desktop"
+          fi
+
+          RELEASE_DIR="$(mktemp -d "${RUNNER_TEMP}/win-release-XXXXXX")"
+          SETUP_ASSET_NAME="${SANITIZED_REPO}-windows-setup-build-${GITHUB_RUN_NUMBER}.exe"
+          PORTABLE_ASSET_NAME="${SANITIZED_REPO}-windows-portable-build-${GITHUB_RUN_NUMBER}.exe"
+
+          SETUP_ASSET_PATH="${RELEASE_DIR}/${SETUP_ASSET_NAME}"
+          PORTABLE_ASSET_PATH="${RELEASE_DIR}/${PORTABLE_ASSET_NAME}"
+
+          cp "$SETUP_EXE" "$SETUP_ASSET_PATH"
+          cp "$PORTABLE_EXE" "$PORTABLE_ASSET_PATH"
+
+          echo "setup_asset_path=${SETUP_ASSET_PATH}" >> "$GITHUB_OUTPUT"
+          echo "setup_asset_name=${SETUP_ASSET_NAME}" >> "$GITHUB_OUTPUT"
+          echo "portable_asset_path=${PORTABLE_ASSET_PATH}" >> "$GITHUB_OUTPUT"
+          echo "portable_asset_name=${PORTABLE_ASSET_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish Windows EXEs to GitHub Releases
+        id: publish_release
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SETUP_ASSET_PATH: ${{ steps.prepare_release_assets.outputs.setup_asset_path }}
+          PORTABLE_ASSET_PATH: ${{ steps.prepare_release_assets.outputs.portable_asset_path }}
+        run: |
+          set -euo pipefail
+          gh --version
+          RELEASE_TAG="windows-exe-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="Windows EXE Build #${GITHUB_RUN_NUMBER}"
+          NOTES_FILE="$(mktemp "${RUNNER_TEMP}/win-release-notes-XXXXXX.md")"
+
+          printf '%s\n' \
+            "Automated Windows Desktop (.exe) build of Imbris Intelligence by GitHub Actions." \
+            "" \
+            "- **Setup Installer**: Installs Imbris Intelligence with Start Menu, Desktop shortcut, and \`imbris://\` login support" \
+            "- **Portable EXE**: Standalone Windows executable that runs directly without installation" \
+            "- **Workflow Run Number**: ${GITHUB_RUN_NUMBER}" \
+            "- **Source Commit SHA**: \`${GITHUB_SHA}\`" \
+            > "$NOTES_FILE"
+
+          gh release create "$RELEASE_TAG" "$SETUP_ASSET_PATH" "$PORTABLE_ASSET_PATH" \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file "$NOTES_FILE" \
+            --latest
+
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Report Windows EXE download result
+        if: always() && steps.prepare_release_assets.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_OUTCOME: ${{ steps.publish_release.outcome }}
+          RELEASE_TAG: ${{ steps.publish_release.outputs.release_tag }}
+          RELEASE_TITLE: ${{ steps.publish_release.outputs.release_title }}
+          SETUP_ASSET_NAME: ${{ steps.prepare_release_assets.outputs.setup_asset_name }}
+          PORTABLE_ASSET_NAME: ${{ steps.prepare_release_assets.outputs.portable_asset_name }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_OUTCOME" = "success" ] && [ -n "${RELEASE_TAG:-}" ]; then
+            RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
+            {
+              echo "### Windows EXE Release Published"
+              echo ""
+              echo "- **Release Title**: ${RELEASE_TITLE}"
+              echo "- **Release Tag**: \`${RELEASE_TAG}\`"
+              echo "- **Setup Installer**: \`${SETUP_ASSET_NAME}\`"
+              echo "- **Portable EXE**: \`${PORTABLE_ASSET_NAME}\`"
+              echo "- **Direct Release Page**: ${RELEASE_URL}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::GitHub Release publishing failed, but the imbris-windows-exe workflow artifact is available."
+          fi
