@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -42,6 +43,10 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String DEEP_LINK_SCHEME = "imbris";
     private static final String DEEP_LINK_HOST = "auth-callback";
+    private static final String CALLBACK_REDIRECT_URI = DEEP_LINK_SCHEME + "://" + DEEP_LINK_HOST;
+    private static final String PREFS_NAME = "imbris_native_prefs";
+    private static final String KEY_CACHE_EPOCH = "cache_epoch";
+    private static final int APP_CACHE_EPOCH = 2;
 
     private WebView webView;
     private SwipeRefreshLayout swipeRefresh;
@@ -207,11 +212,37 @@ public class MainActivity extends AppCompatActivity {
         webView.evaluateJavascript(script, null);
     }
 
+    private Uri normalizeAuthorizeUri(Uri uri) {
+        if (uri == null) return null;
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if (host != null && host.endsWith(".supabase.co")
+                && path != null && path.startsWith("/auth/v1/authorize")) {
+            String currentRedirect = uri.getQueryParameter("redirect_to");
+            if (currentRedirect == null || !currentRedirect.startsWith(CALLBACK_REDIRECT_URI)) {
+                Uri.Builder builder = uri.buildUpon().clearQuery();
+                for (String key : uri.getQueryParameterNames()) {
+                    if (!"redirect_to".equals(key)) {
+                        for (String val : uri.getQueryParameters(key)) {
+                            builder.appendQueryParameter(key, val);
+                        }
+                    }
+                }
+                builder.appendQueryParameter("redirect_to", CALLBACK_REDIRECT_URI);
+                return builder.build();
+            }
+        }
+        return uri;
+    }
+
     private void launchCustomAuthTab(String url) {
         if (url == null || url.trim().isEmpty()) {
             return;
         }
-        Uri uri = Uri.parse(url.trim());
+        Uri uri = normalizeAuthorizeUri(Uri.parse(url.trim()));
+        if (uri == null) {
+            return;
+        }
         String scheme = uri.getScheme();
         if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
             return;
@@ -247,6 +278,12 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.getInt(KEY_CACHE_EPOCH, 0) < APP_CACHE_EPOCH) {
+            webView.clearCache(true);
+            prefs.edit().putInt(KEY_CACHE_EPOCH, APP_CACHE_EPOCH).apply();
+        }
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);

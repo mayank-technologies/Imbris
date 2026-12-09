@@ -77,6 +77,7 @@ import { ArchiveView } from "./components/ArchiveView";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
+import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
 import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
@@ -5147,6 +5148,7 @@ export default function App() {
 
           {/* 3. Main Stage Content */}
           <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative">
+          <AndroidAppReturnBanner />
           <OfflineIndicator />
           
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
