@@ -32,7 +32,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.json.JSONObject;
 
@@ -46,10 +45,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String CALLBACK_REDIRECT_URI = DEEP_LINK_SCHEME + "://" + DEEP_LINK_HOST;
     private static final String PREFS_NAME = "imbris_native_prefs";
     private static final String KEY_CACHE_EPOCH = "cache_epoch";
-    private static final int APP_CACHE_EPOCH = 2;
+    private static final int APP_CACHE_EPOCH = 3;
 
     private WebView webView;
-    private SwipeRefreshLayout swipeRefresh;
     private ProgressBar loadingProgress;
     private LinearLayout offlineContainer;
     private boolean hasMainFrameError = false;
@@ -118,20 +116,12 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         webView = findViewById(R.id.imbris_webview);
-        swipeRefresh = findViewById(R.id.swipe_refresh);
         loadingProgress = findViewById(R.id.loading_progress);
         offlineContainer = findViewById(R.id.offline_container);
         Button retryButton = findViewById(R.id.retry_button);
 
         extractAuthCallbackFromIntent(getIntent());
         configureWebView();
-
-        swipeRefresh.setColorSchemeResources(R.color.imbris_accent);
-        swipeRefresh.setOnChildScrollUpCallback((parent, child) -> webView.getScrollY() > 0);
-        swipeRefresh.setOnRefreshListener(() -> {
-            hasMainFrameError = false;
-            webView.reload();
-        });
 
         retryButton.setOnClickListener(v -> {
             hasMainFrameError = false;
@@ -350,7 +340,6 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 webPageLoaded = true;
                 loadingProgress.setVisibility(View.GONE);
-                swipeRefresh.setRefreshing(false);
                 if (!hasMainFrameError) {
                     offlineContainer.setVisibility(View.GONE);
                     webView.setVisibility(View.VISIBLE);
@@ -366,7 +355,6 @@ public class MainActivity extends AppCompatActivity {
             ) {
                 if (request != null && request.isForMainFrame()) {
                     hasMainFrameError = true;
-                    swipeRefresh.setRefreshing(false);
                     loadingProgress.setVisibility(View.GONE);
                     webView.setVisibility(View.GONE);
                     offlineContainer.setVisibility(View.VISIBLE);

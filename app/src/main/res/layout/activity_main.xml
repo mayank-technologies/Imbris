@@ -5,18 +5,11 @@
     android:background="@color/imbris_navy"
     android:fitsSystemWindows="true">
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-        android:id="@+id/swipe_refresh"
+    <WebView
+        android:id="@+id/imbris_webview"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
-
-        <WebView
-            android:id="@+id/imbris_webview"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@color/imbris_navy" />
-
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        android:layout_height="match_parent"
+        android:background="@color/imbris_navy" />
 
     <ProgressBar
         android:id="@+id/loading_progress"
