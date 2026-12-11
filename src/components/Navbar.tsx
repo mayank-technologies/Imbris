@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Menu } from "lucide-react";
+import { Menu, PanelRight } from "lucide-react";
 import { ChatSession, UserProfile } from "../types";
 import { ConversationHeaderMenu } from "./ConversationHeaderMenu";
 import { isPremiumUser } from "../utils/premium";
@@ -28,6 +28,9 @@ interface NavbarProps {
   onDuplicateSession: (id: string) => void;
   onTitleDoubleClick?: () => void;
   onToggleSidebar?: () => void;
+  canvasArtifactCount?: number;
+  isCanvasOpen?: boolean;
+  onToggleCanvas?: () => void;
 }
 
 export function Navbar({
@@ -50,6 +53,9 @@ export function Navbar({
   onDuplicateSession,
   onTitleDoubleClick,
   onToggleSidebar,
+  canvasArtifactCount = 0,
+  isCanvasOpen = false,
+  onToggleCanvas,
 }: NavbarProps) {
   const headerTitle =
     currentView === "recently_deleted"
@@ -97,8 +103,27 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Right Zone: Upgrade -> 3-Dots -> Share */}
+      {/* Right Zone: Canvas Toggle (when artifacts exist) -> Upgrade -> 3-Dots */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {showConversationControls && canvasArtifactCount > 0 && onToggleCanvas && (
+          <button
+            type="button"
+            onClick={onToggleCanvas}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+              isCanvasOpen
+                ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
+            }`}
+            title={isCanvasOpen ? "Hide Canvas Workspace" : "Open Canvas Workspace"}
+            aria-label="Toggle Interactive Canvas"
+            id="navbar-canvas-toggle-btn"
+          >
+            <PanelRight className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Canvas</span>
+            <span className="font-mono text-[11px] opacity-80">{canvasArtifactCount}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onOpenPremium}

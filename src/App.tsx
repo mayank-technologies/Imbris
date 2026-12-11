@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, formatChatErrorMarkdown, getAuthHeaders, getSupabaseBearerToken, ChatResponsePayload, ProviderStatusSnapshot } from "./utils/safeFetch";
 import {
@@ -49,6 +49,7 @@ import {
   NexaEngineId,
   AIProviderPreference,
   SearchHistoryItem,
+  CanvasArtifact,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -62,6 +63,7 @@ import { AuthModal } from "./components/AuthModal";
 import { SettingsModal, SettingsSectionId } from "./components/SettingsModal";
 import { DocPreview } from "./components/DocPreview";
 import { MessageList } from "./components/MessageList";
+import { CanvasWorkspace } from "./components/CanvasWorkspace";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { StudyModeCenter } from "./components/StudyModeCenter";
 import { WritingAssistantCenter } from "./components/WritingAssistantCenter";
@@ -83,6 +85,11 @@ import { safeStorage, copyToClipboard } from "./utils/storage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
 import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
+import {
+  buildArtifactId,
+  extractArtifactsFromMessages,
+  isAutoOpenableArtifact,
+} from "./utils/canvasArtifacts";
 
 function isTransientOrErrorContent(content?: string): boolean {
   const trimmed = (content || "").trim();
@@ -2285,6 +2292,116 @@ export default function App() {
   }, [adminMetrics]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0] || ({ id: "", title: "", messages: [], mode: "general", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isPinned: false } as ChatSession);
+
+  // Interactive Code & Preview Canvas workspace state
+  const [isCanvasOpen, setIsCanvasOpen] = useState(false);
+  const [isCanvasExpanded, setIsCanvasExpanded] = useState(false);
+  const [activeCanvasArtifactId, setActiveCanvasArtifactId] = useState<string | null>(null);
+  const [canvasDrafts, setCanvasDrafts] = useState<Record<string, string>>({});
+  const prevBusyForCanvasRef = useRef(false);
+  const autoOpenedMsgIdsRef = useRef<Set<string>>(new Set());
+
+  const canvasArtifacts = useMemo(
+    () =>
+      extractArtifactsFromMessages(
+        activeSession.id,
+        activeSession.messages || [],
+        canvasDrafts
+      ),
+    [activeSession.id, activeSession.messages, canvasDrafts]
+  );
+
+  const activeCanvasArtifact = useMemo(() => {
+    if (canvasArtifacts.length === 0) return null;
+    if (activeCanvasArtifactId) {
+      const found = canvasArtifacts.find((a) => a.id === activeCanvasArtifactId);
+      if (found) return found;
+    }
+    return canvasArtifacts[canvasArtifacts.length - 1];
+  }, [canvasArtifacts, activeCanvasArtifactId]);
+
+  useEffect(() => {
+    setIsCanvasOpen(false);
+    setIsCanvasExpanded(false);
+    setActiveCanvasArtifactId(null);
+  }, [activeSession.id]);
+
+  // Auto-open on desktop (or advance active Canvas version) when an assistant turn completes with a runnable artifact
+  useEffect(() => {
+    const isBusyNow = isLoading || isGenerating;
+    const wasBusy = prevBusyForCanvasRef.current;
+    prevBusyForCanvasRef.current = isBusyNow;
+
+    if (!wasBusy || isBusyNow) return;
+    const msgs = activeSession.messages || [];
+    const latestAssistant = [...msgs]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.content);
+    if (!latestAssistant) return;
+    if (autoOpenedMsgIdsRef.current.has(latestAssistant.id)) return;
+    autoOpenedMsgIdsRef.current.add(latestAssistant.id);
+
+    const msgArtifacts = canvasArtifacts.filter(
+      (a) => a.messageId === latestAssistant.id
+    );
+    if (msgArtifacts.length === 0) return;
+
+    const preferredArtifact =
+      msgArtifacts.find((a) => isAutoOpenableArtifact(a.language, a.code)) ||
+      msgArtifacts[msgArtifacts.length - 1];
+
+    if (isCanvasOpen) {
+      setActiveCanvasArtifactId(preferredArtifact.id);
+      return;
+    }
+
+    if (
+      typeof window !== "undefined" &&
+      window.innerWidth >= 1024 &&
+      isAutoOpenableArtifact(preferredArtifact.language, preferredArtifact.code)
+    ) {
+      setActiveCanvasArtifactId(preferredArtifact.id);
+      setIsCanvasOpen(true);
+    }
+  }, [isLoading, isGenerating, activeSession.messages, canvasArtifacts, isCanvasOpen]);
+
+  const handleOpenCanvasFromMessage = useCallback(
+    ({ messageId, blockIndex }: { messageId: string; blockIndex: number }) => {
+      setActiveCanvasArtifactId(buildArtifactId(messageId, blockIndex));
+      setIsCanvasOpen(true);
+    },
+    []
+  );
+
+  const handleUpdateCanvasCode = useCallback(
+    (artifactId: string, nextCode: string) => {
+      setCanvasDrafts((prev) => ({ ...prev, [artifactId]: nextCode }));
+    },
+    []
+  );
+
+  const handleResetCanvasCode = useCallback((artifactId: string) => {
+    setCanvasDrafts((prev) => {
+      const next = { ...prev };
+      delete next[artifactId];
+      return next;
+    });
+  }, []);
+
+  const handleToggleNavbarCanvas = useCallback(() => {
+    if (isCanvasOpen) {
+      setIsCanvasOpen(false);
+      setIsCanvasExpanded(false);
+    } else if (canvasArtifacts.length > 0) {
+      if (
+        !activeCanvasArtifactId ||
+        !canvasArtifacts.some((a) => a.id === activeCanvasArtifactId)
+      ) {
+        setActiveCanvasArtifactId(canvasArtifacts[canvasArtifacts.length - 1].id);
+      }
+      setIsCanvasOpen(true);
+    }
+  }, [isCanvasOpen, canvasArtifacts, activeCanvasArtifactId]);
 
   // Auto-repair activeSessionId if out of sync with sessions list
   useEffect(() => {
@@ -4954,6 +5071,18 @@ export default function App() {
     }
   };
 
+  const handleRequestCanvasAiEdit = (artifact: CanvasArtifact, instruction: string) => {
+    const langTag = artifact.rawLanguage || artifact.language;
+    const contextualPrompt = `Update the "${artifact.title}" (${langTag}) Canvas code below according to this request:\n${instruction}\n\nReturn the complete updated runnable code in a single \`\`\`${langTag} fenced code block.\n\n\`\`\`${langTag}\n${artifact.code}\n\`\`\``;
+    handleChatSubmit(contextualPrompt);
+  };
+
+  const handleRequestCanvasAiFix = (artifact: CanvasArtifact, errorMessage: string) => {
+    const langTag = artifact.rawLanguage || artifact.language;
+    const fixPrompt = `Fix the runtime error in "${artifact.title}" (${langTag}):\nError: ${errorMessage}\n\nReturn the complete fixed runnable code in a single \`\`\`${langTag} fenced code block.\n\n\`\`\`${langTag}\n${artifact.code}\n\`\`\``;
+    handleChatSubmit(fixPrompt);
+  };
+
   // Render Splash Screen on Arrival
   if (showSplash) {
     return <SplashScreen onComplete={() => setSplashTimerDone(true)} />;
@@ -5160,6 +5289,9 @@ export default function App() {
               }
             }}
             onToggleSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+            canvasArtifactCount={canvasArtifacts.length}
+            isCanvasOpen={isCanvasOpen}
+            onToggleCanvas={handleToggleNavbarCanvas}
           />
 
           {/* 3. Main Stage Content */}
@@ -5211,7 +5343,16 @@ export default function App() {
               }}
             />
           ) : (
-            <>
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
+              <div
+                className={`min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden relative ${
+                  isCanvasOpen && activeCanvasArtifact
+                    ? isCanvasExpanded
+                      ? "lg:hidden"
+                      : "lg:flex-none lg:w-[46%] xl:w-[45%] lg:border-r lg:border-slate-200 dark:lg:border-slate-800"
+                    : ""
+                }`}
+              >
               {/* Chat thread feed section */}
               <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
             {activeSession.messages.length === 0 ? (
@@ -5291,6 +5432,9 @@ export default function App() {
                     userName={user.fullName}
                     isFocusMode={isFocusMode}
                     onToggleFocusMode={() => setIsFocusMode(!isFocusMode)}
+                    activeCanvasArtifactId={activeCanvasArtifact?.id || null}
+                    isCanvasOpen={isCanvasOpen}
+                    onOpenCanvas={handleOpenCanvasFromMessage}
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />
@@ -5869,7 +6013,57 @@ export default function App() {
 
             </div>
           </div>
-          </>
+              </div>
+
+              {/* Desktop Split-Pane Canvas Workspace */}
+              {isCanvasOpen && activeCanvasArtifact && (
+                <aside className="hidden lg:flex lg:flex-col flex-1 min-w-0 min-h-0 h-full overflow-hidden">
+                  <CanvasWorkspace
+                    artifact={activeCanvasArtifact}
+                    artifacts={canvasArtifacts}
+                    theme={settings.theme}
+                    isExpanded={isCanvasExpanded}
+                    isBusy={isLoading || isGenerating}
+                    onSelectArtifact={setActiveCanvasArtifactId}
+                    onUpdateCode={handleUpdateCanvasCode}
+                    onResetCode={handleResetCanvasCode}
+                    onToggleExpand={() => setIsCanvasExpanded((prev) => !prev)}
+                    onClose={() => {
+                      setIsCanvasOpen(false);
+                      setIsCanvasExpanded(false);
+                    }}
+                    onRequestAiEdit={handleRequestCanvasAiEdit}
+                    onRequestAiFix={handleRequestCanvasAiFix}
+                  />
+                </aside>
+              )}
+
+              {/* Mobile & Tablet (< lg) Full-Height Canvas Sheet */}
+              {isCanvasOpen && activeCanvasArtifact && (
+                <div
+                  className="fixed inset-0 z-50 lg:hidden flex flex-col bg-white dark:bg-[#0e1628]"
+                  style={{ paddingTop: "env(safe-area-inset-top)" }}
+                >
+                  <CanvasWorkspace
+                    artifact={activeCanvasArtifact}
+                    artifacts={canvasArtifacts}
+                    theme={settings.theme}
+                    isExpanded={false}
+                    isBusy={isLoading || isGenerating}
+                    onSelectArtifact={setActiveCanvasArtifactId}
+                    onUpdateCode={handleUpdateCanvasCode}
+                    onResetCode={handleResetCanvasCode}
+                    onToggleExpand={() => {}}
+                    onClose={() => {
+                      setIsCanvasOpen(false);
+                      setIsCanvasExpanded(false);
+                    }}
+                    onRequestAiEdit={handleRequestCanvasAiEdit}
+                    onRequestAiFix={handleRequestCanvasAiFix}
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {/* Premium Undo Toast Notification */}

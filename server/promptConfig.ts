@@ -71,7 +71,9 @@ CODING & TECHNICAL CRAFT:
   sections.push(
     `FORMATTING & COPY-PASTE RULES:
 - If the user asks for copy-paste / copyable format ("copy paste format me do", "copyable format", "code block me do", "copy karne layak do"), place ONLY the requested content cleanly inside a Markdown fenced code block (\`\`\`) without extra greeting or chatter; if they specify "sirf copy paste format", output only the code block.
-- Format code, SQL, JSON, HTML, CSS, CSV, and prompts inside language-tagged Markdown code blocks. Use clean Markdown tables for structured comparisons.`
+- Format code, SQL, JSON, HTML, CSS, CSV, and prompts inside language-tagged Markdown code blocks. Use clean Markdown tables for structured comparisons.
+- When the user asks to build or design an interactive web page, tool, calculator, dashboard, UI component, diagram, or graphic (unless they specifically request separate files), prefer a clean, self-contained runnable single fenced code block (\`\`\`html with inline CSS/JS, \`\`\`jsx/tsx single React component with a default export or \`App\`, \`\`\`svg, or \`\`\`mermaid) so it renders cleanly in the live Canvas preview on the first try.
+- For interactive HTML/JS tools (especially calculators, converters, and widgets): attach event listeners cleanly via \`addEventListener\` or keep inline handlers in global scope, never use naive unanchored regex replacements (such as \`/e/g\`) that corrupt \`Math.*\` identifiers or scientific notation, always use word-boundary token replacements (\`\\b...\\b\`) or a proper parser, avoid \`alert()\`, \`confirm()\`, or \`prompt()\`, and wrap any \`localStorage\` calls in \`try/catch\` with an in-memory fallback.`
   );
 
   if (opts.isQuizRequest) {

@@ -1,0 +1,1093 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { CanvasArtifact, CanvasLanguage, Message } from "../types";
+
+export interface ParsedCodeBlock {
+  blockIndex: number;
+  rawLanguage: string;
+  language: CanvasLanguage | null;
+  code: string;
+}
+
+const PREVIEWABLE_LANGUAGE_MAP: Record<string, CanvasLanguage> = {
+  html: "html",
+  htm: "html",
+  xhtml: "html",
+  jsx: "react",
+  tsx: "react",
+  react: "react",
+  svg: "svg",
+  mermaid: "mermaid",
+  js: "javascript",
+  javascript: "javascript",
+  mjs: "javascript",
+  css: "css",
+  scss: "css",
+  md: "markdown",
+  markdown: "markdown",
+};
+
+export function normalizeCanvasLanguage(
+  rawLang: string,
+  code?: string
+): CanvasLanguage | null {
+  const cleaned = (rawLang || "").trim().toLowerCase();
+  if (cleaned && PREVIEWABLE_LANGUAGE_MAP[cleaned]) {
+    return PREVIEWABLE_LANGUAGE_MAP[cleaned];
+  }
+
+  const snippet = (code || "").trim();
+  if (!snippet) return null;
+
+  if ((cleaned === "xml" || !cleaned) && /^<svg[\s>]/i.test(snippet)) {
+    return "svg";
+  }
+
+  if (
+    !cleaned &&
+    (/<!doctype\s+html/i.test(snippet) || /^<html[\s>]/i.test(snippet))
+  ) {
+    return "html";
+  }
+
+  return null;
+}
+
+export function isPreviewableLanguage(rawLang: string, code?: string): boolean {
+  return normalizeCanvasLanguage(rawLang, code) !== null;
+}
+
+export function isAutoOpenableArtifact(
+  language: CanvasLanguage,
+  code: string
+): boolean {
+  const trimmed = (code || "").trim();
+  if (!trimmed || trimmed.length < 40) return false;
+
+  switch (language) {
+    case "html":
+      return (
+        /<!doctype\s+html/i.test(trimmed) ||
+        /<html[\s>]/i.test(trimmed) ||
+        /<body[\s>]/i.test(trimmed) ||
+        (/<(div|section|main|header|form|canvas|table)[\s>]/i.test(trimmed) &&
+          trimmed.split("\n").length >= 8)
+      );
+    case "react":
+      return (
+        /export\s+default\s+/i.test(trimmed) ||
+        /function\s+[A-Z][A-Za-z0-9_]*/.test(trimmed) ||
+        /const\s+[A-Z][A-Za-z0-9_]*\s*=/.test(trimmed)
+      ) && /return\s*\(?[\s\S]*</.test(trimmed);
+    case "svg":
+      return /<svg[\s>]/i.test(trimmed) && trimmed.includes("</svg>");
+    case "mermaid":
+      return /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph)\b/im.test(
+        trimmed
+      );
+    default:
+      return false;
+  }
+}
+
+export function getCanvasLanguageLabel(language: CanvasLanguage): string {
+  switch (language) {
+    case "html":
+      return "HTML";
+    case "react":
+      return "React";
+    case "svg":
+      return "SVG";
+    case "mermaid":
+      return "Mermaid";
+    case "javascript":
+      return "JavaScript";
+    case "css":
+      return "CSS";
+    case "markdown":
+      return "Markdown";
+  }
+}
+
+export function getArtifactFileExtension(language: CanvasLanguage): string {
+  switch (language) {
+    case "html":
+      return "html";
+    case "react":
+      return "tsx";
+    case "svg":
+      return "svg";
+    case "mermaid":
+      return "mmd";
+    case "javascript":
+      return "js";
+    case "css":
+      return "css";
+    case "markdown":
+      return "md";
+  }
+}
+
+export function extractArtifactTitle(
+  code: string,
+  language: CanvasLanguage,
+  fallbackNumber: number
+): string {
+  const trimmed = (code || "").trim();
+
+  if (language === "html") {
+    const titleMatch = trimmed.match(/<title[^>]*>([^<\n]{1,60})<\/title>/i);
+    if (titleMatch?.[1]?.trim()) return titleMatch[1].trim();
+    const h1Match = trimmed.match(/<h1[^>]*>([^<\n]{1,60})<\/h1>/i);
+    if (h1Match?.[1]?.trim()) return h1Match[1].trim();
+  }
+
+  if (language === "react") {
+    const fnMatch = trimmed.match(
+      /(?:export\s+default\s+)?function\s+([A-Z][A-Za-z0-9_]*)/
+    );
+    if (fnMatch?.[1]) return fnMatch[1];
+    const constMatch = trimmed.match(/const\s+([A-Z][A-Za-z0-9_]*)\s*=/);
+    if (constMatch?.[1]) return constMatch[1];
+  }
+
+  if (language === "svg") {
+    const svgTitleMatch = trimmed.match(/<title[^>]*>([^<\n]{1,50})<\/title>/i);
+    if (svgTitleMatch?.[1]?.trim()) return svgTitleMatch[1].trim();
+    const ariaMatch = trimmed.match(/aria-label=["']([^"']{1,50})["']/i);
+    if (ariaMatch?.[1]?.trim()) return ariaMatch[1].trim();
+    return `Vector Graphic ${fallbackNumber}`;
+  }
+
+  if (language === "mermaid") {
+    const titleLine = trimmed.match(/^\s*title\s+(.{1,50})$/im);
+    if (titleLine?.[1]?.trim()) return titleLine[1].trim();
+    return `Architecture Diagram ${fallbackNumber}`;
+  }
+
+  if (language === "markdown") {
+    const h1Line = trimmed.match(/^#\s+(.{1,60})$/m);
+    if (h1Line?.[1]?.trim()) return h1Line[1].trim();
+  }
+
+  const label = getCanvasLanguageLabel(language);
+  return `${label} Preview ${fallbackNumber}`;
+}
+
+export function sanitizeArtifactFilename(
+  title: string,
+  language: CanvasLanguage
+): string {
+  const ext = getArtifactFileExtension(language);
+  const slug = (title || "imbris-artifact")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `${slug || "imbris-artifact"}.${ext}`;
+}
+
+/**
+ * Parses fenced code blocks in the exact order ReactMarkdown encounters block code nodes
+ * (language-tagged fences or multi-line fenced blocks).
+ */
+export function parseMarkdownCodeBlocks(content: string): ParsedCodeBlock[] {
+  if (!content) return [];
+  const lines = content.split(/\r?\n/);
+  const blocks: ParsedCodeBlock[] = [];
+
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+  let rawLang = "";
+  let buffer: string[] = [];
+  let blockIndex = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    if (!inFence) {
+      const openMatch = line.match(/^\s{0,3}(`{3,}|~{3,})([^\s`~]*)/);
+      if (openMatch) {
+        inFence = true;
+        fenceChar = openMatch[1][0];
+        fenceLen = openMatch[1].length;
+        rawLang = (openMatch[2] || "").trim();
+        buffer = [];
+      }
+      continue;
+    }
+
+    const closePattern = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
+    if (closePattern.test(line)) {
+      const code = buffer.join("\n");
+      const hasNewline = buffer.length > 1;
+      if (rawLang || hasNewline) {
+        blocks.push({
+          blockIndex,
+          rawLanguage: rawLang,
+          language: normalizeCanvasLanguage(rawLang, code),
+          code,
+        });
+        blockIndex += 1;
+      }
+      inFence = false;
+      fenceChar = "";
+      fenceLen = 0;
+      rawLang = "";
+      buffer = [];
+    } else {
+      buffer.push(line);
+    }
+  }
+
+  // Support trailing unclosed fence during live token streaming
+  if (inFence && buffer.length > 0) {
+    const code = buffer.join("\n");
+    if (rawLang || buffer.length > 1) {
+      blocks.push({
+        blockIndex,
+        rawLanguage: rawLang,
+        language: normalizeCanvasLanguage(rawLang, code),
+        code,
+      });
+    }
+  }
+
+  return blocks;
+}
+
+export function buildArtifactId(messageId: string, blockIndex: number): string {
+  return `${messageId}::${blockIndex}`;
+}
+
+export function extractArtifactsFromMessages(
+  sessionId: string,
+  messages: Message[],
+  drafts: Record<string, string> = {}
+): CanvasArtifact[] {
+  const artifacts: CanvasArtifact[] = [];
+  let versionCounter = 1;
+
+  for (const msg of messages) {
+    if (msg.role !== "assistant" || !msg.content) continue;
+    const blocks = parseMarkdownCodeBlocks(msg.content);
+
+    for (const block of blocks) {
+      if (!block.language) continue;
+      const id = buildArtifactId(msg.id, block.blockIndex);
+      const effectiveCode =
+        typeof drafts[id] === "string" ? drafts[id] : block.code;
+
+      artifacts.push({
+        id,
+        sessionId,
+        messageId: msg.id,
+        blockIndex: block.blockIndex,
+        version: versionCounter,
+        title: extractArtifactTitle(
+          effectiveCode,
+          block.language,
+          versionCounter
+        ),
+        language: block.language,
+        rawLanguage: block.rawLanguage || block.language,
+        originalCode: block.code,
+        code: effectiveCode,
+        createdAt: msg.timestamp || "",
+      });
+      versionCounter += 1;
+    }
+  }
+
+  return artifacts;
+}
+
+function escapeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function buildBridgeScript(instanceId: string): string {
+  return `<script>
+(function() {
+  var INSTANCE_ID = ${escapeJsonForScript(instanceId)};
+  function postToHost(type, payload) {
+    try {
+      window.parent.postMessage(Object.assign({
+        source: "imbris-canvas-preview",
+        instanceId: INSTANCE_ID,
+        type: type
+      }, payload || {}), "*");
+    } catch (_) {}
+  }
+
+  // Safe per-frame in-memory storage polyfill for opaque sandboxed iframes
+  function createMemoryStorage() {
+    var store = new Map();
+    return {
+      getItem: function(key) {
+        var k = String(key);
+        return store.has(k) ? store.get(k) : null;
+      },
+      setItem: function(key, value) {
+        store.set(String(key), String(value));
+      },
+      removeItem: function(key) {
+        store.delete(String(key));
+      },
+      clear: function() {
+        store.clear();
+      },
+      key: function(index) {
+        var keys = Array.from(store.keys());
+        return index >= 0 && index < keys.length ? keys[index] : null;
+      },
+      get length() {
+        return store.size;
+      }
+    };
+  }
+
+  ["localStorage", "sessionStorage"].forEach(function(prop) {
+    var needsPolyfill = false;
+    try {
+      var testStore = window[prop];
+      if (!testStore) {
+        needsPolyfill = true;
+      } else {
+        testStore.setItem("__imbris_probe__", "1");
+        testStore.removeItem("__imbris_probe__");
+      }
+    } catch (_) {
+      needsPolyfill = true;
+    }
+    if (needsPolyfill) {
+      var mem = createMemoryStorage();
+      try {
+        Object.defineProperty(window, prop, {
+          configurable: true,
+          enumerable: true,
+          get: function() { return mem; }
+        });
+      } catch (_) {
+        try {
+          Object.defineProperty(Window.prototype, prop, {
+            configurable: true,
+            enumerable: true,
+            get: function() { return mem; }
+          });
+        } catch (_) {}
+      }
+    }
+  });
+
+  // Safe non-blocking modal fallbacks inside sandboxed frames
+  try {
+    var nativeAlert = window.alert;
+    window.alert = function(msg) {
+      try { console.log("[Preview Alert]", msg); } catch (_) {}
+      try { if (nativeAlert && false) nativeAlert(msg); } catch (_) {}
+    };
+    window.confirm = function(msg) {
+      try { console.log("[Preview Confirm]", msg); } catch (_) {}
+      return true;
+    };
+    window.prompt = function(_msg, defVal) {
+      return defVal !== undefined ? String(defVal) : "";
+    };
+  } catch (_) {}
+
+  function formatErrorArg(arg) {
+    if (arg instanceof Error) return arg.message || String(arg);
+    if (arg && typeof arg === "object" && typeof arg.message === "string") {
+      return arg.message || String(arg);
+    }
+    if (typeof arg === "string") return arg;
+    try { return JSON.stringify(arg); } catch (_) { return String(arg); }
+  }
+
+  try {
+    var origConsoleError = console.error;
+    console.error = function() {
+      try {
+        var args = Array.prototype.slice.call(arguments);
+        var text = args.map(formatErrorArg).join(" ").trim();
+        if (text) {
+          postToHost("error", { message: text.slice(0, 320) });
+        }
+      } catch (_) {}
+      if (origConsoleError) {
+        origConsoleError.apply(console, arguments);
+      }
+    };
+  } catch (_) {}
+
+  window.addEventListener("error", function(event) {
+    var msg = event && event.message ? String(event.message) : "Runtime error in preview";
+    var line = event && event.lineno ? Number(event.lineno) : undefined;
+    postToHost("error", { message: msg, line: line });
+  });
+  window.addEventListener("unhandledrejection", function(event) {
+    var reason = event && event.reason ? (event.reason.message || String(event.reason)) : "Unhandled promise rejection";
+    postToHost("error", { message: reason });
+  });
+  window.__IMBRIS_POST__ = postToHost;
+  window.addEventListener("DOMContentLoaded", function() {
+    postToHost("ready", {});
+  });
+})();
+</script>`;
+}
+
+function resolveBackdropColors(
+  theme: "light" | "dark",
+  backdrop: "auto" | "light" | "dark"
+): { isDark: boolean; bg: string; fg: string; muted: string; border: string } {
+  const isDark = backdrop === "auto" ? theme === "dark" : backdrop === "dark";
+  return isDark
+    ? {
+        isDark: true,
+        bg: "#0e1628",
+        fg: "#e2e8f0",
+        muted: "#94a3b8",
+        border: "#1e293b",
+      }
+    : {
+        isDark: false,
+        bg: "#ffffff",
+        fg: "#0f172a",
+        muted: "#64748b",
+        border: "#e2e8f0",
+      };
+}
+
+function sanitizeSvgMarkup(rawSvg: string): string {
+  return rawSvg
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderMarkdownSafeHtml(md: string): string {
+  const lines = md.split(/\r?\n/);
+  const out: string[] = [];
+  let inCode = false;
+  let codeLines: string[] = [];
+
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      if (!inCode) {
+        inCode = true;
+        codeLines = [];
+      } else {
+        out.push(
+          `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`
+        );
+        inCode = false;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+
+    const trimmed = line.trim();
+    if (!trimmed) {
+      out.push("");
+      continue;
+    }
+    if (/^###\s+/.test(trimmed)) {
+      out.push(`<h3>${escapeHtml(trimmed.replace(/^###\s+/, ""))}</h3>`);
+    } else if (/^##\s+/.test(trimmed)) {
+      out.push(`<h2>${escapeHtml(trimmed.replace(/^##\s+/, ""))}</h2>`);
+    } else if (/^#\s+/.test(trimmed)) {
+      out.push(`<h1>${escapeHtml(trimmed.replace(/^#\s+/, ""))}</h1>`);
+    } else if (/^[-*]\s+/.test(trimmed)) {
+      out.push(`<li>${escapeHtml(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
+    } else if (/^>\s+/.test(trimmed)) {
+      out.push(`<blockquote>${escapeHtml(trimmed.replace(/^>\s+/, ""))}</blockquote>`);
+    } else {
+      const formatted = escapeHtml(trimmed)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+      out.push(`<p>${formatted}</p>`);
+    }
+  }
+
+  return out.join("\n");
+}
+
+export interface BuildPreviewOptions {
+  code: string;
+  language: CanvasLanguage;
+  theme: "light" | "dark";
+  backdrop: "auto" | "light" | "dark";
+  instanceId: string;
+}
+
+/**
+ * Generates an isolated HTML document intended strictly for
+ * `<iframe sandbox="allow-scripts">` (never paired with `allow-same-origin`).
+ */
+export function buildSandboxedPreviewHtml({
+  code,
+  language,
+  theme,
+  backdrop,
+  instanceId,
+}: BuildPreviewOptions): string {
+  const palette = resolveBackdropColors(theme, backdrop);
+  const bridgeScript = buildBridgeScript(instanceId);
+
+  if (language === "html") {
+    const trimmed = code.trim();
+    const isFullDoc =
+      /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
+
+    if (isFullDoc) {
+      if (/<head[^>]*>/i.test(code)) {
+        return code.replace(/<head[^>]*>/i, (m) => `${m}\n${bridgeScript}`);
+      }
+      if (/<html[^>]*>/i.test(code)) {
+        return code.replace(
+          /<html[^>]*>/i,
+          (m) => `${m}\n<head>${bridgeScript}</head>`
+        );
+      }
+      return `${bridgeScript}\n${code}`;
+    }
+
+    const usesTailwindClasses =
+      /\bclass(Name)?=["'][^"']*(flex|grid|bg-|text-|p-|px-|py-|m-|rounded|border)/i.test(
+        code
+      );
+
+    return `<!doctype html>
+<html lang="en"${palette.isDark ? ' class="dark"' : ""}>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  ${
+    usesTailwindClasses
+      ? '<script src="https://cdn.tailwindcss.com"></script><script>tailwind.config={darkMode:"class"};</script>'
+      : ""
+  }
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: ${palette.bg};
+      color: ${palette.fg};
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+${code}
+</body>
+</html>`;
+  }
+
+  if (language === "svg") {
+    const safeSvg = sanitizeSvgMarkup(code);
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100vh;
+      background: ${palette.bg};
+      background-image: radial-gradient(${palette.border} 1px, transparent 1px);
+      background-size: 16px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .svg-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: calc(100vh - 48px);
+    }
+    svg {
+      max-width: 100%;
+      max-height: calc(100vh - 48px);
+      height: auto;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="svg-stage">${safeSvg}</div>
+</body>
+</html>`;
+  }
+
+  if (language === "css") {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <style id="__user_css"></style>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: ${palette.bg};
+      color: ${palette.fg};
+    }
+    .demo-shell { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+    .demo-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .demo-card { padding: 18px; border: 1px solid ${palette.border}; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="demo-shell">
+    <header class="header demo-card">
+      <h1>CSS Live Style Preview</h1>
+      <p>Sample heading, paragraph, buttons, cards, and inputs rendered with your stylesheet.</p>
+    </header>
+    <div class="demo-row">
+      <button class="btn button primary" type="button">Primary Button</button>
+      <button class="btn button secondary" type="button">Secondary Action</button>
+      <a href="#preview" class="link">Sample Link</a>
+    </div>
+    <div class="card demo-card">
+      <h2>Card Component</h2>
+      <p>Body text inside a container with semantic classes like <code>.card</code>, <code>.btn</code>, and <code>.badge</code>.</p>
+      <span class="badge tag">Status Tag</span>
+    </div>
+    <form class="form demo-card" onsubmit="event.preventDefault()">
+      <label for="demo-input">Input Field</label><br/>
+      <input id="demo-input" class="input" type="text" value="Imbris Preview" style="margin-top:6px;padding:8px 10px;" />
+    </form>
+  </div>
+  <script id="__imbris_css_payload" type="application/json">${escapeJsonForScript(code)}</script>
+  <script>
+    document.getElementById("__user_css").textContent = JSON.parse(document.getElementById("__imbris_css_payload").textContent);
+  </script>
+</body>
+</html>`;
+  }
+
+  if (language === "javascript") {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: ${palette.bg};
+      color: ${palette.fg};
+      display: grid;
+      gap: 16px;
+    }
+    #app:empty { display: none; }
+    .console-panel {
+      border: 1px solid ${palette.border};
+      border-radius: 10px;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .console-head {
+      padding: 8px 12px;
+      border-bottom: 1px solid ${palette.border};
+      color: ${palette.muted};
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .console-log {
+      padding: 10px 12px;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: grid;
+      gap: 6px;
+    }
+    .log-row {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid ${palette.border};
+    }
+    .log-err { color: #dc2626; border-color: rgba(220, 38, 38, 0.35); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="console-panel">
+    <div class="console-head">Console Output</div>
+    <div id="__console_out" class="console-log"></div>
+  </div>
+  <script id="__imbris_js_payload" type="application/json">${escapeJsonForScript(code)}</script>
+  <script>
+    (function() {
+      var out = document.getElementById("__console_out");
+      function appendRow(kind, args) {
+        var row = document.createElement("div");
+        row.className = "log-row" + (kind === "error" ? " log-err" : "");
+        row.textContent = Array.prototype.slice.call(args).map(function(a) {
+          if (typeof a === "string") return a;
+          try { return JSON.stringify(a, null, 2); } catch (_) { return String(a); }
+        }).join(" ");
+        out.appendChild(row);
+      }
+      var origLog = console.log;
+      var origWarn = console.warn;
+      var origError = console.error;
+      console.log = function() { appendRow("log", arguments); origLog.apply(console, arguments); };
+      console.warn = function() { appendRow("warn", arguments); origWarn.apply(console, arguments); };
+      console.error = function() { appendRow("error", arguments); origError.apply(console, arguments); };
+      try {
+        var source = JSON.parse(document.getElementById("__imbris_js_payload").textContent);
+        var fn = new Function(source);
+        var result = fn();
+        if (result !== undefined && out.children.length === 0) {
+          appendRow("log", [result]);
+        } else if (out.children.length === 0 && !document.getElementById("app").innerHTML.trim()) {
+          appendRow("log", ["Script executed successfully (no console output)."]);
+        }
+      } catch (err) {
+        appendRow("error", [err && err.message ? err.message : String(err)]);
+        if (window.__IMBRIS_POST__) {
+          window.__IMBRIS_POST__("error", { message: err && err.message ? err.message : String(err) });
+        }
+      }
+    })();
+  </script>
+</body>
+</html>`;
+  }
+
+  if (language === "mermaid") {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100vh;
+      background: ${palette.bg};
+      color: ${palette.fg};
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #diagram-stage {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+    }
+    #diagram-stage svg {
+      max-width: 100%;
+      height: auto;
+    }
+    .status-note {
+      font-size: 13px;
+      color: ${palette.muted};
+      text-align: center;
+      max-width: 420px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="diagram-stage"><div class="status-note">Rendering Mermaid diagram...</div></div>
+  <script id="__imbris_mermaid_payload" type="application/json">${escapeJsonForScript(code)}</script>
+  <script type="module">
+    var stage = document.getElementById("diagram-stage");
+    var source = JSON.parse(document.getElementById("__imbris_mermaid_payload").textContent);
+    var timeoutId = setTimeout(function() {
+      if (stage && stage.textContent.indexOf("Rendering Mermaid diagram") !== -1) {
+        var msg = "Mermaid renderer could not load (check internet connection).";
+        stage.innerHTML = '<div class="status-note">' + msg + '</div>';
+        if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("error", { message: msg });
+      }
+    }, 8000);
+    try {
+      const mod = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
+      clearTimeout(timeoutId);
+      const mermaid = mod.default;
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: ${palette.isDark ? '"dark"' : '"default"'},
+      });
+      const out = await mermaid.render("imbris-mmd-" + Date.now(), source);
+      stage.innerHTML = out.svg;
+      if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("ready", {});
+    } catch (err) {
+      clearTimeout(timeoutId);
+      var msg = (err && err.message) ? err.message : "Failed to render Mermaid diagram.";
+      stage.innerHTML = '<div class="status-note">Diagram error: ' + String(msg).replace(/</g, "&lt;") + '</div>';
+      if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("error", { message: msg });
+    }
+  </script>
+</body>
+</html>`;
+  }
+
+  if (language === "react") {
+    return `<!doctype html>
+<html lang="en"${palette.isDark ? ' class="dark"' : ""}>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: ${palette.bg};
+      color: ${palette.fg};
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .runtime-msg {
+      padding: 20px;
+      font-size: 13px;
+      color: ${palette.muted};
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="runtime-msg">Loading React preview runtime...</div></div>
+  <script id="__imbris_react_payload" type="application/json">${escapeJsonForScript(code)}</script>
+  <script>
+    (function() {
+      var rootEl = document.getElementById("root");
+      function fail(msg) {
+        rootEl.innerHTML = '<div class="runtime-msg" style="color:#dc2626;">' + String(msg).replace(/</g, "&lt;") + '</div>';
+        if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("error", { message: String(msg) });
+      }
+      if (!window.React || !window.ReactDOM || !window.Babel) {
+        fail("React/JSX preview runtime requires internet access to load browser libraries. Standard HTML, CSS, JavaScript, and SVG work offline.");
+        return;
+      }
+
+      var raw = JSON.parse(document.getElementById("__imbris_react_payload").textContent);
+
+      // Lightweight proxy creating clean inline vector icons if code imports from lucide-react
+      var iconProxy = new Proxy({}, {
+        get: function(_, prop) {
+          return function FallbackIcon(props) {
+            var cls = (props && props.className) ? props.className : "w-4 h-4 inline-block";
+            return React.createElement("svg", {
+              viewBox: "0 0 24 24",
+              fill: "none",
+              stroke: "currentColor",
+              strokeWidth: 2,
+              strokeLinecap: "round",
+              strokeLinejoin: "round",
+              className: cls,
+              width: (props && props.size) || 16,
+              height: (props && props.size) || 16,
+              "aria-label": String(prop)
+            }, React.createElement("circle", { cx: 12, cy: 12, r: 9 }), React.createElement("path", { d: "M12 8v4l2.5 2.5" }));
+          };
+        }
+      });
+
+      // Normalize ES module imports/exports into browser-runnable snippet
+      var prepared = raw
+        .replace(/^\\s*import\\s+[^;]*?from\\s+['"]lucide-react['"];?\\s*$/gm, function(line) {
+          var named = line.match(/\\{([^}]+)\\}/);
+          if (!named) return "";
+          var parts = named[1].split(",").map(function(p) { return p.trim(); }).filter(Boolean);
+          return parts.map(function(p) {
+            var segs = p.split(/\\s+as\\s+/);
+            var local = (segs[1] || segs[0]).trim();
+            return "const " + local + " = __imbrisIcons[" + JSON.stringify(segs[0].trim()) + "];";
+          }).join("\\n");
+        })
+        .replace(/^\\s*import\\s+[^;]*?from\\s+['"][^'"]+['"];?\\s*$/gm, "")
+        .replace(/^\\s*import\\s+['"][^'"]+['"];?\\s*$/gm, "");
+
+      var exportDefaultFn = prepared.match(/export\\s+default\\s+function\\s+([A-Za-z0-9_]+)/);
+      var exportDefaultIdent = prepared.match(/export\\s+default\\s+([A-Za-z0-9_]+)\\s*;?/);
+
+      prepared = prepared
+        .replace(/export\\s+default\\s+function\\s*\\(/g, "const __ImbrisDefaultExport = function(")
+        .replace(/export\\s+default\\s+function\\s+([A-Za-z0-9_]+)/g, "function $1")
+        .replace(/export\\s+default\\s+class\\s+([A-Za-z0-9_]+)/g, "class $1")
+        .replace(/export\\s+default\\s+([A-Za-z0-9_]+)\\s*;?/g, "const __ImbrisDefaultExport = $1;")
+        .replace(/export\\s+default\\s+/g, "const __ImbrisDefaultExport = ")
+        .replace(/^\\s*export\\s+(?=(?:const|let|var|function|class)\\s)/gm, "");
+
+      var componentCandidates = [];
+      if (exportDefaultFn && exportDefaultFn[1]) componentCandidates.push(exportDefaultFn[1]);
+      if (exportDefaultIdent && exportDefaultIdent[1]) componentCandidates.push(exportDefaultIdent[1]);
+      var declMatches = prepared.match(/(?:function|const|class)\\s+([A-Z][A-Za-z0-9_]*)/g) || [];
+      declMatches.forEach(function(m) {
+        var name = m.replace(/^(?:function|const|class)\\s+/, "").trim();
+        if (componentCandidates.indexOf(name) === -1) componentCandidates.push(name);
+      });
+
+      var resolutionFooter = "\\nvar __Target = (typeof __ImbrisDefaultExport !== 'undefined' && __ImbrisDefaultExport) || " +
+        (componentCandidates.length > 0
+          ? componentCandidates.map(function(n) { return "(typeof " + n + " !== 'undefined' ? " + n + " : null)"; }).join(" || ")
+          : "(typeof App !== 'undefined' ? App : null)") +
+        ";\\nreturn __Target;";
+
+      try {
+        var transformed = window.Babel.transform(prepared + resolutionFooter, {
+          presets: ["react", "typescript"],
+          filename: "ImbrisArtifact.tsx"
+        }).code;
+
+        var factory = new Function(
+          "React",
+          "useState",
+          "useEffect",
+          "useMemo",
+          "useCallback",
+          "useRef",
+          "useReducer",
+          "useContext",
+          "Fragment",
+          "__imbrisIcons",
+          transformed
+        );
+
+        var TargetComponent = factory(
+          React,
+          React.useState,
+          React.useEffect,
+          React.useMemo,
+          React.useCallback,
+          React.useRef,
+          React.useReducer,
+          React.useContext,
+          React.Fragment,
+          iconProxy
+        );
+
+        if (!TargetComponent) {
+          fail("Could not find a React component to render. Export a component as default or name it App.");
+          return;
+        }
+
+        class PreviewErrorBoundary extends React.Component {
+          constructor(props) { super(props); this.state = { err: null }; }
+          static getDerivedStateFromError(err) { return { err: err }; }
+          componentDidCatch(err) {
+            if (window.__IMBRIS_POST__) {
+              window.__IMBRIS_POST__("error", { message: err && err.message ? err.message : String(err) });
+            }
+          }
+          render() {
+            if (this.state.err) {
+              return React.createElement("div", { className: "runtime-msg", style: { color: "#dc2626" } },
+                "Component error: " + (this.state.err.message || String(this.state.err))
+              );
+            }
+            return this.props.children;
+          }
+        }
+
+        var root = ReactDOM.createRoot(rootEl);
+        root.render(
+          React.createElement(PreviewErrorBoundary, null,
+            typeof TargetComponent === "function"
+              ? React.createElement(TargetComponent)
+              : TargetComponent
+          )
+        );
+        if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("ready", {});
+      } catch (err) {
+        fail(err && err.message ? err.message : String(err));
+      }
+    })();
+  </script>
+</body>
+</html>`;
+  }
+
+  // Markdown rendered safely inside sandbox
+  const mdHtml = renderMarkdownSafeHtml(code);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${bridgeScript}
+  <style>
+    body {
+      margin: 0 auto;
+      max-width: 720px;
+      padding: 28px 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: ${palette.bg};
+      color: ${palette.fg};
+      line-height: 1.65;
+      font-size: 14px;
+    }
+    h1, h2, h3 { line-height: 1.3; margin-top: 1.4em; margin-bottom: 0.5em; }
+    h1:first-child, h2:first-child { margin-top: 0; }
+    code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 2px 5px; border-radius: 4px; border: 1px solid ${palette.border}; }
+    pre { padding: 14px; border-radius: 8px; border: 1px solid ${palette.border}; overflow-x: auto; }
+    pre code { border: none; padding: 0; }
+    blockquote { border-left: 3px solid #c96a3d; padding-left: 12px; margin-left: 0; color: ${palette.muted}; }
+  </style>
+</head>
+<body>
+${mdHtml}
+</body>
+</html>`;
+}

@@ -38,6 +38,9 @@ import {
   ExternalLink,
   FileText,
   BookOpen,
+  Play,
+  PanelRightOpen,
+  Code2,
 } from "lucide-react";
 import { Message, GroundingSource, NexaEngineId } from "../types";
 import { EngineBadge } from "./EngineBadge";
@@ -46,6 +49,13 @@ import { FactCheckWidget } from "./FactCheckWidget";
 import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
 import { copyToClipboard } from "../utils/storage";
+import {
+  buildArtifactId,
+  extractArtifactTitle,
+  getCanvasLanguageLabel,
+  normalizeCanvasLanguage,
+  parseMarkdownCodeBlocks,
+} from "../utils/canvasArtifacts";
 
 function formatDisplayTime(raw?: string): string {
   if (!raw) return "";
@@ -78,6 +88,14 @@ interface MessageListProps {
   userName?: string;
   isFocusMode?: boolean;
   onToggleFocusMode?: () => void;
+  activeCanvasArtifactId?: string | null;
+  isCanvasOpen?: boolean;
+  onOpenCanvas?: (payload: {
+    messageId: string;
+    blockIndex: number;
+    code: string;
+    lang: string;
+  }) => void;
 }
 
 export function MessageList({
@@ -92,6 +110,9 @@ export function MessageList({
   userName,
   isFocusMode,
   onToggleFocusMode,
+  activeCanvasArtifactId,
+  isCanvasOpen,
+  onOpenCanvas,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -348,12 +369,79 @@ export function MessageList({
                 {/* 5. Custom parsed text body (supports bolding headers bullet checks etc.) */}
                 {!msg.quiz && !msg.factCheck && !msg.researchReport && (
                   <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
-                    {parseCustomMarkdown(msg.content)}
+                    {parseCustomMarkdown(msg.content, {
+                      messageId: msg.id,
+                      activeCanvasArtifactId,
+                      isCanvasOpen,
+                      onOpenCanvas,
+                    })}
                     {isGenerating && idx === messages.length - 1 && (
                       <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
                     )}
                   </div>
                 )}
+
+                {/* 6. Interactive Canvas Quick-Launch Bar for messages containing previewable artifacts */}
+                {!msg.quiz &&
+                  !msg.factCheck &&
+                  !msg.researchReport &&
+                  onOpenCanvas &&
+                  !(isGenerating && idx === messages.length - 1) &&
+                  (() => {
+                    const previewableBlocks = parseMarkdownCodeBlocks(msg.content).filter(
+                      (b) => b.language !== null && b.code.trim().length > 0
+                    );
+                    if (previewableBlocks.length === 0) return null;
+                    const primaryBlock = previewableBlocks[previewableBlocks.length - 1];
+                    const lang = primaryBlock.language!;
+                    const artifactId = buildArtifactId(msg.id, primaryBlock.blockIndex);
+                    const isActive = Boolean(isCanvasOpen && activeCanvasArtifactId === artifactId);
+                    const artifactTitle = extractArtifactTitle(
+                      primaryBlock.code,
+                      lang,
+                      primaryBlock.blockIndex + 1
+                    );
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenCanvas({
+                            messageId: msg.id,
+                            blockIndex: primaryBlock.blockIndex,
+                            code: primaryBlock.code,
+                            lang: primaryBlock.rawLanguage || lang,
+                          })
+                        }
+                        className={`mt-3 w-full sm:w-auto inline-flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer select-none ${
+                          isActive
+                            ? "border-[#C96A3D] bg-[#C96A3D]/8 dark:bg-[#C96A3D]/12"
+                            : "border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0b1120] hover:border-[#C96A3D]/60"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#131d35] border border-slate-200 dark:border-slate-700/80 flex items-center justify-center shrink-0">
+                            <Code2 className="w-4 h-4 text-[#C96A3D]" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[220px] sm:max-w-[280px]">
+                              {artifactTitle}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {getCanvasLanguageLabel(lang)} ·{" "}
+                              {previewableBlocks.length > 1
+                                ? `${previewableBlocks.length} blocks`
+                                : "Interactive Canvas"}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C96A3D] whitespace-nowrap shrink-0">
+                          <PanelRightOpen className="w-3.5 h-3.5" />
+                          <span>{isActive ? "Viewing" : "Open Canvas"}</span>
+                        </span>
+                      </button>
+                    );
+                  })()}
               </div>
             ) : (
               // USER MESSAGE BOX (for user messages - inside a distinct premium box bubble)
@@ -956,9 +1044,22 @@ export function MessageList({
   );
 }
 
+interface ParseMarkdownOptions {
+  messageId?: string;
+  activeCanvasArtifactId?: string | null;
+  isCanvasOpen?: boolean;
+  onOpenCanvas?: (payload: {
+    messageId: string;
+    blockIndex: number;
+    code: string;
+    lang: string;
+  }) => void;
+}
+
 // Highly polished parsing tokenizer helper translating markdown tags directly into premium layout HTML
-function parseCustomMarkdown(content: string) {
+function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
   if (!content) return null;
+  let blockCounter = 0;
 
   return (
     <ReactMarkdown
@@ -1037,8 +1138,36 @@ function parseCustomMarkdown(content: string) {
           const isInline = !className;
 
           if (!isInline && (match || codeVal.includes("\n"))) {
+            const currentBlockIndex = blockCounter++;
+            const rawLang = match ? match[1] : "";
+            const previewLang = normalizeCanvasLanguage(rawLang, codeVal);
+            const canPreview = Boolean(
+              previewLang && options?.messageId && options?.onOpenCanvas
+            );
+            const isActiveInCanvas = Boolean(
+              options?.isCanvasOpen &&
+                options?.messageId &&
+                options?.activeCanvasArtifactId ===
+                  buildArtifactId(options.messageId, currentBlockIndex)
+            );
+
             return (
-              <CodeBlockContainer code={codeVal} lang={match ? match[1] : ""} />
+              <CodeBlockContainer
+                code={codeVal}
+                lang={rawLang}
+                isActiveInCanvas={isActiveInCanvas}
+                onOpenInCanvas={
+                  canPreview
+                    ? () =>
+                        options!.onOpenCanvas!({
+                          messageId: options!.messageId!,
+                          blockIndex: currentBlockIndex,
+                          code: codeVal,
+                          lang: rawLang || previewLang!,
+                        })
+                    : undefined
+                }
+              />
             );
           }
 
@@ -1059,7 +1188,18 @@ function parseCustomMarkdown(content: string) {
 }
 
 // Separate component for copyable code blocks that manages copy state locally
-function CodeBlockContainer({ code, lang }: { code: string; lang: string; key?: string }) {
+function CodeBlockContainer({
+  code,
+  lang,
+  onOpenInCanvas,
+  isActiveInCanvas,
+}: {
+  code: string;
+  lang: string;
+  key?: string;
+  onOpenInCanvas?: () => void;
+  isActiveInCanvas?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -1070,26 +1210,43 @@ function CodeBlockContainer({ code, lang }: { code: string; lang: string; key?: 
 
   return (
     <div className="my-4 bg-slate-900 dark:bg-[#0c0f16] text-slate-100 rounded-2xl border border-slate-800 shadow-md font-mono text-[11px] overflow-hidden">
-      {/* Code Header Bar with language identifier and copy button */}
-      <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 bg-slate-950/70 px-4 py-2.5 select-none leading-none border-b border-slate-850">
+      {/* Code Header Bar with language identifier, Preview button, and Copy button */}
+      <div className="flex justify-between items-center gap-2 text-[10px] font-bold text-slate-400 bg-slate-950/70 px-4 py-2.5 select-none leading-none border-b border-slate-850">
         <span className="uppercase tracking-wider text-slate-500 font-mono">{lang || "code"}</span>
-        <button
-          onClick={handleCopy}
-          className="flex items-center gap-1.5 hover:text-white transition-all cursor-pointer font-bold text-[10px]"
-          type="button"
-        >
-          {copied ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="text-emerald-500">Copied!</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5 shrink-0" />
-              <span>Copy Code</span>
-            </>
+        <div className="flex items-center gap-3 shrink-0">
+          {onOpenInCanvas && (
+            <button
+              type="button"
+              onClick={onOpenInCanvas}
+              className={`flex items-center gap-1.5 transition-colors cursor-pointer font-bold text-[10px] whitespace-nowrap shrink-0 ${
+                isActiveInCanvas
+                  ? "text-[#C96A3D]"
+                  : "text-slate-300 hover:text-[#C96A3D]"
+              }`}
+              title="Open in Interactive Canvas"
+            >
+              <Play className="w-3 h-3 shrink-0" />
+              <span>{isActiveInCanvas ? "In Canvas" : "Preview"}</span>
+            </button>
           )}
-        </button>
+          <button
+            onClick={handleCopy}
+            className="flex items-center gap-1.5 hover:text-white transition-all cursor-pointer font-bold text-[10px] whitespace-nowrap shrink-0"
+            type="button"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="text-emerald-500">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span>Copy Code</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
       {/* Code Body with Horizontal Scrollbar & No Wrapping */}
       <pre className="p-4.5 m-0 overflow-x-auto whitespace-pre leading-relaxed select-text font-mono text-[11px] scrollbar-thin scrollbar-thumb-slate-800">

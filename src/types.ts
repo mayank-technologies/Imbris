@@ -213,3 +213,27 @@ export interface NexaFeedback {
   timestamp: string;
 }
 
+export type CanvasLanguage =
+  | "html"
+  | "react"
+  | "svg"
+  | "mermaid"
+  | "javascript"
+  | "css"
+  | "markdown";
+
+export interface CanvasArtifact {
+  id: string;
+  sessionId: string;
+  messageId: string;
+  blockIndex: number;
+  version: number;
+  title: string;
+  language: CanvasLanguage;
+  rawLanguage: string;
+  originalCode: string;
+  code: string;
+  createdAt: string;
+}
+
+
