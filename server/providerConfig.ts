@@ -8,8 +8,12 @@ import type { AIProviderName, AIProviderPreference } from "./providers/types.js"
 const PLACEHOLDER_KEYS = new Set([
   "MY_GEMINI_API_KEY",
   "MY_ANTHROPIC_API_KEY",
+  "MY_GROQ_API_KEY",
+  "MY_OPENROUTER_API_KEY",
   "YOUR_GEMINI_API_KEY",
   "YOUR_ANTHROPIC_API_KEY",
+  "YOUR_GROQ_API_KEY",
+  "YOUR_OPENROUTER_API_KEY",
   "REPLACE_ME",
   "CHANGE_ME",
 ]);
@@ -35,6 +39,20 @@ export function isGeminiFeatureEnabled(): boolean {
   return raw !== "false";
 }
 
+/**
+ * Free backup providers (Groq & OpenRouter) are enabled by default when their keys exist,
+ * and can be explicitly disabled via GROQ_ENABLED=false or OPENROUTER_ENABLED=false.
+ */
+export function isGroqFeatureEnabled(): boolean {
+  const raw = (process.env.GROQ_ENABLED || "true").trim().toLowerCase();
+  return raw !== "false";
+}
+
+export function isOpenRouterFeatureEnabled(): boolean {
+  const raw = (process.env.OPENROUTER_ENABLED || "true").trim().toLowerCase();
+  return raw !== "false";
+}
+
 export function isCrossProviderFallbackAllowed(): boolean {
   const raw = (process.env.AI_ALLOW_CROSS_PROVIDER_FALLBACK || "false").trim().toLowerCase();
   return raw === "true";
@@ -43,12 +61,18 @@ export function isCrossProviderFallbackAllowed(): boolean {
 export function resolveProviderKeys(): {
   geminiKey: string | null;
   anthropicKey: string | null;
+  groqKey: string | null;
+  openrouterKey: string | null;
 } {
   const rawGemini = (process.env.GEMINI_API_KEY || "").trim();
   const rawAnthropic = (process.env.ANTHROPIC_API_KEY || "").trim();
+  const rawGroq = (process.env.GROQ_API_KEY || "").trim();
+  const rawOpenRouter = (process.env.OPENROUTER_API_KEY || "").trim();
 
   let geminiKey: string | null = null;
   let anthropicKey: string | null = isConfiguredSecret(rawAnthropic) ? rawAnthropic : null;
+  const groqKey: string | null = isConfiguredSecret(rawGroq) ? rawGroq : null;
+  const openrouterKey: string | null = isConfiguredSecret(rawOpenRouter) ? rawOpenRouter : null;
 
   if (isConfiguredSecret(rawGemini)) {
     if (rawGemini.startsWith("sk-ant-")) {
@@ -60,7 +84,7 @@ export function resolveProviderKeys(): {
     }
   }
 
-  return { geminiKey, anthropicKey };
+  return { geminiKey, anthropicKey, groqKey, openrouterKey };
 }
 
 export function validateProviderKeyFormat(
@@ -76,6 +100,24 @@ export function validateProviderKeyFormat(
         valid: false,
         reason: "Anthropic API key format is invalid (expected sk-ant-... prefix).",
       };
+    }
+    return { valid: true };
+  }
+  if (provider === "groq") {
+    if (key.startsWith("sk-ant-") || key.startsWith("AIza") || key.startsWith("sk-or-")) {
+      return { valid: false, reason: "Groq API key appears misconfigured." };
+    }
+    if (key.length < 16) {
+      return { valid: false, reason: "Groq API key format is invalid." };
+    }
+    return { valid: true };
+  }
+  if (provider === "openrouter") {
+    if (key.startsWith("sk-ant-") || key.startsWith("AIza") || key.startsWith("gsk_")) {
+      return { valid: false, reason: "OpenRouter API key appears misconfigured." };
+    }
+    if (key.length < 16) {
+      return { valid: false, reason: "OpenRouter API key format is invalid." };
     }
     return { valid: true };
   }
@@ -104,12 +146,18 @@ export function parseProviderPreference(raw: unknown): {
     return { valid: false, preference: "auto", error: "Invalid provider parameter type." };
   }
   const normalized = raw.trim().toLowerCase();
-  if (normalized === "auto" || normalized === "gemini" || normalized === "anthropic") {
+  if (
+    normalized === "auto" ||
+    normalized === "gemini" ||
+    normalized === "anthropic" ||
+    normalized === "groq" ||
+    normalized === "openrouter"
+  ) {
     return { valid: true, preference: normalized };
   }
   return {
     valid: false,
     preference: "auto",
-    error: `Unsupported AI provider "${raw.slice(0, 32)}". Allowed values: auto, gemini, anthropic.`,
+    error: `Unsupported AI provider "${raw.slice(0, 32)}". Allowed values: auto, gemini, anthropic, groq, openrouter.`,
   };
 }

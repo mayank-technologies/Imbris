@@ -109,14 +109,15 @@ export default async function handler(req: any, res: any) {
 
     const body = parseRequestBody(req);
     const providerParam = body?.provider;
-    if (providerParam !== undefined && providerParam !== "gemini" && providerParam !== "anthropic") {
+    const allowedProviders = new Set(["gemini", "anthropic", "groq", "openrouter"]);
+    if (providerParam !== undefined && !allowedProviders.has(providerParam)) {
       return res.status(400).json({
         success: false,
-        error: "Invalid provider specified. Expected 'gemini' or 'anthropic'.",
+        error: "Invalid provider specified. Expected 'gemini', 'groq', 'openrouter', or 'anthropic'.",
       });
     }
 
-    const targetProvider = providerParam === "anthropic" ? "anthropic" : "gemini";
+    const targetProvider = allowedProviders.has(providerParam) ? providerParam : "gemini";
     const result = await providerRegistry.runControlledHealthCheck(targetProvider);
     return res.status(200).json({
       success: result.ok,

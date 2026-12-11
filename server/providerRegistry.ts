@@ -6,6 +6,7 @@
 import {
   ACTIVE_GEMINI_MODELS,
   CLAUDE_MODEL_CATALOG,
+  FREE_BACKUP_MODELS,
   getModelsForProvider,
   getRegisteredModels,
   markModelVerified,
@@ -13,6 +14,7 @@ import {
 import { getActivePrimaryProvider, isAnthropicFeatureEnabled } from "./providerConfig.js";
 import { AnthropicProviderAdapter } from "./providers/anthropic/anthropicProvider.js";
 import { GeminiProviderAdapter } from "./providers/gemini/geminiProvider.js";
+import { OpenAiCompatibleProviderAdapter } from "./providers/openaiCompatible/openAiCompatibleProvider.js";
 import type {
   AIErrorCategory,
   AIProviderAdapter,
@@ -53,6 +55,8 @@ class ProviderRegistryManager {
   constructor() {
     this.registerAdapter(new GeminiProviderAdapter());
     this.registerAdapter(new AnthropicProviderAdapter());
+    this.registerAdapter(new OpenAiCompatibleProviderAdapter("groq"));
+    this.registerAdapter(new OpenAiCompatibleProviderAdapter("openrouter"));
     this.health.set("gemini", {
       liveVerified: true,
       lastSuccessAt: null,
@@ -62,6 +66,20 @@ class ProviderRegistryManager {
     });
     this.health.set("anthropic", {
       liveVerified: false,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      lastFailureCategory: null,
+      cooldownUntil: 0,
+    });
+    this.health.set("groq", {
+      liveVerified: true,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      lastFailureCategory: null,
+      cooldownUntil: 0,
+    });
+    this.health.set("openrouter", {
+      liveVerified: true,
       lastSuccessAt: null,
       lastFailureAt: null,
       lastFailureCategory: null,
@@ -293,7 +311,11 @@ class ProviderRegistryManager {
     const defaultModel =
       provider === "anthropic"
         ? CLAUDE_MODEL_CATALOG.fastTitle
-        : ACTIVE_GEMINI_MODELS.titlePrimary;
+        : provider === "groq"
+          ? FREE_BACKUP_MODELS.groqFast
+          : provider === "openrouter"
+            ? FREE_BACKUP_MODELS.openrouterFree
+            : ACTIVE_GEMINI_MODELS.titlePrimary;
 
     if (!adapter || !adapter.healthCheck) {
       return {
@@ -335,6 +357,20 @@ class ProviderRegistryManager {
       lastFailureCategory: null,
       cooldownUntil: 0,
     });
+    this.health.set("groq", {
+      liveVerified: true,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      lastFailureCategory: null,
+      cooldownUntil: 0,
+    });
+    this.health.set("openrouter", {
+      liveVerified: true,
+      lastSuccessAt: null,
+      lastFailureAt: null,
+      lastFailureCategory: null,
+      cooldownUntil: 0,
+    });
     this.modelCooldowns.clear();
     this.usageHistory = [];
     this.usageTotals.clear();
@@ -350,6 +386,8 @@ export const providerRegistry = new ProviderRegistryManager();
 export function getProviderStatusSnapshot() {
   const geminiStatus = providerRegistry.getProviderStatus("gemini");
   const anthropicStatus = providerRegistry.getProviderStatus("anthropic");
+  const groqStatus = providerRegistry.getProviderStatus("groq");
+  const openrouterStatus = providerRegistry.getProviderStatus("openrouter");
   const models = getRegisteredModels();
 
   const geminiOperational =
@@ -359,10 +397,16 @@ export function getProviderStatusSnapshot() {
     anthropicStatus.configured &&
     anthropicStatus.configValid &&
     anthropicStatus.status === "available";
+  const groqOperational =
+    groqStatus.enabled && groqStatus.configured && groqStatus.configValid;
+  const openrouterOperational =
+    openrouterStatus.enabled && openrouterStatus.configured && openrouterStatus.configValid;
 
   return {
     gemini: geminiOperational,
     anthropic: anthropicOperational,
+    groq: groqOperational,
+    openrouter: openrouterOperational,
     anthropicConfigured: anthropicStatus.configured,
     anthropicEnabled: isAnthropicFeatureEnabled(),
     activePrimaryProvider: getActivePrimaryProvider(),
@@ -370,6 +414,8 @@ export function getProviderStatusSnapshot() {
     providers: {
       gemini: geminiStatus,
       anthropic: anthropicStatus,
+      groq: groqStatus,
+      openrouter: openrouterStatus,
     },
     models: Object.values(models).map((m) => ({
       id: m.id,

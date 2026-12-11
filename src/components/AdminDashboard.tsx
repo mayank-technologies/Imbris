@@ -70,6 +70,8 @@ export function AdminDashboard({
   const [providerSnapshot, setProviderSnapshot] = useState<{
     gemini?: boolean;
     anthropic?: boolean;
+    groq?: boolean;
+    openrouter?: boolean;
     anthropicEnabled?: boolean;
     activePrimaryProvider?: string;
     activeModels?: Record<string, string>;
@@ -964,8 +966,10 @@ export function AdminDashboard({
                     Primary: {providerSnapshot?.activePrimaryProvider === "anthropic" ? "Anthropic Claude" : "Google Gemini"} (
                     {providerSnapshot?.activeModels?.primaryChat || "gemini-4-hydrogen"})
                     <br />
-                    Gemini: {providerSnapshot?.gemini === false ? "Unavailable" : "Configured"} · Claude:{" "}
-                    {providerSnapshot?.anthropicEnabled ? (providerSnapshot.anthropic ? "Enabled" : "Not verified") : "Disabled (Default)"}
+                    Gemini: {providerSnapshot?.gemini === false ? "Unavailable" : "Configured"} · Groq Backup:{" "}
+                    {providerSnapshot?.groq ? "Ready" : "Not Set"} · OpenRouter Backup:{" "}
+                    {providerSnapshot?.openrouter ? "Ready" : "Not Set"} · Claude:{" "}
+                    {providerSnapshot?.anthropicEnabled ? (providerSnapshot.anthropic ? "Enabled" : "Not verified") : "Disabled"}
                   </p>
                   {aiUsageSummary.length > 0 && (
                     <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5 font-mono">

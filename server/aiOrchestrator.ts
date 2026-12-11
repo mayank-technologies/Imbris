@@ -30,6 +30,8 @@ export class OrchestrationError extends Error {
   providerErrors: Partial<Record<AIProviderName, string>>;
   geminiError?: string;
   anthropicError?: string;
+  groqError?: string;
+  openrouterError?: string;
 
   constructor(
     message: string,
@@ -46,6 +48,8 @@ export class OrchestrationError extends Error {
     this.providerErrors = options?.providerErrors || {};
     this.geminiError = this.providerErrors.gemini;
     this.anthropicError = this.providerErrors.anthropic;
+    this.groqError = this.providerErrors.groq;
+    this.openrouterError = this.providerErrors.openrouter;
   }
 }
 

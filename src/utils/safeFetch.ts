@@ -97,9 +97,11 @@ export async function safeParseJsonResponse<T = any>(response: Response): Promis
 export interface ProviderStatusSnapshot {
   gemini: boolean;
   anthropic: boolean;
+  groq?: boolean;
+  openrouter?: boolean;
   anthropicConfigured?: boolean;
   anthropicEnabled?: boolean;
-  activePrimaryProvider?: "gemini" | "anthropic";
+  activePrimaryProvider?: "gemini" | "anthropic" | "groq" | "openrouter";
   activeModels?: Record<string, string>;
   providers?: {
     gemini?: {
@@ -114,17 +116,29 @@ export interface ProviderStatusSnapshot {
       configured?: boolean;
       configValid?: boolean;
     };
+    groq?: {
+      status?: string;
+      enabled?: boolean;
+      configured?: boolean;
+      configValid?: boolean;
+    };
+    openrouter?: {
+      status?: string;
+      enabled?: boolean;
+      configured?: boolean;
+      configValid?: boolean;
+    };
   };
 }
 
 export interface ChatResponsePayload {
   content?: string;
   engineId?: string;
-  providerUsed?: "gemini" | "anthropic";
+  providerUsed?: "gemini" | "anthropic" | "groq" | "openrouter";
   modelUsed?: string;
   fallbackUsed?: boolean;
   fallbackFrom?: {
-    provider: "gemini" | "anthropic";
+    provider: "gemini" | "anthropic" | "groq" | "openrouter";
     model: string;
     reason: string;
   };
@@ -238,6 +252,8 @@ function redactClientErrorText(raw: string): string {
   return raw
     .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
     .replace(/sk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/gsk_[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/sk-or-v1-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
     .replace(/__AISTUDIO_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]");
 }

@@ -306,6 +306,8 @@ export default function App() {
   const [providerStatus, setProviderStatus] = useState<ProviderStatusSnapshot>({
     gemini: true,
     anthropic: false,
+    groq: false,
+    openrouter: false,
     anthropicConfigured: false,
     anthropicEnabled: false,
     activePrimaryProvider: "gemini",
@@ -3833,8 +3835,16 @@ export default function App() {
       if (!msg) return;
 
       const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
+      const providerDisplayLabel =
+        msg.providerUsed === "anthropic"
+          ? "Anthropic"
+          : msg.providerUsed === "groq"
+          ? "Groq (Free Fallback)"
+          : msg.providerUsed === "openrouter"
+          ? "OpenRouter (Free Fallback)"
+          : "Google Gemini";
       const engineHostLabel = `${msg.modelUsed || "Gemini 4 Hydrogen"}${
-        msg.providerUsed ? ` (${msg.providerUsed === "anthropic" ? "Anthropic" : "Google Gemini"})` : ""
+        msg.providerUsed ? ` (${providerDisplayLabel})` : ""
       }`;
       const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: ${engineHostLabel}\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
       

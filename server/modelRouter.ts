@@ -11,6 +11,7 @@ import {
 import {
   ACTIVE_GEMINI_MODELS,
   CLAUDE_MODEL_CATALOG,
+  FREE_BACKUP_MODELS,
   getModelEntry,
   validateRequestedModelId,
 } from "./modelRegistry.js";
@@ -131,6 +132,26 @@ function chooseModelForProvider(
     };
   }
 
+  if (provider === "groq") {
+    if (params.taskType === "title" || complexity === "simple") {
+      return {
+        primary: FREE_BACKUP_MODELS.groqFast,
+        secondary: FREE_BACKUP_MODELS.groqChat,
+      };
+    }
+    return {
+      primary: FREE_BACKUP_MODELS.groqChat,
+      secondary: FREE_BACKUP_MODELS.groqFast,
+    };
+  }
+
+  if (provider === "openrouter") {
+    return {
+      primary: FREE_BACKUP_MODELS.openrouterFree,
+      secondary: null,
+    };
+  }
+
   // Anthropic Claude model selection (only reachable when ANTHROPIC_ENABLED === true)
   if (params.taskType === "title") {
     return {
@@ -159,12 +180,28 @@ function chooseModelForProvider(
   };
 }
 
+/**
+ * Fallback-tier non-Gemini backups gracefully relax optional Gemini-specific capabilities
+ * (Google Search grounding, Gemini thinking, tool calling) while still enforcing hard payload
+ * constraints such as imageInput, pdfInput, and structuredOutput.
+ */
+function buildFallbackRequiredCapabilities(required: RequiredCapabilities): RequiredCapabilities {
+  return {
+    ...required,
+    thinking: false,
+    toolCalling: false,
+    searchGrounding: false,
+  };
+}
+
 function buildCapabilityFilteredCandidates(
   candidates: RouteCandidate[],
-  required: RequiredCapabilities
+  required: RequiredCapabilities,
+  primaryProvider?: AIProviderName
 ): RouteCandidate[] {
   const valid: RouteCandidate[] = [];
   const seen = new Set<string>();
+  const fallbackRequired = buildFallbackRequiredCapabilities(required);
 
   for (const c of candidates) {
     const key = `${c.provider}:${c.model}`;
@@ -172,7 +209,12 @@ function buildCapabilityFilteredCandidates(
     const entry = getModelEntry(c.model);
     if (!entry || !entry.enabled) continue;
     if (!providerRegistry.isProviderUsable(c.provider)) continue;
-    if (!supportsRequiredCapabilities(entry, required)) continue;
+
+    const effectiveReq =
+      c.tier === "fallback" && primaryProvider && c.provider !== primaryProvider
+        ? fallbackRequired
+        : required;
+    if (!supportsRequiredCapabilities(entry, effectiveReq)) continue;
     seen.add(key);
     valid.push(c);
   }
@@ -297,7 +339,8 @@ export function decideModelRoute(params: UnifiedGenerateParams): RoutingDecision
 
     const validFallbacks = buildCapabilityFilteredCandidates(
       [...sameProviderSecondary, ...crossProviderFallback],
-      required
+      required,
+      entry.provider
     );
 
     return {
@@ -320,15 +363,21 @@ export function decideModelRoute(params: UnifiedGenerateParams): RoutingDecision
   } else if (pref === "anthropic") {
     primaryProvider = "anthropic";
     reason = "explicit_provider_anthropic";
+  } else if (pref === "groq") {
+    primaryProvider = "groq";
+    reason = "explicit_provider_groq";
+  } else if (pref === "openrouter") {
+    primaryProvider = "openrouter";
+    reason = "explicit_provider_openrouter";
   } else {
-    // Smart Router ("auto")
+    // Smart Router ("auto") — Google Gemini stays primary whenever configured/usable;
+    // free Groq & OpenRouter act as automatic fallbacks when Gemini is busy or fails.
     const anthropicUsable =
       isAnthropicFeatureEnabled() && providerRegistry.isProviderUsable("anthropic");
     const geminiUsable = providerRegistry.isProviderUsable("gemini");
     const complexity = classifyComplexity(params);
 
     if (params.mode === "research" || params.useSearch) {
-      // Deep Research & Google Search Grounding require Gemini's verified search pipeline
       primaryProvider = geminiUsable ? "gemini" : "gemini";
       reason = "smart_router_research_gemini_grounding";
     } else if (!geminiUsable && anthropicUsable) {
@@ -363,11 +412,11 @@ export function decideModelRoute(params: UnifiedGenerateParams): RoutingDecision
     });
   }
 
-  // Controlled cross-provider fallback only if target provider is explicitly enabled & fallback allowed
-  const crossAllowed =
+  // Controlled cross-provider fallback to paid Anthropic ONLY if explicitly opted in
+  const paidCrossAllowed =
     params.allowFallback === true || (pref === "auto" && isCrossProviderFallbackAllowed());
 
-  if (crossAllowed) {
+  if (paidCrossAllowed) {
     const otherProvider: AIProviderName = primaryProvider === "gemini" ? "anthropic" : "gemini";
     if (providerRegistry.isProviderUsable(otherProvider)) {
       const otherOrder = chooseModelForProvider(otherProvider, params, required);
@@ -379,7 +428,30 @@ export function decideModelRoute(params: UnifiedGenerateParams): RoutingDecision
     }
   }
 
-  const filtered = buildCapabilityFilteredCandidates(rawCandidates, required);
+  // Zero-cost auto-fallback (Groq -> OpenRouter) whenever Google Gemini is primary and request permits fallback
+  const freeBackupAllowed =
+    params.allowFallback !== false && (pref === "auto" || params.allowFallback === true);
+
+  if (freeBackupAllowed) {
+    if (primaryProvider !== "groq" && providerRegistry.isProviderUsable("groq")) {
+      const groqOrder = chooseModelForProvider("groq", params, required);
+      rawCandidates.push({
+        provider: "groq",
+        model: groqOrder.primary,
+        tier: "fallback",
+      });
+    }
+    if (primaryProvider !== "openrouter" && providerRegistry.isProviderUsable("openrouter")) {
+      const openrouterOrder = chooseModelForProvider("openrouter", params, required);
+      rawCandidates.push({
+        provider: "openrouter",
+        model: openrouterOrder.primary,
+        tier: "fallback",
+      });
+    }
+  }
+
+  const filtered = buildCapabilityFilteredCandidates(rawCandidates, required, primaryProvider);
   if (filtered.length === 0) {
     return {
       ok: false,

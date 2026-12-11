@@ -916,6 +916,8 @@ export function redactSensitiveText(input: unknown): string {
   return raw
     .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
     .replace(/sk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/gsk_[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/sk-or-v1-[A-Za-z0-9_-]{10,}/g, "[REDACTED_KEY]")
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
     .replace(/__AISTUDIO_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]");
 }

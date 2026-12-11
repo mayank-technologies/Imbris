@@ -1276,6 +1276,12 @@ ${
     if (err?.geminiError) {
       reasonLines.push(`- **Gemini Error:** ${err.geminiError}`);
     }
+    if (err?.groqError) {
+      reasonLines.push(`- **Groq Backup Error:** ${err.groqError}`);
+    }
+    if (err?.openrouterError) {
+      reasonLines.push(`- **OpenRouter Backup Error:** ${err.openrouterError}`);
+    }
     if (err?.anthropicError) {
       reasonLines.push(`- **Claude Error:** ${err.anthropicError}`);
     }

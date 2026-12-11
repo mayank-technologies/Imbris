@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type AIProviderName = "gemini" | "anthropic";
+export type AIProviderName = "gemini" | "anthropic" | "groq" | "openrouter";
 export type AIProviderPreference = "auto" | AIProviderName;
 export type ValidEngineId = "core" | "reasoning" | "vision" | "language" | "learning";
 

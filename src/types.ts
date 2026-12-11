@@ -7,7 +7,7 @@ export type Role = "user" | "assistant";
 
 export type NexaEngineId = "core" | "reasoning" | "vision" | "language" | "learning";
 
-export type AIProviderName = "gemini" | "anthropic";
+export type AIProviderName = "gemini" | "anthropic" | "groq" | "openrouter";
 
 export type AIProviderPreference = "auto" | AIProviderName;
 

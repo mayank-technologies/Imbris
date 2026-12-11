@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isAnthropicFeatureEnabled, isGeminiFeatureEnabled } from "./providerConfig.js";
+import {
+  isAnthropicFeatureEnabled,
+  isGeminiFeatureEnabled,
+  isGroqFeatureEnabled,
+  isOpenRouterFeatureEnabled,
+} from "./providerConfig.js";
 import type { AIProviderName, ModelRegistryEntry, ValidEngineId } from "./providers/types.js";
 
 export const ACTIVE_GEMINI_MODELS = {
@@ -12,6 +17,12 @@ export const ACTIVE_GEMINI_MODELS = {
   research: "gemini-4-hydrogen",
   titlePrimary: "gemini-3.1-flash-lite",
   titleFallback: "gemini-4-hydrogen",
+} as const;
+
+export const FREE_BACKUP_MODELS = {
+  groqChat: "llama-3.3-70b-versatile",
+  groqFast: "llama-3.1-8b-instant",
+  openrouterFree: "openrouter/free",
 } as const;
 
 /**
@@ -155,9 +166,81 @@ const BASE_MODEL_REGISTRY: Record<string, Omit<ModelRegistryEntry, "enabled">> =
       streaming: true,
     },
   },
+  "llama-3.3-70b-versatile": {
+    id: "llama-3.3-70b-versatile",
+    provider: "groq",
+    displayName: "Llama 3.3 70B (Groq Free)",
+    verified: true,
+    contextWindow: 131_072,
+    maxOutputTokens: 32_768,
+    role: "Free ultra-fast Groq text, reasoning, coding, and JSON fallback",
+    tiers: ["balanced", "deep"],
+    capabilities: {
+      text: true,
+      imageInput: false,
+      pdfInput: false,
+      thinking: false,
+      adaptiveThinking: false,
+      structuredOutput: true,
+      toolCalling: true,
+      searchGrounding: false,
+      streaming: true,
+    },
+    notes: "Free auto-fallback model on Groq when Google Gemini is busy or unavailable.",
+  },
+  "llama-3.1-8b-instant": {
+    id: "llama-3.1-8b-instant",
+    provider: "groq",
+    displayName: "Llama 3.1 8B Instant (Groq Free)",
+    verified: true,
+    contextWindow: 131_072,
+    maxOutputTokens: 8_192,
+    role: "Ultra-low latency Groq fallback for chat titles and concise replies",
+    tiers: ["fast"],
+    capabilities: {
+      text: true,
+      imageInput: false,
+      pdfInput: false,
+      thinking: false,
+      adaptiveThinking: false,
+      structuredOutput: true,
+      toolCalling: true,
+      searchGrounding: false,
+      streaming: true,
+    },
+    notes: "Free fast fallback model on Groq.",
+  },
+  "openrouter/free": {
+    id: "openrouter/free",
+    provider: "openrouter",
+    displayName: "OpenRouter Free Auto-Router",
+    verified: true,
+    contextWindow: 128_000,
+    maxOutputTokens: 8_192,
+    role: "Free zero-cost OpenRouter meta-router backup for text, JSON, and image queries",
+    tiers: ["fast", "balanced", "deep"],
+    capabilities: {
+      text: true,
+      imageInput: true,
+      pdfInput: false,
+      thinking: false,
+      adaptiveThinking: false,
+      structuredOutput: true,
+      toolCalling: false,
+      searchGrounding: false,
+      streaming: true,
+    },
+    notes: "Automatically routes to an available zero-cost free OpenRouter model as secondary backup.",
+  },
 };
 
-const runtimeVerifiedModels = new Set<string>(["gemini-4-hydrogen", "gemini-3.1-flash-lite"]);
+const runtimeVerifiedModels = new Set<string>([
+  "gemini-4-hydrogen",
+  "gemini-3.1-flash-lite",
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+  "openrouter/free",
+]);
 
 export function markModelVerified(modelId: string, verified: boolean): void {
   if (verified) {
@@ -170,6 +253,8 @@ export function markModelVerified(modelId: string, verified: boolean): void {
 export function isProviderEnabledInRegistry(provider: AIProviderName): boolean {
   if (provider === "gemini") return isGeminiFeatureEnabled();
   if (provider === "anthropic") return isAnthropicFeatureEnabled();
+  if (provider === "groq") return isGroqFeatureEnabled();
+  if (provider === "openrouter") return isOpenRouterFeatureEnabled();
   return false;
 }
 

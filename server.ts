@@ -43,7 +43,7 @@ import { createRateLimiter, getClientIp } from "./server/rateLimit.js";
 dotenv.config();
 const initialProviders = getProviderAvailability();
 console.info(
-  `[Nexa Server] AI Providers -> Gemini: ${initialProviders.gemini ? "configured" : "missing"}, Anthropic: ${initialProviders.anthropic ? "configured" : "missing"}`
+  `[Nexa Server] AI Providers -> Gemini: ${initialProviders.gemini ? "configured" : "missing"}, Groq Backup: ${initialProviders.groq ? "configured" : "missing"}, OpenRouter Backup: ${initialProviders.openrouter ? "configured" : "missing"}, Anthropic: ${initialProviders.anthropic ? "configured" : "missing"}`
 );
 
 // Helper to detect transient network/DNS fetch errors from Supabase client
@@ -806,13 +806,14 @@ async function startServer() {
   // Admin-only controlled provider health check (never runs live Anthropic checks unless ANTHROPIC_ENABLED=true)
   app.post("/api/ai/health", adminAuthLimiter, requireAdminAuth, async (req, res) => {
     const providerParam = req.body?.provider;
-    if (providerParam !== undefined && providerParam !== "gemini" && providerParam !== "anthropic") {
+    const allowedProviders = new Set(["gemini", "anthropic", "groq", "openrouter"]);
+    if (providerParam !== undefined && !allowedProviders.has(providerParam)) {
       return res.status(400).json({
         success: false,
-        error: "Invalid provider specified. Expected 'gemini' or 'anthropic'.",
+        error: "Invalid provider specified. Expected 'gemini', 'groq', 'openrouter', or 'anthropic'.",
       });
     }
-    const targetProvider = providerParam === "anthropic" ? "anthropic" : "gemini";
+    const targetProvider = allowedProviders.has(providerParam) ? providerParam : "gemini";
     const result = await providerRegistry.runControlledHealthCheck(targetProvider);
     return res.status(200).json({
       success: result.ok,
