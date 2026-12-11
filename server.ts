@@ -2269,9 +2269,12 @@ async function startServer() {
 
   // Serve static UI assets
   if (process.env.NODE_ENV !== "production") {
-    // Vite middleware for real time HMR asset updates in dev mode
+    // Vite middleware for dev serving with HMR disabled (platform-managed restarts)
+    if (!process.env.DISABLE_HMR) {
+      process.env.DISABLE_HMR = "true";
+    }
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -2309,6 +2312,11 @@ async function startServer() {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 
   server.on("upgrade", (request, socket, head) => {
+    const wsProtocol = String(request.headers["sec-websocket-protocol"] || "");
+    if (wsProtocol.includes("vite-hmr")) {
+      socket.destroy();
+      return;
+    }
     const origin = request.headers.origin as string | undefined;
     if (origin && !isOriginAllowed(origin, request)) {
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");

@@ -264,6 +264,68 @@ export function buildArtifactId(messageId: string, blockIndex: number): string {
   return `${messageId}::${blockIndex}`;
 }
 
+export function stripBrokenLocalReferences(html: string): string {
+  return html
+    .replace(
+      /<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*href\s*=\s*["'](?!https?:\/\/|\/\/|data:|blob:)[^"']+["'][^>]*>\s*/gi,
+      ""
+    )
+    .replace(
+      /<link\b[^>]*href\s*=\s*["'](?!https?:\/\/|\/\/|data:|blob:)[^"']+["'][^>]*rel\s*=\s*["']stylesheet["'][^>]*>\s*/gi,
+      ""
+    )
+    .replace(
+      /<script\b[^>]*src\s*=\s*["'](?!https?:\/\/|\/\/|data:|blob:)[^"']+["'][^>]*>\s*<\/script>\s*/gi,
+      ""
+    );
+}
+
+export function mergeHtmlCssJsBundle(
+  htmlCode: string,
+  cssBlocks: string[],
+  jsBlocks: string[]
+): string {
+  let merged = stripBrokenLocalReferences(htmlCode);
+
+  const combinedCss = cssBlocks
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .join("\n\n")
+    .replace(/<\/style/gi, "<\\/style");
+
+  const combinedJs = jsBlocks
+    .map((j) => j.trim())
+    .filter(Boolean)
+    .join("\n\n")
+    .replace(/<\/script/gi, "<\\/script");
+
+  if (combinedCss) {
+    const styleTag = `<style data-imbris-bundled="css">\n${combinedCss}\n</style>`;
+    if (/<\/head>/i.test(merged)) {
+      merged = merged.replace(/<\/head>/i, `${styleTag}\n</head>`);
+    } else if (/<head[^>]*>/i.test(merged)) {
+      merged = merged.replace(/<head[^>]*>/i, (m) => `${m}\n${styleTag}`);
+    } else if (/<body[^>]*>/i.test(merged)) {
+      merged = merged.replace(/<body[^>]*>/i, (m) => `${styleTag}\n${m}`);
+    } else {
+      merged = `${styleTag}\n${merged}`;
+    }
+  }
+
+  if (combinedJs) {
+    const scriptTag = `<script data-imbris-bundled="js">\n${combinedJs}\n</script>`;
+    if (/<\/body>/i.test(merged)) {
+      merged = merged.replace(/<\/body>/i, `${scriptTag}\n</body>`);
+    } else if (/<\/html>/i.test(merged)) {
+      merged = merged.replace(/<\/html>/i, `${scriptTag}\n</html>`);
+    } else {
+      merged = `${merged}\n${scriptTag}`;
+    }
+  }
+
+  return merged;
+}
+
 export function extractArtifactsFromMessages(
   sessionId: string,
   messages: Message[],
@@ -276,11 +338,25 @@ export function extractArtifactsFromMessages(
     if (msg.role !== "assistant" || !msg.content) continue;
     const blocks = parseMarkdownCodeBlocks(msg.content);
 
+    const hasHtmlBlock = blocks.some((b) => b.language === "html");
+    const siblingCss = hasHtmlBlock
+      ? blocks.filter((b) => b.language === "css").map((b) => b.code)
+      : [];
+    const siblingJs = hasHtmlBlock
+      ? blocks.filter((b) => b.language === "javascript").map((b) => b.code)
+      : [];
+
     for (const block of blocks) {
       if (!block.language) continue;
       const id = buildArtifactId(msg.id, block.blockIndex);
+      const bundledOriginal =
+        block.language === "html" &&
+        (siblingCss.length > 0 || siblingJs.length > 0)
+          ? mergeHtmlCssJsBundle(block.code, siblingCss, siblingJs)
+          : block.code;
+
       const effectiveCode =
-        typeof drafts[id] === "string" ? drafts[id] : block.code;
+        typeof drafts[id] === "string" ? drafts[id] : bundledOriginal;
 
       artifacts.push({
         id,
@@ -295,7 +371,7 @@ export function extractArtifactsFromMessages(
         ),
         language: block.language,
         rawLanguage: block.rawLanguage || block.language,
-        originalCode: block.code,
+        originalCode: bundledOriginal,
         code: effectiveCode,
         createdAt: msg.timestamp || "",
       });
@@ -558,21 +634,53 @@ export function buildSandboxedPreviewHtml({
   const bridgeScript = buildBridgeScript(instanceId);
 
   if (language === "html") {
-    const trimmed = code.trim();
+    const cleanedHtml = stripBrokenLocalReferences(code);
+    const trimmed = cleanedHtml.trim();
     const isFullDoc =
       /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
 
+    const hasOwnStyling =
+      /<style[\s>]/i.test(cleanedHtml) ||
+      /rel\s*=\s*["']stylesheet["']/i.test(cleanedHtml) ||
+      /cdn\.tailwindcss\.com/i.test(cleanedHtml);
+
+    const minimalFallbackStyle = !hasOwnStyling
+      ? `<style data-imbris-fallback="true">
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6;
+    background: ${palette.bg};
+    color: ${palette.fg};
+  }
+  a { color: #c96a3d; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button {
+    font: inherit;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid ${palette.border};
+    background: #c96a3d;
+    color: #fff;
+    cursor: pointer;
+  }
+</style>`
+      : "";
+
     if (isFullDoc) {
-      if (/<head[^>]*>/i.test(code)) {
-        return code.replace(/<head[^>]*>/i, (m) => `${m}\n${bridgeScript}`);
+      const headInject = `${bridgeScript}${minimalFallbackStyle ? `\n${minimalFallbackStyle}` : ""}`;
+      if (/<head[^>]*>/i.test(cleanedHtml)) {
+        return cleanedHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${headInject}`);
       }
-      if (/<html[^>]*>/i.test(code)) {
-        return code.replace(
+      if (/<html[^>]*>/i.test(cleanedHtml)) {
+        return cleanedHtml.replace(
           /<html[^>]*>/i,
-          (m) => `${m}\n<head>${bridgeScript}</head>`
+          (m) => `${m}\n<head>${headInject}</head>`
         );
       }
-      return `${bridgeScript}\n${code}`;
+      return `${headInject}\n${cleanedHtml}`;
     }
 
     const usesTailwindClasses =

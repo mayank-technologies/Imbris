@@ -22,6 +22,7 @@ import {
   Sparkles,
   Sun,
   Undo2,
+  Wand2,
   Wrench,
   X,
 } from "lucide-react";
@@ -602,10 +603,10 @@ export function CanvasWorkspace({
         )}
       </div>
 
-      {/* Bottom Quick "Ask Imbris to Modify" & "Fix Bug" Footer */}
+      {/* Bottom Quick "Ask Imbris to Modify", "Polish UI" & "Fix Bug" Footer */}
       <form
         onSubmit={handleSubmitAiEdit}
-        className="flex items-center gap-2 px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] shrink-0"
+        className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] shrink-0"
         style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
       >
         <input
@@ -613,9 +614,29 @@ export function CanvasWorkspace({
           value={aiPrompt}
           onChange={(e) => setAiPrompt(e.target.value)}
           disabled={isBusy}
-          placeholder="Ask Imbris to modify this Canvas (e.g., fix calculation, add dark mode)..."
+          placeholder="Ask Imbris to modify this Canvas..."
           className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] disabled:opacity-50 select-text"
         />
+        {(artifact.language === "html" ||
+          artifact.language === "react" ||
+          artifact.language === "css") && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() =>
+              onRequestAiEdit(
+                { ...artifact, code: editDraft },
+                "Transform this into a complete, modern, production-grade website with a cohesive theme (CSS custom properties, modern typography, gradients, and crisp SVG/visual accents), responsive layout, smooth animations and scroll-reveal transitions, and working interactive JavaScript (mobile menu, tabs/filters, and form feedback) using 100% self-contained inline CSS and JS."
+              )
+            }
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            title="Upgrade into a full themed, animated, interactive website"
+            aria-label="Polish UI with theme and animations"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Polish UI</span>
+          </button>
+        )}
         <button
           type="button"
           disabled={isBusy}
@@ -626,12 +647,12 @@ export function CanvasWorkspace({
                 "The preview shows an error or broken interaction (such as displaying Error on valid input or unresponsive buttons). Diagnose the root cause and fix the code cleanly."
             )
           }
-          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           title="Diagnose and fix logic or display errors in this Canvas"
+          aria-label="Fix Bug in Canvas"
         >
           <Wrench className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Fix Bug</span>
-          <span className="sm:hidden">Fix</span>
         </button>
         <button
           type="submit"
