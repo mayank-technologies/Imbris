@@ -334,8 +334,8 @@ export function SettingsModal({
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   // Editable Profile & Personalization states
-  const [profileName, setProfileName] = useState(user.fullName);
-  const [avatarUrlState, setAvatarUrlState] = useState<string | undefined>(user.avatarUrl);
+  const [profileName, setProfileName] = useState(user?.fullName || "");
+  const [avatarUrlState, setAvatarUrlState] = useState<string | undefined>(user?.avatarUrl);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
 
@@ -358,8 +358,8 @@ export function SettingsModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setProfileName(user.fullName);
-    setAvatarUrlState(user.avatarUrl);
+    setProfileName(user?.fullName || "");
+    setAvatarUrlState(user?.avatarUrl);
     setAvatarError(null);
     setPersonalization(settings.personalizationNotes);
     setConfirmEmptyBin(false);
@@ -378,7 +378,7 @@ export function SettingsModal({
       const t = setTimeout(() => personalizationTextareaRef.current?.focus(), 80);
       return () => clearTimeout(t);
     }
-  }, [isOpen, focusSection, user.fullName, user.avatarUrl, settings.personalizationNotes]);
+  }, [isOpen, focusSection, user?.fullName, user?.avatarUrl, settings.personalizationNotes]);
 
   useEffect(() => {
     if (isOpen && activeSection === "recently-deleted") {
@@ -403,7 +403,7 @@ export function SettingsModal({
 
   const isPremium = isPremiumUser(user);
 
-  const gamification: GamificationState = user.gamification || INITIAL_GAMIFICATION_STATE;
+  const gamification: GamificationState = user?.gamification || INITIAL_GAMIFICATION_STATE;
   const points = gamification.points || 0;
   const unlockedBadges = gamification.unlockedBadges || [];
   const stats = gamification.stats || INITIAL_GAMIFICATION_STATE.stats;

@@ -118,6 +118,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err: any) {
         console.error("[Nexa AuthProvider] [ERROR] Initialization error:", err);
         setAuthError(err.message || "An error occurred during authentication.");
+        setUser({
+          email: "guest@nexa.ai",
+          fullName: "Guest User",
+          isGuest: true,
+          avatarUrl: "https://api.dicebear.com/7.x/initials/svg?seed=Guest",
+          preferences: { primaryLanguage: "English", rememberPersonalization: true, personalizationContext: "" },
+        });
         setIsAuthLoading(false);
       }
     };

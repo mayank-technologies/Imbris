@@ -4949,6 +4949,11 @@ export default function App() {
     return <SplashScreen onComplete={() => setSplashTimerDone(true)} />;
   }
 
+  // Wait for initial session hydration before rendering workspace children (prevents null user dereference in native shells)
+  if (!user) {
+    return <div className="min-h-screen w-full bg-white dark:bg-[#0c1222]" />;
+  }
+
   return (
     <div className="flex h-screen h-[100dvh] bg-white dark:bg-[#0e1628] transition-colors duration-300 overflow-hidden text-slate-700 dark:text-slate-200 relative">
       {/* 1. Side Panel Desktop (Full height, houses Imbris logo) */}
