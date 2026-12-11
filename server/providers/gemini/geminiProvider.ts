@@ -16,6 +16,7 @@ import {
   isAuthError,
   isQuotaOrSearchToolError,
   ProviderAdapterError,
+  raceWithAbort,
   sanitizeProviderErrorMessage,
 } from "../shared.js";
 import type {
@@ -222,11 +223,14 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
           enableSearch,
           controller.signal
         );
-        return ai.models.generateContent({
-          model: request.model,
-          contents: request.contents as any,
-          config,
-        });
+        return raceWithAbort(
+          ai.models.generateContent({
+            model: request.model,
+            contents: request.contents as any,
+            config,
+          }),
+          controller.signal
+        );
       };
 
       let result: any;
@@ -288,7 +292,7 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
     const startedAt = Date.now();
     const ai = getGeminiClient(apiKey);
     const timeoutMs = request.timeoutMs ?? (request.mode === "research" ? 75000 : 45000);
-    const { controller, isTimedOut, cleanup } = createLinkedAbortController(
+    const { controller, isTimedOut, resetTimeout, cleanup } = createLinkedAbortController(
       request.signal,
       timeoutMs
     );
@@ -336,44 +340,47 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
           enableSearch,
           controller.signal
         );
-        const stream = await ai.models.generateContentStream({
-          model: request.model,
-          contents: request.contents as any,
-          config,
-        });
+        const stream = await raceWithAbort(
+          ai.models.generateContentStream({
+            model: request.model,
+            contents: request.contents as any,
+            config,
+          }),
+          controller.signal
+        );
 
         let accumulated = "";
         const sourceMap = new Map<string, GroundingSource>();
         let usage: UnifiedUsageMetrics | undefined;
+        const iterator = (stream as AsyncIterable<any>)[Symbol.asyncIterator]();
 
-        for await (const chunk of stream) {
+        try {
+          while (true) {
+            const nextStep = await raceWithAbort(iterator.next(), controller.signal);
+            if (nextStep.done) break;
+            const chunk = nextStep.value;
+
+            const chunkText = chunk?.text || "";
+            if (chunkText) {
+              hasEmittedDelta = true;
+              resetTimeout(Math.max(timeoutMs, 35_000));
+              accumulated += chunkText;
+              onDelta(chunkText);
+            }
+
+            for (const s of extractGeminiSources(chunk)) {
+              if (!sourceMap.has(s.uri)) {
+                sourceMap.set(s.uri, s);
+              }
+            }
+            const chunkUsage = extractGeminiUsage(chunk);
+            if (chunkUsage) {
+              usage = chunkUsage;
+            }
+          }
+        } finally {
           if (controller.signal.aborted) {
-            if (isTimedOut() && !request.signal?.aborted) {
-              throw new ProviderAdapterError(
-                "gemini",
-                "timeout",
-                `Model ${request.model} stream timed out.`,
-                { statusCode: 504, hasEmittedDelta }
-              );
-            }
-            break;
-          }
-
-          const chunkText = chunk?.text || "";
-          if (chunkText) {
-            hasEmittedDelta = true;
-            accumulated += chunkText;
-            onDelta(chunkText);
-          }
-
-          for (const s of extractGeminiSources(chunk)) {
-            if (!sourceMap.has(s.uri)) {
-              sourceMap.set(s.uri, s);
-            }
-          }
-          const chunkUsage = extractGeminiUsage(chunk);
-          if (chunkUsage) {
-            usage = chunkUsage;
+            iterator.return?.().catch(() => {});
           }
         }
 

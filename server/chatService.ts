@@ -1135,7 +1135,7 @@ ${
         turboMode,
         thinkingDepth,
         signal: options?.signal,
-        timeoutMs: 75000,
+        timeoutMs: 55000,
       });
 
       const parsedReport = extractJsonFromText<any>(result.text, {});

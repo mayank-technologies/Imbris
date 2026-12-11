@@ -161,9 +161,15 @@ export function sanitizeProviderErrorMessage(err: any): string {
 export function createLinkedAbortController(
   outerSignal?: AbortSignal,
   timeoutMs: number = 45000
-): { controller: AbortController; isTimedOut: () => boolean; cleanup: () => void } {
+): {
+  controller: AbortController;
+  isTimedOut: () => boolean;
+  resetTimeout: (nextTimeoutMs?: number) => void;
+  cleanup: () => void;
+} {
   const controller = new AbortController();
   let timedOut = false;
+  let cleanedUp = false;
   const onOuterAbort = () => controller.abort();
 
   if (outerSignal) {
@@ -174,19 +180,70 @@ export function createLinkedAbortController(
     }
   }
 
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const armTimer = (ms: number) => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (cleanedUp || controller.signal.aborted) return;
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Math.max(100, ms));
+  };
+
+  armTimer(timeoutMs);
+
+  const resetTimeout = (nextTimeoutMs?: number) => {
+    armTimer(nextTimeoutMs ?? timeoutMs);
+  };
 
   const cleanup = () => {
-    clearTimeout(timer);
+    cleanedUp = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
     if (outerSignal) {
       outerSignal.removeEventListener("abort", onOuterAbort);
     }
   };
 
-  return { controller, isTimedOut: () => timedOut, cleanup };
+  return { controller, isTimedOut: () => timedOut, resetTimeout, cleanup };
+}
+
+export async function raceWithAbort<T>(
+  promiseOrValue: Promise<T> | T,
+  signal: AbortSignal
+): Promise<T> {
+  if (signal.aborted) {
+    const err: any = new Error("Aborted");
+    err.name = "AbortError";
+    throw err;
+  }
+
+  const wrapped = Promise.resolve(promiseOrValue);
+  wrapped.catch(() => {});
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      const err: any = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    wrapped.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
 }
 
 export function sleep(ms: number): Promise<void> {

@@ -97,10 +97,54 @@ function logSafeUsageMetrics(result: UnifiedGenerateResult, params: UnifiedGener
   );
 }
 
+function computeAttemptTimeoutMs(
+  params: UnifiedGenerateParams,
+  candidateIndex: number,
+  totalCandidates: number,
+  startedAt: number
+): number | null {
+  if (typeof params.timeoutMs === "number" && params.timeoutMs <= 15_000) {
+    return params.timeoutMs;
+  }
+
+  const totalBudgetMs =
+    params.taskType === "title"
+      ? 18_000
+      : typeof params.timeoutMs === "number"
+        ? params.timeoutMs
+        : params.mode === "research"
+          ? 55_000
+          : 52_000;
+
+  const elapsedMs = Date.now() - startedAt;
+  const remainingMs = totalBudgetMs - elapsedMs;
+  if (candidateIndex > 0 && remainingMs < 2_500) {
+    return null;
+  }
+
+  if (totalCandidates <= 1) {
+    return Math.max(3_000, remainingMs);
+  }
+
+  if (candidateIndex === 0) {
+    const primaryCap =
+      params.taskType === "title"
+        ? 8_000
+        : params.mode === "research"
+          ? 26_000
+          : 20_000;
+    return Math.min(primaryCap, Math.max(3_000, remainingMs));
+  }
+
+  const fallbackCap = params.taskType === "title" ? 8_000 : 18_000;
+  return Math.min(fallbackCap, Math.max(2_500, remainingMs));
+}
+
 async function invokeCandidateWithRetry(
   candidate: RouteCandidate,
   params: UnifiedGenerateParams,
   fallbackUsed: boolean,
+  attemptTimeoutMs: number,
   onDelta?: (chunkText: string) => void
 ): Promise<UnifiedGenerateResult> {
   const adapter = providerRegistry.getAdapter(candidate.provider);
@@ -139,7 +183,7 @@ async function invokeCandidateWithRetry(
         temperature: params.temperature,
         maxOutputTokens: params.maxOutputTokens,
         signal: params.signal,
-        timeoutMs: params.timeoutMs,
+        timeoutMs: attemptTimeoutMs,
         fallbackUsed,
       };
 
@@ -157,7 +201,11 @@ async function invokeCandidateWithRetry(
         throw err;
       }
 
-      const retryable = isTransientNetworkOrServerError(err) && attempt < maxTransientRetries;
+      // Do NOT retry the same timed-out model; fail over immediately to the next fallback candidate
+      const retryable =
+        category !== "timeout" &&
+        isTransientNetworkOrServerError(err) &&
+        attempt < maxTransientRetries;
       if (retryable && !params.signal?.aborted) {
         await sleep(computeBackoffDelayMs(attempt, 300));
         continue;
@@ -186,17 +234,23 @@ export async function orchestrateGenerate(
   const providerErrors: Partial<Record<AIProviderName, string>> = {};
   let lastCategory: AIErrorCategory = "provider_error";
   let primaryFailedReason: { provider: AIProviderName; model: string; reason: string } | undefined;
+  const startedAt = Date.now();
 
   for (let i = 0; i < candidates.length; i++) {
     const candidate = candidates[i];
     const isFallback = i > 0;
-
-    if (isFallback && primaryFailedReason && candidate.provider === primaryFailedReason.provider) {
-      // Same-provider fallback allowed unless blocked below
+    const attemptTimeoutMs = computeAttemptTimeoutMs(params, i, candidates.length, startedAt);
+    if (attemptTimeoutMs === null) {
+      break;
     }
 
     try {
-      const result = await invokeCandidateWithRetry(candidate, params, isFallback);
+      const result = await invokeCandidateWithRetry(
+        candidate,
+        params,
+        isFallback,
+        attemptTimeoutMs
+      );
       if (isFallback && primaryFailedReason) {
         result.fallbackFrom = primaryFailedReason;
       } else if (!isFallback && route.skippedCooledPrimary) {
@@ -279,10 +333,15 @@ export async function orchestrateStream(
   const providerErrors: Partial<Record<AIProviderName, string>> = {};
   let lastCategory: AIErrorCategory = "provider_error";
   let primaryFailedReason: { provider: AIProviderName; model: string; reason: string } | undefined;
+  const startedAt = Date.now();
 
   for (let i = 0; i < candidates.length; i++) {
     const candidate = candidates[i];
     const isFallback = i > 0;
+    const attemptTimeoutMs = computeAttemptTimeoutMs(params, i, candidates.length, startedAt);
+    if (attemptTimeoutMs === null) {
+      break;
+    }
     let emittedForAttempt = false;
 
     try {
@@ -290,6 +349,7 @@ export async function orchestrateStream(
         candidate,
         params,
         isFallback,
+        attemptTimeoutMs,
         (chunkText) => {
           emittedForAttempt = true;
           callbacks.onDelta(chunkText);

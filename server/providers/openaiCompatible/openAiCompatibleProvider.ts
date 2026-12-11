@@ -16,6 +16,7 @@ import {
   describeSchemaForPrompt,
   isAbortError,
   ProviderAdapterError,
+  raceWithAbort,
   sanitizeProviderErrorMessage,
 } from "../shared.js";
 import type {
@@ -476,7 +477,7 @@ export class OpenAiCompatibleProviderAdapter implements AIProviderAdapter {
     const apiKey = this.getRequiredApiKey();
     const startedAt = Date.now();
     const timeoutMs = request.timeoutMs ?? (request.mode === "research" ? 65000 : 45000);
-    const { controller, isTimedOut, cleanup } = createLinkedAbortController(
+    const { controller, isTimedOut, resetTimeout, cleanup } = createLinkedAbortController(
       request.signal,
       timeoutMs
     );
@@ -574,6 +575,7 @@ export class OpenAiCompatibleProviderAdapter implements AIProviderAdapter {
         const delta = parsed?.choices?.[0]?.delta?.content;
         if (typeof delta === "string" && delta.length > 0) {
           hasEmittedDelta = true;
+          resetTimeout(Math.max(timeoutMs, 35_000));
           accumulated += delta;
           onDelta(delta);
         }
@@ -592,7 +594,7 @@ export class OpenAiCompatibleProviderAdapter implements AIProviderAdapter {
           break;
         }
 
-        const { done, value } = await reader.read();
+        const { done, value } = await raceWithAbort(reader.read(), controller.signal);
         if (value) {
           buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
           let newlineIdx = buffer.indexOf("\n");
