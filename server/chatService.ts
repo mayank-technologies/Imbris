@@ -5,7 +5,7 @@
 
 import { Type } from "@google/genai";
 import { validateSelectedEngineId } from "./modelConfig.js";
-import { validateRequestedModelId } from "./modelRegistry.js";
+import { ACTIVE_GEMINI_MODELS, validateRequestedModelId } from "./modelRegistry.js";
 import { parseProviderPreference } from "./providerConfig.js";
 import { buildImbrisSystemInstruction } from "./promptConfig.js";
 import {
@@ -17,12 +17,17 @@ import {
   extractJsonFromText,
   GroundingSource,
 } from "./aiProvider.js";
+import { generateFastJsonWithGemini } from "./providers/gemini/geminiProvider.js";
 import {
   isStaticPublicUrlSyntaxValid,
   redactSensitiveText,
   safePublicFetch,
 } from "./security.js";
-import { classifySourceIntent, enrichSourcesForQuery } from "./sourceEnricher.js";
+import {
+  annotateContentWithInlineCitations,
+  classifySourceIntent,
+  enrichSourcesWithIndexMap,
+} from "./sourceEnricher.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -33,6 +38,91 @@ export interface HandleChatOptions {
   signal?: AbortSignal;
   stream?: boolean;
   onStreamEvent?: (evt: ChatStreamEvent) => void;
+}
+
+async function generateFollowUpQuestions(params: {
+  userPrompt: string;
+  assistantText: string;
+  mode: string;
+  signal?: AbortSignal;
+}): Promise<string[] | undefined> {
+  const prompt = (params.userPrompt || "").trim();
+  const answer = (params.assistantText || "").trim();
+  if (
+    params.signal?.aborted ||
+    params.mode === "quiz" ||
+    prompt.length < 2 ||
+    answer.length < 30
+  ) {
+    return undefined;
+  }
+
+  try {
+    const schema = {
+      type: Type.OBJECT,
+      properties: {
+        followUpQuestions: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+        },
+      },
+      required: ["followUpQuestions"],
+    };
+
+    const rawJson = await generateFastJsonWithGemini({
+      model: ACTIVE_GEMINI_MODELS.titlePrimary,
+      systemInstruction:
+        "Generate exactly 3 concise, high-value follow-up questions a curious user would click next after reading this answer. " +
+        "RULES:\n" +
+        "- Match the user's language/script (if user wrote Hinglish, write natural Hinglish; if Hindi, Hindi; otherwise English).\n" +
+        "- Keep each question under 12 words, natural, specific to the topic, and non-repetitive.\n" +
+        "- Do NOT include numbering, bullet symbols, or quotes.",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `User question: ${prompt.slice(0, 600)}\n\nAnswer excerpt: ${answer.slice(
+                0,
+                1400
+              )}\n\nReturn JSON with 3 followUpQuestions.`,
+            },
+          ],
+        },
+      ],
+      responseSchema: schema,
+      timeoutMs: 4500,
+      signal: params.signal,
+    });
+
+    if (!rawJson) return undefined;
+    const parsed = extractJsonFromText<{ followUpQuestions?: unknown[] }>(rawJson, {});
+    const list = Array.isArray(parsed?.followUpQuestions)
+      ? parsed.followUpQuestions
+      : [];
+
+    const seen = new Set<string>();
+    const cleaned: string[] = [];
+    for (const item of list) {
+      if (typeof item !== "string") continue;
+      const text = item
+        .replace(/^\s*(?:[-*]|\d+[.)])\s*/, "")
+        .replace(/^["']|["']$/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 110);
+      if (text.length < 6) continue;
+      const key = text.toLowerCase();
+      if (seen.has(key) || key === prompt.toLowerCase()) continue;
+      seen.add(key);
+      cleaned.push(text);
+      if (cleaned.length >= 3) break;
+    }
+
+    return cleaned.length > 0 ? cleaned : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function routeTask(
@@ -1108,9 +1198,9 @@ ${
       const rawFactSources: GroundingSource[] = (result.sources || []).filter(
         (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri)
       );
-      const verifiedSources =
+      const enrichedFact =
         rawFactSources.length > 0
-          ? await enrichSourcesForQuery({
+          ? await enrichSourcesWithIndexMap({
               rawSources: rawFactSources,
               prompt: userPrompt,
               intentResult: { ...sourceIntent, intent: "news_factual" },
@@ -1119,7 +1209,20 @@ ${
               ),
               signal: options?.signal,
             })
-          : [];
+          : { sources: [], rawToEnrichedIndex: new Map<number, number>() };
+      const verifiedSources = enrichedFact.sources;
+      const factContent = annotateContentWithInlineCitations({
+        content: parsedFact.contentMarkdown || result.text,
+        sources: verifiedSources,
+        groundingSupports: result.groundingSupports,
+        rawToEnrichedIndex: enrichedFact.rawToEnrichedIndex,
+      });
+      const followUpQuestions = await generateFollowUpQuestions({
+        userPrompt,
+        assistantText: factContent,
+        mode: "factcheck",
+        signal: options?.signal,
+      });
       const allowedVerdicts = new Set(["verified", "misleading", "unverified", "debunked"]);
       const rawVerdict = String(parsedFact.verdict || "unverified").toLowerCase().trim();
       const normalizedVerdict = allowedVerdicts.has(rawVerdict) ? rawVerdict : "unverified";
@@ -1129,7 +1232,7 @@ ${
           : fallback;
 
       const payload = {
-        content: parsedFact.contentMarkdown || result.text,
+        content: factContent,
         engineId: engineCheck.isOverride ? engineId : "core",
         providerUsed: result.provider,
         modelUsed: result.model,
@@ -1140,6 +1243,7 @@ ${
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
         sources: verifiedSources.length > 0 ? verifiedSources : undefined,
+        followUpQuestions,
         factCheck: {
           confidenceScore: clampScore(parsedFact.confidenceScore, 50),
           reliabilityScore: clampScore(parsedFact.reliabilityScore, 50),
@@ -1193,9 +1297,9 @@ ${
       const detailedFindings = parsedReport.detailedFindings || result.text;
       const keyInsights = Array.isArray(parsedReport.keyInsights) ? parsedReport.keyInsights : [];
       const rawResearchSources: GroundingSource[] = result.sources || [];
-      const sources: GroundingSource[] =
+      const enrichedResearch =
         rawResearchSources.length > 0
-          ? await enrichSourcesForQuery({
+          ? await enrichSourcesWithIndexMap({
               rawSources: rawResearchSources,
               prompt: userPrompt,
               intentResult: { ...sourceIntent, intent: "research" },
@@ -1204,11 +1308,25 @@ ${
               ),
               signal: options?.signal,
             })
-          : [];
+          : { sources: [], rawToEnrichedIndex: new Map<number, number>() };
+      const sources = enrichedResearch.sources;
+      const annotatedDetailedFindings = annotateContentWithInlineCitations({
+        content: detailedFindings,
+        sources,
+        groundingSupports: result.groundingSupports,
+        rawToEnrichedIndex: enrichedResearch.rawToEnrichedIndex,
+      });
+      const researchContent = `### Executive Summary\n${executiveSummary}\n\n### Detailed Findings\n${annotatedDetailedFindings}`;
+      const followUpQuestions = await generateFollowUpQuestions({
+        userPrompt,
+        assistantText: researchContent,
+        mode: "research",
+        signal: options?.signal,
+      });
       const isGroundedResearch = Boolean(result.grounded && sources.length > 0);
 
       const payload = {
-        content: `### Executive Summary\n${executiveSummary}\n\n### Detailed Findings\n${detailedFindings}`,
+        content: researchContent,
         engineId: engineCheck.isOverride ? engineId : "core",
         providerUsed: result.provider,
         modelUsed: result.model,
@@ -1219,9 +1337,10 @@ ${
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
         sources,
+        followUpQuestions,
         researchReport: {
           executiveSummary,
-          detailedFindings,
+          detailedFindings: annotatedDetailedFindings,
           keyInsights,
           references: sources,
           grounded: isGroundedResearch,
@@ -1275,7 +1394,7 @@ ${
       }
 
       const rawArenaSources = primaryResult.sources || [];
-      const enrichedArenaSources = await enrichSourcesForQuery({
+      const enrichedArena = await enrichSourcesWithIndexMap({
         rawSources: rawArenaSources,
         prompt: userPrompt,
         intentResult: sourceIntent,
@@ -1284,9 +1403,22 @@ ${
         ),
         signal: options?.signal,
       });
+      const enrichedArenaSources = enrichedArena.sources;
+      const annotatedArenaContent = annotateContentWithInlineCitations({
+        content: resolvedContent,
+        sources: enrichedArenaSources,
+        groundingSupports: primaryResult.groundingSupports,
+        rawToEnrichedIndex: enrichedArena.rawToEnrichedIndex,
+      });
+      const arenaFollowUps = await generateFollowUpQuestions({
+        userPrompt,
+        assistantText: annotatedArenaContent,
+        mode,
+        signal: options?.signal,
+      });
 
       const payload = {
-        content: resolvedContent,
+        content: annotatedArenaContent,
         engineId: engineCheck.isOverride ? engineId : "reasoning",
         providerUsed: primaryResult.provider,
         modelUsed: primaryResult.model,
@@ -1296,6 +1428,7 @@ ${
         groundingUnavailableReason: primaryResult.groundingUnavailableReason,
         usage: primaryResult.usage,
         sources: enrichedArenaSources.length > 0 ? enrichedArenaSources : undefined,
+        followUpQuestions: arenaFollowUps,
       };
       if (options?.onStreamEvent) {
         options.onStreamEvent({ event: "done", data: payload });
@@ -1331,18 +1464,33 @@ ${
       );
 
       const rawStreamSources = result.sources || [];
-      const enrichedStreamSources = await enrichSourcesForQuery({
-        rawSources: rawStreamSources,
-        prompt: userPrompt,
-        intentResult: sourceIntent,
-        resolveRedirects: rawStreamSources.some((s) =>
-          s.uri.includes("vertexaisearch.cloud.google.com")
-        ),
-        signal: options.signal,
+      const [enrichedStream, streamFollowUps] = await Promise.all([
+        enrichSourcesWithIndexMap({
+          rawSources: rawStreamSources,
+          prompt: userPrompt,
+          intentResult: sourceIntent,
+          resolveRedirects: rawStreamSources.some((s) =>
+            s.uri.includes("vertexaisearch.cloud.google.com")
+          ),
+          signal: options.signal,
+        }),
+        generateFollowUpQuestions({
+          userPrompt,
+          assistantText: result.text || "",
+          mode,
+          signal: options.signal,
+        }),
+      ]);
+      const enrichedStreamSources = enrichedStream.sources;
+      const annotatedStreamContent = annotateContentWithInlineCitations({
+        content: result.text || "",
+        sources: enrichedStreamSources,
+        groundingSupports: result.groundingSupports,
+        rawToEnrichedIndex: enrichedStream.rawToEnrichedIndex,
       });
 
       const payload = {
-        content: result.text || "",
+        content: annotatedStreamContent,
         engineId,
         providerUsed: result.provider,
         modelUsed: result.model,
@@ -1353,6 +1501,7 @@ ${
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
         sources: enrichedStreamSources.length > 0 ? enrichedStreamSources : undefined,
+        followUpQuestions: streamFollowUps,
       };
       options.onStreamEvent({ event: "done", data: payload });
       return { status: 200, payload };
@@ -1369,20 +1518,35 @@ ${
     });
 
     const rawSources = result.sources || [];
-    const enrichedSources = await enrichSourcesForQuery({
-      rawSources,
-      prompt: userPrompt,
-      intentResult: sourceIntent,
-      resolveRedirects: rawSources.some((s) =>
-        s.uri.includes("vertexaisearch.cloud.google.com")
-      ),
-      signal: options?.signal,
+    const [enrichedNonStream, nonStreamFollowUps] = await Promise.all([
+      enrichSourcesWithIndexMap({
+        rawSources,
+        prompt: userPrompt,
+        intentResult: sourceIntent,
+        resolveRedirects: rawSources.some((s) =>
+          s.uri.includes("vertexaisearch.cloud.google.com")
+        ),
+        signal: options?.signal,
+      }),
+      generateFollowUpQuestions({
+        userPrompt,
+        assistantText: result.text || "",
+        mode,
+        signal: options?.signal,
+      }),
+    ]);
+    const enrichedSources = enrichedNonStream.sources;
+    const annotatedContent = annotateContentWithInlineCitations({
+      content: result.text || "",
+      sources: enrichedSources,
+      groundingSupports: result.groundingSupports,
+      rawToEnrichedIndex: enrichedNonStream.rawToEnrichedIndex,
     });
 
     return {
       status: 200,
       payload: {
-        content: result.text || "",
+        content: annotatedContent,
         engineId,
         providerUsed: result.provider,
         modelUsed: result.model,
@@ -1393,6 +1557,7 @@ ${
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
         sources: enrichedSources.length > 0 ? enrichedSources : undefined,
+        followUpQuestions: nonStreamFollowUps,
       },
     };
   } catch (err: any) {

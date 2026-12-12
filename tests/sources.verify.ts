@@ -5,8 +5,10 @@
 
 import assert from "node:assert/strict";
 import {
+  annotateContentWithInlineCitations,
   classifySourceIntent,
   enrichSourcesForQuery,
+  enrichSourcesWithIndexMap,
   normalizeSourceMetadata,
 } from "../server/sourceEnricher.js";
 import { handleChatRequest, determineShouldUseSearch } from "../server/chatService.js";
@@ -247,6 +249,128 @@ async function main() {
         }
       );
       assert.equal(hiDonePayload?.sources, undefined);
+    });
+
+    // Case 6: Inline citation remapping preserves code blocks and maps deduplicated indices 1:1
+    await runCase("annotateContentWithInlineCitations maps groundingSupports accurately and protects code blocks", async () => {
+      const intent = classifySourceIntent("how does photosynthesis work", "general", "core", false);
+      const { sources, rawToEnrichedIndex } = await enrichSourcesWithIndexMap({
+        rawSources: [
+          { title: "Britannica Photosynthesis", uri: "https://www.britannica.com/science/photosynthesis" },
+          { title: "Duplicate Britannica", uri: "https://www.britannica.com/science/photosynthesis" },
+          { title: "Khan Academy Biology", uri: "https://www.khanacademy.org/science/biology/photosynthesis" },
+        ],
+        prompt: "how does photosynthesis work",
+        intentResult: intent,
+        resolveRedirects: false,
+      });
+
+      assert.equal(sources.length, 2);
+      assert.equal(rawToEnrichedIndex.get(0), 0);
+      assert.equal(rawToEnrichedIndex.get(1), 0);
+      assert.equal(rawToEnrichedIndex.get(2), 1);
+
+      const rawMarkdown = [
+        "Plants convert sunlight into chemical energy inside chloroplasts.",
+        "",
+        "```python",
+        "# Chloroplast simulation should never get [1] inside code",
+        "energy = absorb_light(photon)",
+        "```",
+        "",
+        "ATP and NADPH drive the Calvin cycle to synthesize glucose.",
+      ].join("\n");
+
+      const annotated = annotateContentWithInlineCitations({
+        content: rawMarkdown,
+        sources,
+        rawToEnrichedIndex,
+        groundingSupports: [
+          {
+            segmentText: "Plants convert sunlight into chemical energy inside chloroplasts.",
+            sourceIndices: [1], // maps to deduplicated index 0 -> [1]
+          },
+          {
+            segmentText: "ATP and NADPH drive the Calvin cycle to synthesize glucose.",
+            sourceIndices: [2], // maps to deduplicated index 1 -> [2]
+          },
+        ],
+      });
+
+      assert.ok(annotated.includes("inside chloroplasts. [1]"));
+      assert.ok(annotated.includes("synthesize glucose. [2]"));
+      assert.ok(annotated.includes("# Chloroplast simulation should never get [1] inside code"));
+      assert.ok(!annotated.includes("absorb_light(photon) ["));
+    });
+
+    // Case 7: handleChatRequest generates followUpQuestions from fast structured Gemini output
+    await runCase("handleChatRequest attaches Perplexity-style followUpQuestions cleanly", async () => {
+      providerRegistry.resetHealthForTests();
+      setGeminiClientFactory(() => ({
+        models: {
+          generateContentStream: async function* () {
+            yield {
+              text: "Photosynthesis uses chlorophyll to convert CO2 and water into glucose.",
+              candidates: [
+                {
+                  groundingMetadata: {
+                    groundingChunks: [
+                      {
+                        web: {
+                          title: "Photosynthesis - Britannica",
+                          uri: "https://www.britannica.com/science/photosynthesis",
+                        },
+                      },
+                    ],
+                    groundingSupports: [
+                      {
+                        segment: {
+                          text: "Photosynthesis uses chlorophyll to convert CO2 and water into glucose.",
+                        },
+                        groundingChunkIndices: [0],
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          },
+          generateContent: async (req: any) => {
+            if (req?.config?.responseSchema) {
+              return {
+                text: JSON.stringify({
+                  followUpQuestions: [
+                    "1. What happens during the light-dependent reactions?",
+                    "How does the Calvin cycle produce glucose?",
+                    "Why do plants appear green under sunlight?",
+                  ],
+                }),
+              };
+            }
+            return { text: "OK" };
+          },
+        },
+      }) as any);
+
+      let donePayload: any = null;
+      const res = await handleChatRequest(
+        {
+          messages: [{ role: "user", content: "what is photosynthesis" }],
+          mode: "general",
+          stream: true,
+        },
+        {
+          stream: true,
+          onStreamEvent: (evt) => {
+            if (evt.event === "done") donePayload = evt.data;
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      assert.ok(donePayload?.content?.includes("[1]"));
+      assert.equal(donePayload?.followUpQuestions?.length, 3);
+      assert.equal(donePayload.followUpQuestions[0], "What happens during the light-dependent reactions?");
     });
 
     console.log("SOURCES_VERIFICATION_ALL_PASSED");

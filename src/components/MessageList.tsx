@@ -41,6 +41,9 @@ import {
   Play,
   PanelRightOpen,
   Code2,
+  CornerDownRight,
+  Plus,
+  X,
 } from "lucide-react";
 import { Message, GroundingSource, NexaEngineId } from "../types";
 import { EngineBadge } from "./EngineBadge";
@@ -96,6 +99,7 @@ interface MessageListProps {
     code: string;
     lang: string;
   }) => void;
+  onFollowUpClick?: (question: string) => void;
 }
 
 export function MessageList({
@@ -113,6 +117,7 @@ export function MessageList({
   activeCanvasArtifactId,
   isCanvasOpen,
   onOpenCanvas,
+  onFollowUpClick,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -124,6 +129,39 @@ export function MessageList({
   const [feedbackToastId, setFeedbackToastId] = useState<string | null>(null);
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [activeCitation, setActiveCitation] = useState<{
+    messageId: string;
+    sourceIndex: number;
+  } | null>(null);
+  const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeCitation) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveCitation(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeCitation]);
+
+  useEffect(() => {
+    if (!highlightedSourceKey) return;
+    const timer = setTimeout(() => setHighlightedSourceKey(null), 1800);
+    return () => clearTimeout(timer);
+  }, [highlightedSourceKey]);
+
+  const handleJumpToSourceCard = (messageId: string, sourceIndex: number) => {
+    setExpandedSources((prev) => ({ ...prev, [messageId]: true }));
+    setActiveCitation(null);
+    const cardKey = `${messageId}-${sourceIndex}`;
+    setHighlightedSourceKey(cardKey);
+    setTimeout(() => {
+      const el = document.getElementById(`source-card-${cardKey}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 60);
+  };
 
   // Auto-clear feedback toast after 3 seconds
   useEffect(() => {
@@ -366,7 +404,7 @@ export function MessageList({
                   />
                 )}
 
-                {/* 5. Custom parsed text body (supports bolding headers bullet checks etc.) */}
+                {/* 5. Custom parsed text body (supports bolding headers bullet checks & interactive inline citations) */}
                 {!msg.quiz && !msg.factCheck && !msg.researchReport && (
                   <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
                     {parseCustomMarkdown(msg.content, {
@@ -374,6 +412,20 @@ export function MessageList({
                       activeCanvasArtifactId,
                       isCanvasOpen,
                       onOpenCanvas,
+                      sources: (msg.sources || []).filter(
+                        (src) => typeof src?.uri === "string" && /^https?:\/\//i.test(src.uri)
+                      ),
+                      activeCitationSourceIndex:
+                        activeCitation?.messageId === msg.id ? activeCitation.sourceIndex : null,
+                      onToggleCitation: (sourceIndex) =>
+                        setActiveCitation((prev) =>
+                          prev && prev.messageId === msg.id && prev.sourceIndex === sourceIndex
+                            ? null
+                            : { messageId: msg.id, sourceIndex }
+                        ),
+                      onCloseCitation: () => setActiveCitation(null),
+                      onJumpToSource: (sourceIndex) =>
+                        handleJumpToSourceCard(msg.id, sourceIndex),
                     })}
                     {isGenerating && idx === messages.length - 1 && (
                       <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
@@ -512,8 +564,12 @@ export function MessageList({
 
                 if (!hasSources && !isSearchExpected) return null;
 
-                const videoSources = validSources.filter((src) => isYouTubeSource(src));
-                const websiteSources = validSources.filter((src) => !isYouTubeSource(src));
+                const indexedSources = validSources.map((src, globalIdx) => ({
+                  src,
+                  globalIdx,
+                }));
+                const videoSources = indexedSources.filter((item) => isYouTubeSource(item.src));
+                const websiteSources = indexedSources.filter((item) => !isYouTubeSource(item.src));
                 const isExpanded = expandedSources[msg.id] !== false;
 
                 return (
@@ -562,7 +618,7 @@ export function MessageList({
                       </div>
                     ) : !isExpanded ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                        {validSources.map((src, idx) => {
+                        {validSources.map((src, sIdx) => {
                           const domain = getDomain(src.uri);
                           const isVideo = isYouTubeSource(src);
                           const { website } = getWebsiteNameAndPublisher(
@@ -571,16 +627,22 @@ export function MessageList({
                             src.siteName,
                             src.publisher
                           );
+                          const isHighlighted = highlightedSourceKey === `${msg.id}-${sIdx}`;
                           return (
                             <a
-                              key={`${src.uri}-${idx}`}
+                              key={`${src.uri}-${sIdx}`}
+                              id={`source-card-${msg.id}-${sIdx}`}
                               href={src.uri}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border border-slate-200 dark:border-slate-800 transition-colors text-left min-w-0"
+                              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors text-left min-w-0 ${
+                                isHighlighted
+                                  ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
+                                  : "border-slate-200 dark:border-slate-800"
+                              }`}
                             >
                               <span className="font-mono tabular-nums text-[10px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
-                                {String(idx + 1).padStart(2, "0")}
+                                {String(sIdx + 1).padStart(2, "0")}
                               </span>
                               {isVideo ? (
                                 <Play className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
@@ -609,11 +671,13 @@ export function MessageList({
                               YouTube Videos
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {videoSources.map((src, idx) => (
+                              {videoSources.map(({ src, globalIdx }) => (
                                 <YouTubeSourceCard
-                                  key={`${src.uri}-${idx}`}
+                                  key={`${src.uri}-${globalIdx}`}
+                                  cardId={`source-card-${msg.id}-${globalIdx}`}
+                                  isHighlighted={highlightedSourceKey === `${msg.id}-${globalIdx}`}
                                   source={src}
-                                  index={idx}
+                                  index={globalIdx}
                                 />
                               ))}
                             </div>
@@ -629,7 +693,7 @@ export function MessageList({
                               </p>
                             )}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              {websiteSources.map((src, idx) => {
+                              {websiteSources.map(({ src, globalIdx }) => {
                                 const domain = getDomain(src.uri);
                                 const { website, publisher } = getWebsiteNameAndPublisher(
                                   src.uri,
@@ -648,19 +712,26 @@ export function MessageList({
                                   !cleanDomain.toLowerCase().includes(publisher.toLowerCase())
                                     ? publisher
                                     : "Live Web";
+                                const isHighlighted =
+                                  highlightedSourceKey === `${msg.id}-${globalIdx}`;
 
                                 return (
                                   <a
-                                    key={`${src.uri}-${idx}`}
+                                    key={`${src.uri}-${globalIdx}`}
+                                    id={`source-card-${msg.id}-${globalIdx}`}
                                     href={src.uri}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="group flex flex-col justify-between gap-2 p-3 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border border-slate-200 dark:border-slate-800 transition-colors min-w-0"
+                                    className={`group flex flex-col justify-between gap-2 p-3 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors min-w-0 ${
+                                      isHighlighted
+                                        ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
+                                        : "border-slate-200 dark:border-slate-800"
+                                    }`}
                                   >
                                     <div className="flex items-center justify-between gap-2 min-w-0">
                                       <div className="flex items-center gap-2 min-w-0">
                                         <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
-                                          {String(idx + 1).padStart(2, "0")}
+                                          {String(globalIdx + 1).padStart(2, "0")}
                                         </span>
                                         <SourceFavicon domain={domain} />
                                         <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
@@ -690,6 +761,38 @@ export function MessageList({
                 );
               })()
             )}
+
+            {/* Perplexity-Style Related Follow-Up Questions */}
+            {isModel &&
+              onFollowUpClick &&
+              idx === messages.length - 1 &&
+              !isLoading &&
+              !isGenerating &&
+              Array.isArray(msg.followUpQuestions) &&
+              msg.followUpQuestions.length > 0 && (
+                <div
+                  className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 text-left select-none space-y-2"
+                  id={`followup-questions-${msg.id}`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <CornerDownRight className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span>Related</span>
+                  </div>
+                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#0e1628]/70 divide-y divide-slate-200/70 dark:divide-slate-800/70 overflow-hidden">
+                    {msg.followUpQuestions.slice(0, 3).map((question, qIdx) => (
+                      <button
+                        key={`${msg.id}-followup-${qIdx}`}
+                        type="button"
+                        onClick={() => onFollowUpClick(question)}
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#131d35] hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                      >
+                        <span className="leading-snug">{question}</span>
+                        <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#C96A3D] shrink-0 transition-colors" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
             {/* Quick Actions Row */}
             {isModel ? (
@@ -1075,6 +1178,171 @@ interface ParseMarkdownOptions {
     code: string;
     lang: string;
   }) => void;
+  sources?: GroundingSource[];
+  activeCitationSourceIndex?: number | null;
+  onToggleCitation?: (sourceIndex: number) => void;
+  onCloseCitation?: () => void;
+  onJumpToSource?: (sourceIndex: number) => void;
+}
+
+function InlineCitationBadge({
+  number,
+  source,
+  isOpen,
+  onToggle,
+  onClose,
+  onJumpToSource,
+}: {
+  number: number;
+  source: GroundingSource;
+  isOpen: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onJumpToSource?: () => void;
+}) {
+  const domain = getDomain(source.uri);
+  const { website } = getWebsiteNameAndPublisher(
+    source.uri,
+    source.title,
+    source.siteName,
+    source.publisher
+  );
+  const isVideo = isYouTubeSource(source);
+
+  return (
+    <span className="relative inline-flex items-baseline align-baseline">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        aria-label={`Citation ${number}: ${website}`}
+        aria-expanded={isOpen}
+        className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 mx-0.5 -translate-y-0.5 text-[10px] font-mono tabular-nums font-semibold leading-none rounded transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+          isOpen
+            ? "bg-[#C96A3D] text-white"
+            : "bg-slate-200/80 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
+        }`}
+      >
+        {number}
+      </button>
+
+      {isOpen && (
+        <>
+          <span
+            className="fixed inset-0 z-40 bg-transparent cursor-default"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+          />
+          <span
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-full left-0 mb-2 z-50 w-72 max-w-[82vw] p-3 rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-700/80 shadow-xl text-left font-sans not-italic"
+          >
+            <span className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="flex items-center gap-1.5 min-w-0">
+                {isVideo ? (
+                  <Play className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                ) : (
+                  <SourceFavicon domain={domain} />
+                )}
+                <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
+                  {website}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close source preview"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+
+            <span className="block text-xs font-medium text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug mb-2">
+              {source.title || website}
+            </span>
+
+            <span className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+              <a
+                href={source.uri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#C96A3D] hover:underline whitespace-nowrap"
+              >
+                <span>Open source</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              {onJumpToSource && (
+                <button
+                  type="button"
+                  onClick={onJumpToSource}
+                  className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer whitespace-nowrap"
+                >
+                  View in list
+                </button>
+              )}
+            </span>
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function renderInlineCitationsInChildren(
+  children: ReactNode,
+  options?: ParseMarkdownOptions
+): ReactNode {
+  const sources = options?.sources;
+  if (!sources || sources.length === 0 || !options?.onToggleCitation) {
+    return children;
+  }
+
+  return React.Children.map(children, (child) => {
+    if (typeof child === "string") {
+      if (!/\[\d{1,2}\]/.test(child)) return child;
+      const parts = child.split(/(\[\d{1,2}\])/g);
+      return parts.map((part, pIdx) => {
+        const m = /^\[(\d{1,2})\]$/.exec(part);
+        if (!m) return part;
+        const num = parseInt(m[1], 10);
+        const srcIdx = num - 1;
+        const src = sources[srcIdx];
+        if (!src) return part;
+        return (
+          <InlineCitationBadge
+            key={`cit-${num}-${pIdx}`}
+            number={num}
+            source={src}
+            isOpen={options.activeCitationSourceIndex === srcIdx}
+            onToggle={() => options.onToggleCitation?.(srcIdx)}
+            onClose={() => options.onCloseCitation?.()}
+            onJumpToSource={
+              options.onJumpToSource ? () => options.onJumpToSource?.(srcIdx) : undefined
+            }
+          />
+        );
+      });
+    }
+
+    if (React.isValidElement<{ children?: ReactNode }>(child)) {
+      const tag = typeof child.type === "string" ? child.type.toLowerCase() : "";
+      if (tag === "code" || tag === "pre" || tag === "a") {
+        return child;
+      }
+      if (child.props && child.props.children) {
+        return React.cloneElement(child, {
+          children: renderInlineCitationsInChildren(child.props.children, options),
+        });
+      }
+    }
+
+    return child;
+  });
 }
 
 // Highly polished parsing tokenizer helper translating markdown tags directly into premium layout HTML
@@ -1119,7 +1387,7 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
         ),
         li: ({ children, ...props }) => (
           <li {...props} className="marker:text-[#C96A3D]">
-            {children}
+            {renderInlineCitationsInChildren(children, options)}
           </li>
         ),
         input: ({ ...props }) => {
@@ -1135,23 +1403,26 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
         },
         blockquote: ({ children }) => (
           <blockquote className="border-l-4 border-[#C96A3D] pl-4 py-1.5 my-3 bg-slate-50 dark:bg-slate-900/40 text-slate-650 dark:text-slate-350 rounded-r-lg italic">
-            {children}
+            {renderInlineCitationsInChildren(children, options)}
           </blockquote>
         ),
         strong: ({ children }) => (
           <strong className="font-extrabold text-[#14213D] dark:text-white">
-            {children}
+            {renderInlineCitationsInChildren(children, options)}
           </strong>
         ),
         em: ({ children }) => (
           <em className="italic text-slate-800 dark:text-slate-100">
-            {children}
+            {renderInlineCitationsInChildren(children, options)}
           </em>
         ),
         p: ({ children }) => (
           <p className="text-xs text-slate-705 dark:text-slate-200 leading-relaxed font-normal my-1.5 break-words">
-            {children}
+            {renderInlineCitationsInChildren(children, options)}
           </p>
+        ),
+        td: ({ children, ...props }) => (
+          <td {...props}>{renderInlineCitationsInChildren(children, options)}</td>
         ),
         code({ className, children, ...props }) {
           const match = /language-(\w+)/.exec(className || "");
@@ -1424,7 +1695,17 @@ function SourceFavicon({ domain }: { domain: string }) {
   );
 }
 
-function YouTubeSourceCard({ source, index }: { source: GroundingSource; index: number }) {
+function YouTubeSourceCard({
+  source,
+  index,
+  cardId,
+  isHighlighted,
+}: {
+  source: GroundingSource;
+  index: number;
+  cardId?: string;
+  isHighlighted?: boolean;
+}) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const showThumb = Boolean(source.thumbnailUrl) && !thumbFailed;
   const displayTitle = (source.title || "Watch Video Tutorial on YouTube")
@@ -1433,10 +1714,15 @@ function YouTubeSourceCard({ source, index }: { source: GroundingSource; index: 
 
   return (
     <a
+      id={cardId}
       href={source.uri}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex flex-col overflow-hidden rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 hover:border-rose-400/70 dark:hover:border-rose-500/60 transition-colors min-w-0"
+      className={`group flex flex-col overflow-hidden rounded-xl bg-white dark:bg-[#11192e] border hover:border-rose-400/70 dark:hover:border-rose-500/60 transition-colors min-w-0 ${
+        isHighlighted
+          ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
+          : "border-slate-200 dark:border-slate-800"
+      }`}
     >
       <div className="relative aspect-video w-full overflow-hidden bg-slate-900 dark:bg-slate-950 flex items-center justify-center">
         {showThumb ? (

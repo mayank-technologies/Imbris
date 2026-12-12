@@ -218,6 +218,7 @@ export interface ChatResponsePayload {
     totalTokens?: number;
   };
   sources?: any[];
+  followUpQuestions?: string[];
   factCheck?: any;
   researchReport?: any;
   quiz?: any;

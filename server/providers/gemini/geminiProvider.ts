@@ -22,6 +22,7 @@ import {
 import type {
   AIProviderAdapter,
   GroundingSource,
+  GroundingSupportSpan,
   ProviderInvokeRequest,
   ProviderHealthState,
   UnifiedGenerateResult,
@@ -113,31 +114,67 @@ function buildGeminiRequestConfig(
   return config;
 }
 
-function extractGeminiSources(responseOrChunk: any): GroundingSource[] {
-  const sources: GroundingSource[] = [];
-  const seen = new Set<string>();
+function extractGeminiGroundingData(
+  responseOrChunk: any,
+  accumulatedSources: GroundingSource[] = [],
+  uriToIndex: Map<string, number> = new Map(),
+  accumulatedSupports: GroundingSupportSpan[] = []
+): { sources: GroundingSource[]; groundingSupports: GroundingSupportSpan[] } {
   const candidates = Array.isArray(responseOrChunk?.candidates)
     ? responseOrChunk.candidates
     : [];
 
-  const pushSource = (uri?: string, title?: string) => {
+  const ensureSourceIndex = (uri?: string, title?: string): number | null => {
     const cleanUri = typeof uri === "string" ? uri.trim() : "";
-    if (!cleanUri || !/^https?:\/\//i.test(cleanUri) || seen.has(cleanUri)) return;
-    seen.add(cleanUri);
-    sources.push({
+    if (!cleanUri || !/^https?:\/\//i.test(cleanUri)) return null;
+    const existing = uriToIndex.get(cleanUri);
+    if (existing !== undefined) return existing;
+    const newIndex = accumulatedSources.length;
+    uriToIndex.set(cleanUri, newIndex);
+    accumulatedSources.push({
       title: (typeof title === "string" && title.trim()) || cleanUri,
       uri: cleanUri,
     });
+    return newIndex;
   };
 
   for (const candidate of candidates) {
+    const chunkIndexToGlobal = new Map<number, number>();
     const grounding = candidate?.groundingMetadata?.groundingChunks;
     if (Array.isArray(grounding)) {
-      for (const c of grounding) {
+      grounding.forEach((c: any, localIdx: number) => {
         if (c?.web?.uri) {
-          pushSource(c.web.uri, c.web.title);
+          const globalIdx = ensureSourceIndex(c.web.uri, c.web.title);
+          if (globalIdx !== null) chunkIndexToGlobal.set(localIdx, globalIdx);
         } else if (c?.retrievedContext?.uri) {
-          pushSource(c.retrievedContext.uri, c.retrievedContext.title);
+          const globalIdx = ensureSourceIndex(c.retrievedContext.uri, c.retrievedContext.title);
+          if (globalIdx !== null) chunkIndexToGlobal.set(localIdx, globalIdx);
+        }
+      });
+    }
+
+    const supports = candidate?.groundingMetadata?.groundingSupports;
+    if (Array.isArray(supports)) {
+      for (const sup of supports) {
+        const segmentText = typeof sup?.segment?.text === "string" ? sup.segment.text : "";
+        const chunkIndices = Array.isArray(sup?.groundingChunkIndices)
+          ? sup.groundingChunkIndices
+          : [];
+        const mappedIndices: number[] = [];
+        for (const ci of chunkIndices) {
+          if (typeof ci !== "number") continue;
+          const mapped = chunkIndexToGlobal.get(ci);
+          if (mapped !== undefined && !mappedIndices.includes(mapped)) {
+            mappedIndices.push(mapped);
+          }
+        }
+        if (segmentText.trim() && mappedIndices.length > 0) {
+          accumulatedSupports.push({
+            segmentText,
+            startIndex: typeof sup?.segment?.startIndex === "number" ? sup.segment.startIndex : undefined,
+            endIndex: typeof sup?.segment?.endIndex === "number" ? sup.segment.endIndex : undefined,
+            sourceIndices: mappedIndices,
+          });
         }
       }
     }
@@ -146,13 +183,68 @@ function extractGeminiSources(responseOrChunk: any): GroundingSource[] {
     if (Array.isArray(urlMeta)) {
       for (const item of urlMeta) {
         if (item?.retrievedUrl) {
-          pushSource(item.retrievedUrl, item.retrievedUrl);
+          ensureSourceIndex(item.retrievedUrl, item.retrievedUrl);
         }
       }
     }
   }
 
-  return sources;
+  return {
+    sources: accumulatedSources,
+    groundingSupports: accumulatedSupports,
+  };
+}
+
+export async function generateFastJsonWithGemini(params: {
+  model: string;
+  contents: any;
+  systemInstruction: string;
+  responseSchema: any;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<string | null> {
+  if (!isGeminiFeatureEnabled()) return null;
+  const { geminiKey } = resolveProviderKeys();
+  const check = validateProviderKeyFormat("gemini", geminiKey);
+  if (!geminiKey || !check.valid) return null;
+
+  const ai = getGeminiClient(geminiKey);
+  if (!ai?.models || typeof ai.models.generateContent !== "function") {
+    return null;
+  }
+
+  const { controller, cleanup } = createLinkedAbortController(
+    params.signal,
+    params.timeoutMs ?? 5500
+  );
+
+  try {
+    const config: any = {
+      systemInstruction: params.systemInstruction,
+      responseMimeType: "application/json",
+      responseSchema: params.responseSchema,
+      abortSignal: controller.signal,
+    };
+    if (params.model.includes("gemini-4")) {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    } else if (params.model.includes("gemini-3")) {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    }
+
+    const res = await raceWithAbort(
+      ai.models.generateContent({
+        model: params.model,
+        contents: params.contents,
+        config,
+      }),
+      controller.signal
+    );
+    return typeof res?.text === "string" ? res.text : null;
+  } catch {
+    return null;
+  } finally {
+    cleanup();
+  }
 }
 
 function extractGeminiUsage(responseOrChunk: any): UnifiedUsageMetrics | undefined {
@@ -288,7 +380,7 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
         );
       }
 
-      const sources = extractGeminiSources(result);
+      const { sources, groundingSupports } = extractGeminiGroundingData(result);
       const usage = extractGeminiUsage(result);
       const durationMs = Date.now() - startedAt;
 
@@ -297,6 +389,7 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
         provider: "gemini",
         model: request.model,
         sources,
+        groundingSupports: groundingSupports.length > 0 ? groundingSupports : undefined,
         fallbackUsed: Boolean(request.fallbackUsed),
         grounded: groundedUsed && (sources.length > 0 || !request.useSearch),
         groundingUnavailableReason,
@@ -376,7 +469,9 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
         );
 
         let accumulated = "";
-        const sourceMap = new Map<string, GroundingSource>();
+        const accumulatedSources: GroundingSource[] = [];
+        const uriToIndex = new Map<string, number>();
+        const accumulatedSupports: GroundingSupportSpan[] = [];
         let usage: UnifiedUsageMetrics | undefined;
         const iterator = (stream as AsyncIterable<any>)[Symbol.asyncIterator]();
 
@@ -394,11 +489,12 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
               onDelta(chunkText);
             }
 
-            for (const s of extractGeminiSources(chunk)) {
-              if (!sourceMap.has(s.uri)) {
-                sourceMap.set(s.uri, s);
-              }
-            }
+            extractGeminiGroundingData(
+              chunk,
+              accumulatedSources,
+              uriToIndex,
+              accumulatedSupports
+            );
             const chunkUsage = extractGeminiUsage(chunk);
             if (chunkUsage) {
               usage = chunkUsage;
@@ -412,7 +508,8 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
 
         return {
           accumulated,
-          sources: Array.from(sourceMap.values()),
+          sources: accumulatedSources,
+          groundingSupports: accumulatedSupports,
           usage,
         };
       };
@@ -420,6 +517,7 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
       let streamed: {
         accumulated: string;
         sources: GroundingSource[];
+        groundingSupports: GroundingSupportSpan[];
         usage?: UnifiedUsageMetrics;
       };
 
@@ -456,6 +554,8 @@ export class GeminiProviderAdapter implements AIProviderAdapter {
         provider: "gemini",
         model: request.model,
         sources: streamed.sources,
+        groundingSupports:
+          streamed.groundingSupports.length > 0 ? streamed.groundingSupports : undefined,
         fallbackUsed: Boolean(request.fallbackUsed),
         grounded: groundedUsed && (streamed.sources.length > 0 || !request.useSearch),
         groundingUnavailableReason,

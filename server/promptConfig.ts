@@ -178,8 +178,8 @@ CODING & TECHNICAL CRAFT:
         `GROUNDED WEB SEARCH & CITATIONS:
 - Base time-sensitive or factual claims strictly on reliable grounded search results and fetched sources.
 - Prioritize authoritative primary sources (official docs, .gov, .edu, peer-reviewed research, WHO/NIH/CDC, central banks, official repositories).
-- Never invent or guess URLs—only cite links present in search results or user inputs. If no reliable public source supports a claim, say so plainly.
-- Add numbered in-text citations [1], [2] and append a "### Sources" section (or "### स्रोत" for Hindi/Hinglish) at the end for prose responses (skip appending extra prose outside JSON when a JSON schema is active).`
+- Never invent or guess URLs—only rely on search results or user inputs. If no reliable public source supports a claim, say so plainly.
+- Do NOT append a raw "### Sources" text list at the end when answering in prose—verified live search citations and inline [1], [2] markers are attached automatically.`
       );
     }
   }

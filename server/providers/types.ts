@@ -74,6 +74,13 @@ export interface GroundingSource {
   sourceOrigin?: "web_grounding" | "curated_resource";
 }
 
+export interface GroundingSupportSpan {
+  segmentText: string;
+  startIndex?: number;
+  endIndex?: number;
+  sourceIndices: number[];
+}
+
 export interface UnifiedPart {
   text?: string;
   inlineData?: {
@@ -121,6 +128,7 @@ export interface UnifiedGenerateResult {
   provider: AIProviderName;
   model: string;
   sources: GroundingSource[];
+  groundingSupports?: GroundingSupportSpan[];
   fallbackUsed: boolean;
   fallbackFrom?: { provider: AIProviderName; model: string; reason: string };
   grounded: boolean;

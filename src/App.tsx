@@ -3750,6 +3750,10 @@ export default function App() {
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
         sources: data.sources || undefined,
+        followUpQuestions:
+          Array.isArray(data.followUpQuestions) && data.followUpQuestions.length > 0
+            ? data.followUpQuestions
+            : undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
@@ -4164,6 +4168,10 @@ export default function App() {
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
         sources: data.sources || undefined,
+        followUpQuestions:
+          Array.isArray(data.followUpQuestions) && data.followUpQuestions.length > 0
+            ? data.followUpQuestions
+            : undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
@@ -4842,6 +4850,10 @@ export default function App() {
         groundingUnavailableReason: data.groundingUnavailableReason,
         usage: data.usage,
         sources: data.sources || undefined,
+        followUpQuestions:
+          Array.isArray(data.followUpQuestions) && data.followUpQuestions.length > 0
+            ? data.followUpQuestions
+            : undefined,
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
@@ -5437,6 +5449,7 @@ export default function App() {
                     activeCanvasArtifactId={activeCanvasArtifact?.id || null}
                     isCanvasOpen={isCanvasOpen}
                     onOpenCanvas={handleOpenCanvasFromMessage}
+                    onFollowUpClick={(question) => handleChatSubmit(question)}
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />

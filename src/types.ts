@@ -75,6 +75,7 @@ export interface Message {
     totalTokens?: number;
   };
   sources?: GroundingSource[];
+  followUpQuestions?: string[];
   factCheck?: FactCheckDetails;
   researchReport?: DeepResearchReport;
   quiz?: MCQQuiz;

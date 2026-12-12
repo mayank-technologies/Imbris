@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { GroundingSource } from "./providers/types.js";
+import type { GroundingSource, GroundingSupportSpan } from "./providers/types.js";
 import { validatePublicUrlWithDns } from "./security.js";
 
 export type SourceIntentCategory =
@@ -313,6 +313,63 @@ async function resolveSingleGroundingRedirect(
 
 /**
  * Normalizes, safely resolves redirect URLs, and deduplicates strictly live
+ * web grounding citations while tracking raw-to-final 0-based index mappings.
+ */
+export async function enrichSourcesWithIndexMap(params: {
+  rawSources: GroundingSource[];
+  prompt: string;
+  intentResult: SourceIntentResult;
+  resolveRedirects?: boolean;
+  signal?: AbortSignal;
+}): Promise<{
+  sources: GroundingSource[];
+  rawToEnrichedIndex: Map<number, number>;
+}> {
+  const validEntries: Array<{ rawIndex: number; source: GroundingSource }> = [];
+  (params.rawSources || []).forEach((s, rawIndex) => {
+    if (typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri.trim())) {
+      validEntries.push({ rawIndex, source: s });
+    }
+  });
+
+  if (validEntries.length === 0) {
+    return { sources: [], rawToEnrichedIndex: new Map() };
+  }
+
+  const capped = validEntries.slice(0, 12);
+  const normalizedLive = params.resolveRedirects
+    ? await Promise.all(
+        capped.map(async (entry) => ({
+          rawIndex: entry.rawIndex,
+          source: await resolveSingleGroundingRedirect(entry.source, params.signal),
+        }))
+      )
+    : capped.map((entry) => ({
+        rawIndex: entry.rawIndex,
+        source: normalizeSourceMetadata(entry.source),
+      }));
+
+  const uriToFinalIndex = new Map<string, number>();
+  const rawToEnrichedIndex = new Map<number, number>();
+  const finalSources: GroundingSource[] = [];
+
+  for (const entry of normalizedLive) {
+    const cleanUri = (entry.source.uri || "").trim();
+    if (!/^https?:\/\//i.test(cleanUri)) continue;
+    let finalIdx = uriToFinalIndex.get(cleanUri);
+    if (finalIdx === undefined) {
+      finalIdx = finalSources.length;
+      uriToFinalIndex.set(cleanUri, finalIdx);
+      finalSources.push(entry.source);
+    }
+    rawToEnrichedIndex.set(entry.rawIndex, finalIdx);
+  }
+
+  return { sources: finalSources, rawToEnrichedIndex };
+}
+
+/**
+ * Normalizes, safely resolves redirect URLs, and deduplicates strictly live
  * web grounding citations. Never injects static/hardcoded fallback links.
  */
 export async function enrichSourcesForQuery(params: {
@@ -322,29 +379,193 @@ export async function enrichSourcesForQuery(params: {
   resolveRedirects?: boolean;
   signal?: AbortSignal;
 }): Promise<GroundingSource[]> {
-  const validRaw = (params.rawSources || []).filter(
-    (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri.trim())
-  );
+  const { sources } = await enrichSourcesWithIndexMap(params);
+  return sources;
+}
 
-  if (validRaw.length === 0) {
-    return [];
+const CITATION_STOPWORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "into", "about", "what",
+  "when", "where", "which", "your", "have", "will", "they", "their", "been",
+  "more", "than", "also", "such", "only", "over", "most", "some", "how", "why",
+  "youtube", "wikipedia", "video", "tutorial", "guide", "official", "docs",
+  "website", "article", "learn", "overview", "introduction",
+]);
+
+function extractKeywordTokens(text: string): string[] {
+  return (text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !CITATION_STOPWORDS.has(w));
+}
+
+function splitMarkdownProtectedRegions(
+  markdown: string
+): Array<{ text: string; protected: boolean }> {
+  const tokens: Array<{ text: string; protected: boolean }> = [];
+  const pattern = /(```[\s\S]*?```|`[^`\n]+`|\[[^\]]+\]\([^)]+\)|https?:\/\/\S+)/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(markdown)) !== null) {
+    if (match.index > lastIdx) {
+      tokens.push({ text: markdown.slice(lastIdx, match.index), protected: false });
+    }
+    tokens.push({ text: match[0], protected: true });
+    lastIdx = pattern.lastIndex;
   }
 
-  const normalizedLive = params.resolveRedirects
-    ? await Promise.all(
-        validRaw.slice(0, 12).map((s) => resolveSingleGroundingRedirect(s, params.signal))
-      )
-    : validRaw.slice(0, 12).map((s) => normalizeSourceMetadata(s));
-
-  const seenUris = new Set<string>();
-  const finalSources: GroundingSource[] = [];
-
-  for (const liveSrc of normalizedLive) {
-    const cleanUri = (liveSrc.uri || "").trim();
-    if (!/^https?:\/\//i.test(cleanUri) || seenUris.has(cleanUri)) continue;
-    seenUris.add(cleanUri);
-    finalSources.push(liveSrc);
+  if (lastIdx < markdown.length) {
+    tokens.push({ text: markdown.slice(lastIdx), protected: false });
   }
 
-  return finalSources;
+  return tokens;
+}
+
+function formatCitationTag(oneBasedNumbers: number[]): string {
+  const uniqueSorted = Array.from(new Set(oneBasedNumbers)).slice(0, 3);
+  return uniqueSorted.map((n) => `[${n}]`).join("");
+}
+
+/**
+ * Attaches Perplexity-style [1], [2] inline citations to grounded claims while
+ * preserving fenced code blocks, inline code, links, and existing valid markers.
+ */
+export function annotateContentWithInlineCitations(params: {
+  content: string;
+  sources: GroundingSource[];
+  groundingSupports?: GroundingSupportSpan[];
+  rawToEnrichedIndex?: Map<number, number>;
+}): string {
+  const content = params.content || "";
+  const sources = params.sources || [];
+  if (!content.trim() || sources.length === 0) return content;
+
+  // Strip any invalid out-of-range [N] markers or keep valid existing ones
+  const existingValidMatches: string[] = content.match(/\[(\d{1,2})\](?!\()/g) ?? [];
+  const hasValidExistingCitations = existingValidMatches.some((token) => {
+    const num = Number(token.slice(1, -1));
+    return num >= 1 && num <= sources.length;
+  });
+
+  if (hasValidExistingCitations && (!params.groundingSupports || params.groundingSupports.length === 0)) {
+    return content;
+  }
+
+  const regions = splitMarkdownProtectedRegions(content);
+  let insertedAny = false;
+
+  // 1. Primary path: map Gemini's groundingSupports segments accurately to enriched source indices
+  const supports = params.groundingSupports || [];
+  if (supports.length > 0) {
+    const usedSegments = new Set<string>();
+
+    for (const sup of supports) {
+      const seg = (sup.segmentText || "").trim();
+      if (seg.length < 8) continue;
+
+      const mappedNums: number[] = [];
+      for (const rawIdx of sup.sourceIndices) {
+        const enrichedIdx = params.rawToEnrichedIndex
+          ? params.rawToEnrichedIndex.get(rawIdx)
+          : rawIdx;
+        if (
+          typeof enrichedIdx === "number" &&
+          enrichedIdx >= 0 &&
+          enrichedIdx < sources.length
+        ) {
+          mappedNums.push(enrichedIdx + 1);
+        }
+      }
+      if (mappedNums.length === 0) continue;
+
+      const tag = formatCitationTag(mappedNums);
+      const dedupeKey = `${seg.slice(0, 60)}::${tag}`;
+      if (usedSegments.has(dedupeKey)) continue;
+
+      // Try locating exact or short suffix/prefix anchor inside unprotected prose
+      const candidates = [seg];
+      if (seg.length > 40) {
+        candidates.push(seg.slice(-Math.min(48, seg.length)).trim());
+      }
+
+      let matched = false;
+      for (const region of regions) {
+        if (region.protected) continue;
+        for (const candidate of candidates) {
+          if (candidate.length < 8) continue;
+          const idx = region.text.indexOf(candidate);
+          if (idx === -1) continue;
+          const insertPos = idx + candidate.length;
+          const afterSlice = region.text.slice(insertPos, insertPos + 16);
+          if (/^\s*\[\d{1,2}\]/.test(afterSlice)) {
+            matched = true;
+            break;
+          }
+          region.text =
+            region.text.slice(0, insertPos) +
+            ` ${tag}` +
+            region.text.slice(insertPos);
+          usedSegments.add(dedupeKey);
+          insertedAny = true;
+          matched = true;
+          break;
+        }
+        if (matched) break;
+      }
+    }
+  }
+
+  // 2. Conservative fallback when search sources exist but groundingSupports didn't match prose
+  if (!insertedAny && !hasValidExistingCitations) {
+    const sourceKeywords = sources.map((src) => ({
+      keywords: extractKeywordTokens(`${src.title || ""} ${src.siteName || ""}`),
+    }));
+
+    for (const region of regions) {
+      if (region.protected) continue;
+      const lines = region.text.split("\n");
+      let changedLine = false;
+
+      const updatedLines = lines.map((line) => {
+        const trimmed = line.trim();
+        // Skip headings, empty lines, tables, blockquotes, horizontal rules, or short fragments
+        if (
+          trimmed.length < 35 ||
+          trimmed.startsWith("#") ||
+          trimmed.startsWith("|") ||
+          trimmed.startsWith(">") ||
+          /^[-*_]{3,}$/.test(trimmed) ||
+          /\[\d{1,2}\]\s*$/.test(trimmed)
+        ) {
+          return line;
+        }
+
+        const lineLower = trimmed.toLowerCase();
+        const scored: Array<{ num: number; hits: number }> = [];
+        sourceKeywords.forEach((sk, idx) => {
+          let hits = 0;
+          for (const kw of sk.keywords) {
+            if (lineLower.includes(kw)) hits++;
+          }
+          if (hits >= 2) {
+            scored.push({ num: idx + 1, hits });
+          }
+        });
+
+        if (scored.length === 0) return line;
+        scored.sort((a, b) => b.hits - a.hits);
+        const tag = formatCitationTag(scored.slice(0, 2).map((s) => s.num));
+        changedLine = true;
+        insertedAny = true;
+        return `${line.replace(/\s+$/, "")} ${tag}`;
+      });
+
+      if (changedLine) {
+        region.text = updatedLines.join("\n");
+      }
+    }
+  }
+
+  return regions.map((r) => r.text).join("");
 }
