@@ -837,7 +837,7 @@ export function Sidebar({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">MCQ Quiz Arena</span>
+                      <span className="truncate">MCQ Quiz</span>
                     </button>
                   </motion.div>
                 )}

@@ -67,6 +67,11 @@ export interface RequiredCapabilities {
 export interface GroundingSource {
   title: string;
   uri: string;
+  kind?: "website" | "video";
+  siteName?: string;
+  publisher?: string;
+  thumbnailUrl?: string;
+  sourceOrigin?: "web_grounding" | "curated_resource";
 }
 
 export interface UnifiedPart {
@@ -187,3 +192,30 @@ export interface UsageAccountingRecord {
   fallbackUsed: boolean;
   timestamp: string;
 }
+
+export interface ArenaModelResponse {
+  provider: AIProviderName;
+  model: string;
+  displayName: string;
+  status: "success" | "failed" | "skipped";
+  text?: string;
+  durationMs: number;
+  grounded?: boolean;
+  usage?: UnifiedUsageMetrics;
+  error?: string;
+}
+
+export interface ArenaResult {
+  consensusMarkdown: string;
+  agreementScore: number | null;
+  consensusSummary: string;
+  agreements: string[];
+  differences: string[];
+  synthesizerProvider: AIProviderName;
+  synthesizerModel: string;
+  totalDurationMs: number;
+  succeededCount: number;
+  attemptedCount: number;
+  responses: ArenaModelResponse[];
+}
+

@@ -20,6 +20,73 @@ export async function getAuthHeaders(extra?: HeadersInit): Promise<Headers> {
   return headers;
 }
 
+export function isTransientFetchNetworkError(err: unknown): boolean {
+  if (!err) return false;
+  const msg = String((err as any)?.message || err || "").toLowerCase();
+  const name = String((err as any)?.name || "");
+  if (name === "AbortError" || msg.includes("aborted")) return false;
+  return (
+    name === "TypeError" ||
+    msg.includes("failed to fetch") ||
+    msg.includes("load failed") ||
+    msg.includes("networkerror") ||
+    msg.includes("network connection interrupted") ||
+    msg.includes("network request failed")
+  );
+}
+
+function waitAbortable(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (signal?.aborted) {
+    const abortErr: any = new Error("Aborted");
+    abortErr.name = "AbortError";
+    return Promise.reject(abortErr);
+  }
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const abortErr: any = new Error("Aborted");
+      abortErr.name = "AbortError";
+      reject(abortErr);
+    };
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+export async function fetchWithTransientRetry(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  options?: { retries?: number; retryDelayMs?: number }
+): Promise<Response> {
+  const maxRetries = Math.max(0, options?.retries ?? 1);
+  const retryDelayMs = Math.max(100, options?.retryDelayMs ?? 450);
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (init?.signal?.aborted) {
+      const abortErr: any = new Error("Aborted");
+      abortErr.name = "AbortError";
+      throw abortErr;
+    }
+    try {
+      return await fetch(input, init);
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries && isTransientFetchNetworkError(err) && !init?.signal?.aborted) {
+        await waitAbortable(retryDelayMs * (attempt + 1), init?.signal);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
 export async function safeFetchJson<T = any>(
   input: RequestInfo | URL,
   init?: RequestInit
@@ -280,6 +347,12 @@ export function formatChatErrorMarkdown(err: unknown): string {
     /Empty response received from Imbris core/i.test(safeMsg)
   ) {
     return `### 🔴 Server Error\n\nImbris's backend gateway returned an unexpected server error while processing this request.\n\n*Details:* ${safeMsg}`;
+  }
+
+  if (
+    /failed to fetch|load failed|networkerror|network connection interrupted|network request failed/i.test(safeMsg)
+  ) {
+    return `### 🔴 Connection Error\n\nUnable to reach Imbris right now—your connection dropped or the server was briefly restarting. Please send your message again.`;
   }
 
   return `### 🔴 Connection Error\n\nImbris's secure core experienced an operational connectivity interruption.\n\n*Details:* ${safeMsg}`;

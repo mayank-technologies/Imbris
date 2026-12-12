@@ -5,7 +5,17 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { safeFetchJson, safeParseJsonResponse, consumeChatResponse, formatChatErrorMarkdown, getAuthHeaders, getSupabaseBearerToken, ChatResponsePayload, ProviderStatusSnapshot } from "./utils/safeFetch";
+import {
+  safeFetchJson,
+  safeParseJsonResponse,
+  consumeChatResponse,
+  formatChatErrorMarkdown,
+  fetchWithTransientRetry,
+  isTransientFetchNetworkError,
+  getAuthHeaders,
+  getSupabaseBearerToken,
+  ChatResponsePayload,
+} from "./utils/safeFetch";
 import {
   Sparkles,
   Search,
@@ -47,7 +57,6 @@ import {
   AdminMetrics,
   Message,
   NexaEngineId,
-  AIProviderPreference,
   SearchHistoryItem,
   CanvasArtifact,
 } from "./types";
@@ -90,6 +99,19 @@ import {
   extractArtifactsFromMessages,
   isAutoOpenableArtifact,
 } from "./utils/canvasArtifacts";
+
+function normalizeChatMode(mode?: string): ChatSession["mode"] {
+  if (
+    mode === "research" ||
+    mode === "study" ||
+    mode === "factcheck" ||
+    mode === "writing" ||
+    mode === "quiz"
+  ) {
+    return mode;
+  }
+  return "general";
+}
 
 function isTransientOrErrorContent(content?: string): boolean {
   const trimmed = (content || "").trim();
@@ -310,15 +332,6 @@ export default function App() {
   }, [showSplash]);
 
   const [activeMode, setActiveMode] = useState<ChatSession["mode"]>("general");
-  const [providerStatus, setProviderStatus] = useState<ProviderStatusSnapshot>({
-    gemini: true,
-    anthropic: false,
-    groq: false,
-    openrouter: false,
-    anthropicConfigured: false,
-    anthropicEnabled: false,
-    activePrimaryProvider: "gemini",
-  });
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
@@ -744,6 +757,7 @@ export default function App() {
           voiceLanguage: "en-US", 
           renderingSpeed: "turbo",
           ...parsed,
+          defaultAiMode: normalizeChatMode(parsed?.defaultAiMode),
           isAdminVerified: false,
         };
       }
@@ -796,20 +810,6 @@ export default function App() {
       window.removeEventListener("click", warmUp);
       window.removeEventListener("keydown", warmUp);
       window.removeEventListener("touchstart", warmUp);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    safeFetchJson<ProviderStatusSnapshot>("/api/ai/providers")
-      .then((res) => {
-        if (active && res.ok && res.data) {
-          setProviderStatus(res.data);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
     };
   }, []);
 
@@ -2537,7 +2537,7 @@ export default function App() {
   // Triggered when opening a session to match sidebar toggle mode
   useEffect(() => {
     if (activeSession && activeSession.mode) {
-      setActiveMode(activeSession.mode);
+      setActiveMode(normalizeChatMode(activeSession.mode));
     }
   }, [activeSessionId, activeSession?.mode]);
 
@@ -2688,7 +2688,7 @@ export default function App() {
           ? "Claim Verification"
           : mode === "writing"
           ? "Drafting Workspace"
-          : "MCQ Quiz Arena",
+          : "MCQ Quiz",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       messages: [],
@@ -2759,7 +2759,7 @@ export default function App() {
         const nextSession = remaining[0];
         setActiveSessionId(nextSession.id);
         activeSessionIdRef.current = nextSession.id;
-        setActiveMode(nextSession.mode || "general");
+        setActiveMode(normalizeChatMode(nextSession.mode));
       } else {
         const freshId = `session-${Date.now()}`;
         const freshSession: ChatSession = {
@@ -2907,7 +2907,7 @@ export default function App() {
     setActiveSessionId(cleanId);
     activeSessionIdRef.current = cleanId;
     setCurrentView("chat");
-    setActiveMode(restoredSession.mode || "general");
+    setActiveMode(normalizeChatMode(restoredSession.mode));
 
     // Restore in Supabase: reset is_deleted, clean up recycle bin mirror tables
     console.log("[Nexa Restore] Restoring chat in Supabase:", cleanId, "effectiveUserId:", effectiveUserId);
@@ -3164,7 +3164,7 @@ export default function App() {
         const next = remainingActive[0];
         console.log("[ACTIVE ARCHIVE DEBUG] switching to:", next?.id);
         setActiveSessionId(next.id);
-        setActiveMode(next.mode || "general");
+        setActiveMode(normalizeChatMode(next.mode));
       } else {
         console.log("[ACTIVE ARCHIVE DEBUG] no remaining active chats; handleNewSession invoked");
         handleNewSession("general");
@@ -3262,7 +3262,7 @@ export default function App() {
     
     setSessions((prev) => [duplicate, ...prev]);
     setActiveSessionId(duplicateId);
-    setActiveMode(duplicate.mode || "general");
+    setActiveMode(normalizeChatMode(duplicate.mode));
     setCurrentView("chat");
     
     syncChatSummaryToSupabase(duplicate);
@@ -3675,7 +3675,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: activeSession.selectedEngineId || undefined,
-        requestedProvider: activeSession.preferredProvider || "auto",
+        requestedProvider: "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -3687,7 +3687,7 @@ export default function App() {
       };
 
       const chatHeaders1 = await getAuthHeaders({ "Content-Type": "application/json" });
-      const response = await fetch("/api/chat", {
+      const response = await fetchWithTransientRetry("/api/chat", {
         method: "POST",
         headers: chatHeaders1,
         body: JSON.stringify(payload),
@@ -3871,7 +3871,11 @@ export default function App() {
         return;
       }
       setIsGenerating(false);
-      console.error(err);
+      if (isTransientFetchNetworkError(err)) {
+        console.warn("[Imbris Chat] Transient network error during regeneration:", err);
+      } else {
+        console.error(err);
+      }
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === activeSessionId) {
@@ -3952,17 +3956,7 @@ export default function App() {
       if (!msg) return;
 
       const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
-      const providerDisplayLabel =
-        msg.providerUsed === "anthropic"
-          ? "Anthropic"
-          : msg.providerUsed === "groq"
-          ? "Groq (Free Fallback)"
-          : msg.providerUsed === "openrouter"
-          ? "OpenRouter (Free Fallback)"
-          : "Google Gemini";
-      const engineHostLabel = `${msg.modelUsed || "Gemini 4 Hydrogen"}${
-        msg.providerUsed ? ` (${providerDisplayLabel})` : ""
-      }`;
+      const engineHostLabel = "Imbris Intelligence Core";
       const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: ${engineHostLabel}\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
       
       const blob = new Blob([fileContent], { type: "text/plain;charset=utf-8" });
@@ -4091,7 +4085,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: activeSession.selectedEngineId || undefined,
-        requestedProvider: activeSession.preferredProvider || "auto",
+        requestedProvider: "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -4103,7 +4097,7 @@ export default function App() {
       };
 
       const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
-      const response = await fetch("/api/chat", {
+      const response = await fetchWithTransientRetry("/api/chat", {
         method: "POST",
         headers: chatHeaders2,
         body: JSON.stringify(payload),
@@ -4293,7 +4287,11 @@ export default function App() {
         return;
       }
       setIsGenerating(false);
-      console.error(err);
+      if (isTransientFetchNetworkError(err)) {
+        console.warn("[Imbris Chat] Transient network error during prompt edit:", err);
+      } else {
+        console.error(err);
+      }
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === activeSessionId) {
@@ -4718,7 +4716,7 @@ export default function App() {
         messages: feedMessages,
         mode: activeMode,
         selectedEngineId: currentSession?.selectedEngineId || undefined,
-        requestedProvider: currentSession?.preferredProvider || "auto",
+        requestedProvider: "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
@@ -4732,7 +4730,7 @@ export default function App() {
       // 3. IMMEDIATELY start AI API request without waiting for database operations
       const tGeminiRequestStarted = performance.now(); // 3. AI REQUEST STARTED
       const chatHeaders3 = await getAuthHeaders({ "Content-Type": "application/json" });
-      const response = await fetch("/api/chat", {
+      const response = await fetchWithTransientRetry("/api/chat", {
         method: "POST",
         headers: chatHeaders3,
         body: JSON.stringify(payload),
@@ -5021,7 +5019,11 @@ export default function App() {
         return;
       }
       setIsGenerating(false);
-      console.error(err);
+      if (isTransientFetchNetworkError(err)) {
+        console.warn("[Imbris Chat] Transient network error during chat submit:", err);
+      } else {
+        console.error(err);
+      }
       playUiSound("error");
       const errorMsg: Message = {
         id: assistantPlaceholderAdded ? assistantMsgId : `ast-${Date.now()}`,
@@ -5688,7 +5690,7 @@ export default function App() {
                               {[
                                 { id: "general", name: "General Chat", icon: <HelpCircle className="w-3.5 h-3.5 text-indigo-500" /> },
                                 { id: "research", name: "Deep Research", icon: <Search className="w-3.5 h-3.5 text-blue-500" /> },
-                                { id: "study", name: "Study Arena", icon: <BookOpen className="w-3.5 h-3.5 text-amber-500" /> },
+                                { id: "study", name: "Study Mode", icon: <BookOpen className="w-3.5 h-3.5 text-amber-500" /> },
                                 { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                                 { id: "writing", name: "Writer Desk", icon: <Feather className="w-3.5 h-3.5 text-emerald-500" /> },
                                 { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-3.5 h-3.5 text-pink-500" /> },
@@ -5722,7 +5724,7 @@ export default function App() {
                             <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2 flex justify-between items-center">
                               <span>Direct Engine Override</span>
                               <span className="text-[9px] uppercase text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                {activeSession?.selectedEngineId ? activeSession.selectedEngineId : "Smart Router"}
+                                {activeSession?.selectedEngineId ? activeSession.selectedEngineId : "Auto Routing"}
                               </span>
                             </div>
                             <div className="space-y-1.5">
@@ -5742,7 +5744,7 @@ export default function App() {
                                 }`}
                               >
                                 <Sparkles className="w-3.5 h-3.5 text-emerald-500 animate-spin-slow" />
-                                <span className="text-[10.5px] font-bold">Smart Auto-Routing Matrix</span>
+                                <span className="text-[10.5px] font-bold">Imbris Auto-Routing</span>
                               </button>
 
                               <div className="grid grid-cols-2 gap-2">
@@ -5775,68 +5777,6 @@ export default function App() {
                                     </button>
                                   );
                                 })}
-                              </div>
-
-                              {/* Compact AI Provider Preference */}
-                              <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/60">
-                                <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-1.5 flex justify-between items-center">
-                                  <span>AI Provider</span>
-                                  <span className="text-[9px] font-mono text-slate-500 dark:text-slate-400">
-                                    {(activeSession?.preferredProvider || "auto") === "auto"
-                                      ? "Smart Router"
-                                      : activeSession?.preferredProvider === "anthropic"
-                                      ? "Claude"
-                                      : "Gemini"}
-                                  </span>
-                                </div>
-                                <div className="grid grid-cols-3 gap-1.5">
-                                  {([
-                                    { id: "auto", label: "Smart Router", disabled: false, hint: "Automatic provider selection" },
-                                    { id: "gemini", label: "Gemini", disabled: !providerStatus.gemini, hint: "Google Gemini (Operational)" },
-                                    {
-                                      id: "anthropic",
-                                      label: "Claude",
-                                      disabled: !providerStatus.anthropic,
-                                      hint: providerStatus.anthropic
-                                        ? "Anthropic Claude (Operational)"
-                                        : "Anthropic Claude is currently disabled on the server",
-                                    },
-                                  ] as Array<{ id: AIProviderPreference; label: string; disabled: boolean; hint: string }>).map((prov) => {
-                                    const selectedProv = activeSession?.preferredProvider || "auto";
-                                    const isSelected = selectedProv === prov.id;
-                                    return (
-                                      <button
-                                        key={prov.id}
-                                        type="button"
-                                        disabled={prov.disabled}
-                                        title={prov.hint}
-                                        onClick={() => {
-                                          setSessions((prev) =>
-                                            prev.map((s) =>
-                                              s.id === activeSessionId
-                                                ? { ...s, preferredProvider: prov.id === "auto" ? undefined : prov.id }
-                                                : s
-                                            )
-                                          );
-                                          setShowUploadOptions(false);
-                                          setShowInputMoreActions(false);
-                                        }}
-                                        className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg text-center border transition-all ${
-                                          prov.disabled
-                                            ? "opacity-45 cursor-not-allowed border-slate-100 dark:border-slate-800/40 text-slate-400"
-                                            : isSelected
-                                            ? "cursor-pointer border-[#C96A3D] bg-[#C96A3D]/5 text-[#C96A3D] font-bold"
-                                            : "cursor-pointer border-slate-100 dark:border-slate-800/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                                        }`}
-                                      >
-                                        <span className="text-[10px] font-bold leading-tight">{prov.label}</span>
-                                        {prov.id === "anthropic" && !providerStatus.anthropic && (
-                                          <span className="text-[8px] font-mono uppercase text-slate-400 leading-none mt-0.5">Disabled</span>
-                                        )}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
                               </div>
                             </div>
                           </div>

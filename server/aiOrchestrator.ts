@@ -3,11 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Type } from "@google/genai";
+import { computeRequiredCapabilities, supportsRequiredCapabilities } from "./modelCapabilities.js";
+import {
+  ACTIVE_GEMINI_MODELS,
+  CLAUDE_MODEL_CATALOG,
+  FREE_BACKUP_MODELS,
+  getModelEntry,
+} from "./modelRegistry.js";
 import { decideModelRoute, RouteCandidate } from "./modelRouter.js";
 import { providerRegistry } from "./providerRegistry.js";
 import {
   classifyErrorCategory,
   computeBackoffDelayMs,
+  extractJsonFromText,
   isAbortError,
   isAuthError,
   isBillingError,
@@ -20,6 +29,9 @@ import {
 import type {
   AIErrorCategory,
   AIProviderName,
+  ArenaModelResponse,
+  ArenaResult,
+  GroundingSource,
   UnifiedGenerateParams,
   UnifiedGenerateResult,
 } from "./providers/types.js";
@@ -406,3 +418,475 @@ export async function orchestrateStream(
     providerErrors,
   });
 }
+
+function getArenaCandidateModelId(provider: AIProviderName): string {
+  if (provider === "gemini") {
+    if (
+      providerRegistry.isModelInCooldown(ACTIVE_GEMINI_MODELS.primaryChat) &&
+      !providerRegistry.isModelInCooldown(ACTIVE_GEMINI_MODELS.fallbackChat)
+    ) {
+      return ACTIVE_GEMINI_MODELS.fallbackChat;
+    }
+    return ACTIVE_GEMINI_MODELS.primaryChat;
+  }
+  if (provider === "groq") {
+    return FREE_BACKUP_MODELS.groqChat;
+  }
+  if (provider === "openrouter") {
+    return FREE_BACKUP_MODELS.openrouterFree;
+  }
+  return CLAUDE_MODEL_CATALOG.primaryChat;
+}
+
+function extractLatestUserPromptText(params: UnifiedGenerateParams): string {
+  for (let i = params.contents.length - 1; i >= 0; i--) {
+    const entry = params.contents[i];
+    if (entry.role === "user") {
+      const text = (entry.parts || [])
+        .map((p) => p.text || "")
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+      if (text) return text;
+    }
+  }
+  return "Answer the user's request accurately.";
+}
+
+function deduplicateSources(sourcesList: GroundingSource[][]): GroundingSource[] {
+  const seen = new Set<string>();
+  const merged: GroundingSource[] = [];
+  for (const list of sourcesList) {
+    for (const src of list) {
+      if (!src?.uri || !/^https?:\/\//i.test(src.uri)) continue;
+      if (seen.has(src.uri)) continue;
+      seen.add(src.uri);
+      merged.push(src);
+    }
+  }
+  return merged;
+}
+
+export async function orchestrateArenaCouncil(
+  params: UnifiedGenerateParams
+): Promise<{
+  arenaResult: ArenaResult;
+  primaryResult: UnifiedGenerateResult;
+}> {
+  if (params.signal?.aborted) {
+    throw new OrchestrationError("Request cancelled by user.", {
+      statusCode: 499,
+      errorCategory: "cancelled",
+    });
+  }
+
+  const totalStartedAt = Date.now();
+  const required = computeRequiredCapabilities(params);
+  const hardPayloadCaps = {
+    text: true,
+    imageInput: required.imageInput,
+    pdfInput: required.pdfInput,
+    structuredOutput: false,
+    thinking: false,
+    toolCalling: false,
+    searchGrounding: false,
+    streaming: false,
+  };
+
+  const providerPriority: AIProviderName[] = ["gemini", "groq", "openrouter", "anthropic"];
+  const skippedResponses: ArenaModelResponse[] = [];
+  const activeCandidates: Array<{ provider: AIProviderName; model: string; displayName: string }> = [];
+
+  for (const provider of providerPriority) {
+    if (!providerRegistry.isProviderUsable(provider)) continue;
+    const modelId = getArenaCandidateModelId(provider);
+    const entry = getModelEntry(modelId);
+    if (!entry || !entry.enabled) continue;
+
+    if (!supportsRequiredCapabilities(entry, hardPayloadCaps)) {
+      const reason = required.pdfInput && !entry.capabilities.pdfInput
+        ? "Skipped (PDF input not supported by this model)"
+        : required.imageInput && !entry.capabilities.imageInput
+          ? "Skipped (image input not supported by this model)"
+          : "Skipped (input capability unsupported)";
+      skippedResponses.push({
+        provider,
+        model: entry.id,
+        displayName: entry.displayName,
+        status: "skipped",
+        durationMs: 0,
+        error: reason,
+      });
+      continue;
+    }
+
+    activeCandidates.push({
+      provider,
+      model: entry.id,
+      displayName: entry.displayName,
+    });
+  }
+
+  if (activeCandidates.length === 0) {
+    throw new OrchestrationError(
+      "No enabled AI model satisfies the input requirements for AI Arena.",
+      {
+        statusCode: 400,
+        errorCategory: "capability_mismatch",
+      }
+    );
+  }
+
+  const PANEL_TIMEOUT_MS = 22_000;
+  const panelResults = await Promise.allSettled(
+    activeCandidates.map(async (candidate): Promise<{
+      arenaEntry: ArenaModelResponse;
+      rawResult?: UnifiedGenerateResult;
+    }> => {
+      const adapter = providerRegistry.getAdapter(candidate.provider);
+      const entryStartedAt = Date.now();
+      if (!adapter || !adapter.isEnabled()) {
+        return {
+          arenaEntry: {
+            provider: candidate.provider,
+            model: candidate.model,
+            displayName: candidate.displayName,
+            status: "failed",
+            durationMs: 0,
+            error: "Provider is disabled.",
+          },
+        };
+      }
+
+      const modelEntry = getModelEntry(candidate.model);
+      const allowModelSearch = Boolean(params.useSearch && modelEntry?.capabilities.searchGrounding);
+
+      try {
+        const res = await adapter.generate({
+          model: candidate.model,
+          contents: params.contents,
+          systemInstruction: params.systemInstruction,
+          taskType: "chat",
+          mode: "arena",
+          engineId: params.engineId,
+          hasUrls: params.hasUrls,
+          turboMode: params.turboMode,
+          thinkingDepth: params.thinkingDepth === "high" ? "medium" : params.thinkingDepth,
+          useSearch: allowModelSearch,
+          temperature: params.temperature,
+          maxOutputTokens: params.maxOutputTokens,
+          signal: params.signal,
+          timeoutMs: PANEL_TIMEOUT_MS,
+          fallbackUsed: false,
+        });
+
+        providerRegistry.recordSuccess(candidate.provider, candidate.model);
+        logSafeUsageMetrics(res, { ...params, mode: "arena" });
+
+        return {
+          arenaEntry: {
+            provider: candidate.provider,
+            model: res.model || candidate.model,
+            displayName: candidate.displayName,
+            status: "success",
+            text: (res.text || "").trim(),
+            durationMs: res.durationMs || Date.now() - entryStartedAt,
+            grounded: res.grounded,
+            usage: res.usage,
+          },
+          rawResult: res,
+        };
+      } catch (err: any) {
+        const category = classifyErrorCategory(err, params.signal);
+        if (!isAbortError(err, params.signal)) {
+          providerRegistry.recordFailure(candidate.provider, category, candidate.model);
+        }
+        return {
+          arenaEntry: {
+            provider: candidate.provider,
+            model: candidate.model,
+            displayName: candidate.displayName,
+            status: "failed",
+            durationMs: Date.now() - entryStartedAt,
+            error: sanitizeProviderErrorMessage(err),
+          },
+        };
+      }
+    })
+  );
+
+  if (params.signal?.aborted) {
+    throw new OrchestrationError("Request cancelled by user.", {
+      statusCode: 499,
+      errorCategory: "cancelled",
+    });
+  }
+
+  const executedEntries: ArenaModelResponse[] = [];
+  const rawSuccessResults: Array<{
+    displayName: string;
+    result: UnifiedGenerateResult;
+  }> = [];
+
+  panelResults.forEach((settled, idx) => {
+    const candidate = activeCandidates[idx];
+    if (settled.status === "fulfilled") {
+      const { arenaEntry, rawResult } = settled.value;
+      if (arenaEntry.status === "success" && (!arenaEntry.text || !arenaEntry.text.trim())) {
+        executedEntries.push({
+          ...arenaEntry,
+          status: "failed",
+          text: undefined,
+          error: "Model returned an empty response.",
+        });
+      } else {
+        executedEntries.push(arenaEntry);
+        if (arenaEntry.status === "success" && rawResult) {
+          rawSuccessResults.push({ displayName: candidate.displayName, result: rawResult });
+        }
+      }
+    } else {
+      executedEntries.push({
+        provider: candidate.provider,
+        model: candidate.model,
+        displayName: candidate.displayName,
+        status: "failed",
+        durationMs: 0,
+        error: sanitizeProviderErrorMessage(settled.reason),
+      });
+    }
+  });
+
+  const allResponses = [...executedEntries, ...skippedResponses];
+  const succeededEntries = executedEntries.filter((r) => r.status === "success" && r.text);
+
+  if (succeededEntries.length === 0) {
+    const providerErrors: Partial<Record<AIProviderName, string>> = {};
+    for (const r of executedEntries) {
+      if (r.error) {
+        providerErrors[r.provider] = `${r.model} — ${r.error}`;
+      }
+    }
+    const summaryMsg =
+      Object.entries(providerErrors)
+        .map(([p, msg]) => `${p}: ${msg}`)
+        .join(" | ") || "All AI Arena models failed to respond.";
+    throw new OrchestrationError(summaryMsg, {
+      statusCode: 502,
+      errorCategory: "provider_error",
+      providerErrors,
+    });
+  }
+
+  const mergedSources = deduplicateSources(rawSuccessResults.map((r) => r.result.sources || []));
+  const totalUsage = rawSuccessResults.reduce(
+    (acc, cur) => ({
+      inputTokens: (acc.inputTokens || 0) + (cur.result.usage?.inputTokens || 0),
+      outputTokens: (acc.outputTokens || 0) + (cur.result.usage?.outputTokens || 0),
+      totalTokens: (acc.totalTokens || 0) + (cur.result.usage?.totalTokens || 0),
+    }),
+    { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+  );
+
+  const primarySuccess = rawSuccessResults[0].result;
+
+  // Single-model fallback: skip synthesis roundtrip and return cleanly
+  if (succeededEntries.length === 1) {
+    const sole = succeededEntries[0];
+    const totalDurationMs = Date.now() - totalStartedAt;
+    const partialNote =
+      allResponses.length > 1
+        ? `Only ${sole.displayName} responded on this turn; other panel models were unavailable or skipped for this input.`
+        : `Single active model (${sole.displayName}) answered directly.`;
+
+    const arenaResult: ArenaResult = {
+      consensusMarkdown: sole.text || "",
+      agreementScore: null,
+      consensusSummary: partialNote,
+      agreements: [],
+      differences: [],
+      synthesizerProvider: sole.provider,
+      synthesizerModel: sole.model,
+      totalDurationMs,
+      succeededCount: 1,
+      attemptedCount: activeCandidates.length,
+      responses: allResponses,
+    };
+
+    return {
+      arenaResult,
+      primaryResult: {
+        ...primarySuccess,
+        text: arenaResult.consensusMarkdown,
+        sources: mergedSources,
+        durationMs: totalDurationMs,
+        usage: totalUsage.totalTokens > 0 ? totalUsage : primarySuccess.usage,
+      },
+    };
+  }
+
+  // >= 2 models succeeded: run fast consensus synthesis
+  const userQuestion = extractLatestUserPromptText(params).slice(0, 3000);
+  const panelDigest = succeededEntries
+    .map(
+      (entry, index) =>
+        `### Model ${index + 1}: ${entry.displayName} (${entry.provider} / ${entry.model})\n${(
+          entry.text || ""
+        ).slice(0, 6000)}`
+    )
+    .join("\n\n---\n\n");
+
+  const synthesisPrompt = `You are Imbris Consensus Judge. Compare the independent draft responses below for the user's request and synthesize one superior, authoritative unified Imbris answer.
+
+USER REQUEST:
+${userQuestion}
+
+INDEPENDENT DRAFTS:
+${panelDigest}
+
+INSTRUCTIONS:
+1. Match the exact language and register of the user's request (English, Hinglish, Hindi, etc.).
+2. Verify facts, logic, code, and completeness across all drafts. Keep accurate, high-signal details and discard hallucinations or weaker filler.
+3. CRITICAL BRANDING RULE: Write consensusMarkdown directly as a single cohesive Imbris answer. Do NOT mention model names, third-party AI provider names (such as Gemini, Claude, ChatGPT, Llama, Groq, OpenRouter), or say that multiple models/drafts were compared.
+4. Produce valid JSON matching the schema:
+   - consensusMarkdown: Complete, well-structured Markdown answer combining the strongest insights cleanly.
+   - agreementScore: Integer from 0 to 100 indicating how strongly the drafts agreed on core facts and conclusions.
+   - consensusSummary: 1-2 crisp sentences summarizing alignment.
+   - agreements: 2-4 concise bullet strings of key points agreed on.
+   - differences: 0-3 concise bullet strings highlighting nuances (empty array if essentially unanimous).`;
+
+  const responseSchema = {
+    type: Type.OBJECT,
+    properties: {
+      consensusMarkdown: { type: Type.STRING },
+      agreementScore: { type: Type.INTEGER },
+      consensusSummary: { type: Type.STRING },
+      agreements: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+      differences: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+    },
+    required: ["consensusMarkdown", "agreementScore", "consensusSummary", "agreements", "differences"],
+  };
+
+  let synthProvider: AIProviderName = primarySuccess.provider;
+  let synthModel: string = primarySuccess.model;
+  let consensusMarkdown = "";
+  let agreementScore: number | null = null;
+  let consensusSummary = "";
+  let agreements: string[] = [];
+  let differences: string[] = [];
+
+  try {
+    const synthCandidates: Array<{ provider: AIProviderName; model: string }> = [];
+    if (providerRegistry.isProviderUsable("gemini")) {
+      synthCandidates.push(
+        { provider: "gemini", model: ACTIVE_GEMINI_MODELS.fallbackChat },
+        { provider: "gemini", model: ACTIVE_GEMINI_MODELS.primaryChat }
+      );
+    }
+    for (const s of succeededEntries) {
+      if (!synthCandidates.some((c) => c.provider === s.provider && c.model === s.model)) {
+        synthCandidates.push({ provider: s.provider, model: s.model });
+      }
+    }
+
+    let synthResult: UnifiedGenerateResult | null = null;
+    for (const synthCand of synthCandidates.slice(0, 2)) {
+      const synthAdapter = providerRegistry.getAdapter(synthCand.provider);
+      if (!synthAdapter || !synthAdapter.isEnabled()) continue;
+      const synthEntry = getModelEntry(synthCand.model);
+      try {
+        synthResult = await synthAdapter.generate({
+          model: synthCand.model,
+          contents: [{ role: "user", parts: [{ text: synthesisPrompt }] }],
+          systemInstruction:
+            "You are an objective multi-model synthesis judge. Return only valid JSON strictly matching the requested schema.",
+          taskType: "chat",
+          mode: "arena",
+          responseSchema: synthEntry?.capabilities.structuredOutput ? responseSchema : undefined,
+          temperature: 0.2,
+          signal: params.signal,
+          timeoutMs: 14_000,
+        });
+        synthProvider = synthResult.provider;
+        synthModel = synthResult.model;
+        logSafeUsageMetrics(synthResult, { ...params, mode: "arena" });
+        break;
+      } catch (err: any) {
+        if (isAbortError(err, params.signal)) throw err;
+      }
+    }
+
+    if (synthResult?.text) {
+      const parsed = extractJsonFromText<any>(synthResult.text, {});
+      if (typeof parsed.consensusMarkdown === "string" && parsed.consensusMarkdown.trim()) {
+        consensusMarkdown = parsed.consensusMarkdown.trim();
+        const rawScore = Number(parsed.agreementScore);
+        agreementScore = Number.isFinite(rawScore)
+          ? Math.max(0, Math.min(100, Math.round(rawScore)))
+          : 82;
+        consensusSummary =
+          typeof parsed.consensusSummary === "string" && parsed.consensusSummary.trim()
+            ? parsed.consensusSummary.trim()
+            : `Synthesized from ${succeededEntries.length} independent models.`;
+        agreements = Array.isArray(parsed.agreements)
+          ? parsed.agreements.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 5)
+          : [];
+        differences = Array.isArray(parsed.differences)
+          ? parsed.differences.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 4)
+          : [];
+      }
+    }
+  } catch (err: any) {
+    if (isAbortError(err, params.signal)) {
+      throw new OrchestrationError("Request cancelled by user.", {
+        statusCode: 499,
+        errorCategory: "cancelled",
+      });
+    }
+  }
+
+  // Graceful fallback if synthesis failed or returned unparseable output
+  if (!consensusMarkdown) {
+    consensusMarkdown = succeededEntries[0].text || "";
+    agreementScore = null;
+    consensusSummary = `Collected ${succeededEntries.length} independent model responses; displaying primary model output while individual responses are available in Compare Models.`;
+    synthProvider = succeededEntries[0].provider;
+    synthModel = succeededEntries[0].model;
+  }
+
+  const totalDurationMs = Date.now() - totalStartedAt;
+  const arenaResult: ArenaResult = {
+    consensusMarkdown,
+    agreementScore,
+    consensusSummary,
+    agreements,
+    differences,
+    synthesizerProvider: synthProvider,
+    synthesizerModel: synthModel,
+    totalDurationMs,
+    succeededCount: succeededEntries.length,
+    attemptedCount: activeCandidates.length,
+    responses: allResponses,
+  };
+
+  return {
+    arenaResult,
+    primaryResult: {
+      ...primarySuccess,
+      provider: synthProvider,
+      model: synthModel,
+      text: consensusMarkdown,
+      sources: mergedSources,
+      grounded: mergedSources.length > 0 || rawSuccessResults.some((r) => r.result.grounded),
+      durationMs: totalDurationMs,
+      usage: totalUsage.totalTokens > 0 ? totalUsage : primarySuccess.usage,
+    },
+  };
+}
+

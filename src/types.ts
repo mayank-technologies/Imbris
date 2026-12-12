@@ -14,6 +14,11 @@ export type AIProviderPreference = "auto" | AIProviderName;
 export interface GroundingSource {
   title: string;
   uri: string;
+  kind?: "website" | "video";
+  siteName?: string;
+  publisher?: string;
+  thumbnailUrl?: string;
+  sourceOrigin?: "web_grounding" | "curated_resource";
 }
 
 export interface FactCheckDetails {
@@ -100,7 +105,7 @@ export interface ChatSession {
   pinOrder?: number | null;
   mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
-  preferredProvider?: AIProviderPreference; // "auto" | "gemini" | "anthropic"
+  preferredProvider?: AIProviderPreference; // internal routing preference
   userId?: string;
   userEmail?: string;
   isDeleted?: boolean;

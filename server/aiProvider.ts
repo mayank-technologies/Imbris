@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { orchestrateGenerate, orchestrateStream, OrchestrationError } from "./aiOrchestrator.js";
+import {
+  orchestrateArenaCouncil,
+  orchestrateGenerate,
+  orchestrateStream,
+  OrchestrationError,
+} from "./aiOrchestrator.js";
 import { parseProviderPreference, resolveProviderKeys } from "./providerConfig.js";
 import { getProviderStatusSnapshot } from "./providerRegistry.js";
 import { isSearchGroundingAvailable } from "./providers/gemini/geminiProvider.js";
@@ -11,6 +16,8 @@ import { extractJsonFromText, sanitizeProviderErrorMessage } from "./providers/s
 import type {
   AIProviderName,
   AIProviderPreference,
+  ArenaModelResponse,
+  ArenaResult,
   GroundingSource,
   UnifiedContent,
   UnifiedGenerateParams,
@@ -22,6 +29,8 @@ import type {
 export type {
   AIProviderName,
   AIProviderPreference,
+  ArenaModelResponse,
+  ArenaResult,
   GroundingSource,
   UnifiedPart,
   UnifiedContent,
@@ -63,3 +72,13 @@ export async function generateUnifiedStream(
     onDelta,
   });
 }
+
+export async function generateArenaConsensus(
+  params: UnifiedGenerateParams
+): Promise<{
+  arenaResult: ArenaResult;
+  primaryResult: UnifiedGenerateResult;
+}> {
+  return orchestrateArenaCouncil(params);
+}
+

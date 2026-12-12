@@ -500,44 +500,52 @@ export function MessageList({
               </div>
             )}
 
-            {/* Citations/Grounding Sources bibliography if present */}
+            {/* Citations/Grounding Sources & Learning Resources if present */}
             {isModel && (
               (() => {
-                const isSearchExpected = activeEngine === "research" || activeEngine === "factcheck" || (msg.content && (msg.content.toLowerCase().includes("search") || msg.content.toLowerCase().includes("grounding")));
+                const isSearchExpected =
+                  activeEngine === "research" || activeEngine === "factcheck";
                 const validSources = (msg.sources || []).filter(
                   (src) => typeof src?.uri === "string" && /^https?:\/\//i.test(src.uri)
                 );
                 const hasSources = validSources.length > 0;
-                
+
                 if (!hasSources && !isSearchExpected) return null;
-                
-                const isExpanded = expandedSources[msg.id] !== false; // default to expanded
-                
+
+                const videoSources = validSources.filter((src) => isYouTubeSource(src));
+                const websiteSources = validSources.filter((src) => !isYouTubeSource(src));
+                const isExpanded = expandedSources[msg.id] !== false;
+
                 return (
-                  <div className="border-t border-slate-150/10 dark:border-slate-805/30 pt-4 mt-4 text-left select-none space-y-3">
-                    <div 
+                  <div className="border-t border-slate-200/70 dark:border-slate-800/80 pt-4 mt-4 text-left select-none space-y-3">
+                    <div
                       className="flex items-center justify-between cursor-pointer group"
-                      onClick={() => setExpandedSources(prev => ({ ...prev, [msg.id]: !isExpanded }))}
+                      onClick={() =>
+                        setExpandedSources((prev) => ({ ...prev, [msg.id]: !isExpanded }))
+                      }
                     >
-                      <h6 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                        <Globe2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 group-hover:animate-pulse" /> 
-                        {hasSources ? `Sources used to answer (${validSources.length})` : 'Sources Check'}
+                      <h6 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Globe2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+                        {hasSources ? `Sources (${validSources.length})` : "Sources Check"}
                       </h6>
-                      <button className="flex items-center gap-1 text-[10px] font-semibold text-indigo-500 hover:text-indigo-600 dark:text-indigo-400 dark:hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 px-2 py-0.5 rounded-md transition-all">
+                      <button
+                        type="button"
+                        className="flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
+                      >
                         {isExpanded ? (
                           <>
-                            Hide details <ChevronUp className="w-3 h-3" />
+                            Hide details <ChevronUp className="w-3.5 h-3.5" />
                           </>
                         ) : (
                           <>
-                            Show details <ChevronDown className="w-3 h-3" />
+                            Show details <ChevronDown className="w-3.5 h-3.5" />
                           </>
                         )}
                       </button>
                     </div>
 
                     {!hasSources && (isSearchExpected || msg.grounded === false) ? (
-                      <div className="border border-amber-500/15 bg-amber-500/5 rounded-xl p-3 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
+                      <div className="border border-amber-500/20 bg-amber-500/5 rounded-xl p-3 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
                         <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                         <div>
                           <p className="font-semibold text-slate-700 dark:text-slate-200">
@@ -552,118 +560,131 @@ export function MessageList({
                           </p>
                         </div>
                       </div>
+                    ) : !isExpanded ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                        {validSources.map((src, idx) => {
+                          const domain = getDomain(src.uri);
+                          const isVideo = isYouTubeSource(src);
+                          const { website } = getWebsiteNameAndPublisher(
+                            src.uri,
+                            src.title,
+                            src.siteName,
+                            src.publisher
+                          );
+                          return (
+                            <a
+                              key={`${src.uri}-${idx}`}
+                              href={src.uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border border-slate-200 dark:border-slate-800 transition-colors text-left min-w-0"
+                            >
+                              <span className="font-mono tabular-nums text-[10px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              {isVideo ? (
+                                <Play className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                              ) : (
+                                <SourceFavicon domain={domain} />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate leading-tight">
+                                  {website}
+                                </p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+                                  {isVideo ? "YouTube Video" : domain || "Web Source"}
+                                </p>
+                              </div>
+                              <ExternalLink className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                            </a>
+                          );
+                        })}
+                      </div>
                     ) : (
-                      <>
-                        {/* 1. COMPACT COLLAPSED VIEW (Row of cards) */}
-                        {!isExpanded ? (
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                            {validSources.map((src, idx) => {
-                              const domain = getDomain(src.uri);
-                              const { website } = getWebsiteNameAndPublisher(src.uri, src.title);
-                              return (
-                                <a
-                                  key={idx}
-                                  href={src.uri}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/40 dark:hover:bg-slate-800 border border-slate-150/10 dark:border-slate-805/30 transition-all text-left min-w-0"
-                                >
-                                  <div className="w-5 h-5 rounded-md bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100 dark:border-slate-800 shrink-0 text-[10px] font-bold text-indigo-500 dark:text-indigo-400">
-                                    {idx + 1}
-                                  </div>
-                                  <img 
-                                    src={`https://www.google.com/s2/favicons?sz=64&domain=${domain}`} 
-                                    alt="" 
-                                    className="w-3.5 h-3.5 rounded-sm shrink-0"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
-                                  />
-                                  <div className="min-w-0">
-                                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate leading-none">
-                                      {website}
-                                    </p>
-                                    <p className="text-[9px] text-slate-400 truncate mt-0.5 leading-none">
-                                      {domain}
-                                    </p>
-                                  </div>
-                                  <ExternalLink className="w-2.5 h-2.5 text-slate-400 shrink-0 ml-auto" />
-                                </a>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          /* 2. EXPANDED DETAILED VIEW (Rich list cards) */
+                      <div className="space-y-4">
+                        {videoSources.length > 0 && (
                           <div className="space-y-2">
-                            {validSources.map((src, idx) => {
-                              const domain = getDomain(src.uri);
-                              const { website, publisher } = getWebsiteNameAndPublisher(src.uri, src.title);
-                              const pubDate = extractDate(src.uri, src.title);
-                              return (
-                                <div 
-                                  key={idx}
-                                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100/80 dark:bg-slate-800/20 dark:hover:bg-slate-800/50 border border-slate-150/10 dark:border-slate-805/20 transition-all space-y-2"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                      <div className="w-5 h-5 rounded-md bg-indigo-500/10 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400 flex items-center justify-center text-[10px] font-bold shrink-0">
-                                        {idx + 1}
-                                      </div>
-                                      <img 
-                                        src={`https://www.google.com/s2/favicons?sz=64&domain=${domain}`} 
-                                        alt="" 
-                                        className="w-4 h-4 rounded-sm shrink-0"
-                                        onError={(e) => {
-                                          (e.target as HTMLElement).style.display = 'none';
-                                        }}
-                                      />
-                                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{website}</span>
-                                      <span className="text-[10px] text-slate-400 font-mono">({domain})</span>
-                                    </div>
-                                    <a
-                                      href={src.uri}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[10px] font-semibold text-slate-500 hover:text-indigo-500 dark:text-slate-400 dark:hover:text-indigo-400 border border-slate-150/10 dark:border-slate-805/10 transition-all shadow-sm shrink-0"
-                                    >
-                                      Visit site <ExternalLink className="w-2.5 h-2.5" />
-                                    </a>
-                                  </div>
-
-                                  <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
-                                    {src.title}
-                                  </h4>
-
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400">
-                                    {publisher && (
-                                      <span>
-                                        <span className="font-medium text-slate-500 dark:text-slate-400">Publisher:</span> {publisher}
-                                      </span>
-                                    )}
-                                    {pubDate && (
-                                      <span className="flex items-center gap-1">
-                                        <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-600" />
-                                        <span className="font-medium text-slate-500 dark:text-slate-400">Published:</span> {pubDate}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="pt-1.5 border-t border-dashed border-slate-150/5 dark:border-slate-805/5 truncate">
-                                    <a 
-                                      href={src.uri}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="text-[10px] text-indigo-500 hover:underline font-mono"
-                                    >
-                                      {src.uri}
-                                    </a>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                              <Play className="w-3 h-3 text-rose-500 dark:text-rose-400" />
+                              YouTube Videos
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {videoSources.map((src, idx) => (
+                                <YouTubeSourceCard
+                                  key={`${src.uri}-${idx}`}
+                                  source={src}
+                                  index={idx}
+                                />
+                              ))}
+                            </div>
                           </div>
                         )}
-                      </>
+
+                        {websiteSources.length > 0 && (
+                          <div className="space-y-2">
+                            {videoSources.length > 0 && (
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                <BookOpen className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                                Websites & Study References
+                              </p>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {websiteSources.map((src, idx) => {
+                                const domain = getDomain(src.uri);
+                                const { website, publisher } = getWebsiteNameAndPublisher(
+                                  src.uri,
+                                  src.title,
+                                  src.siteName,
+                                  src.publisher
+                                );
+                                const pubDate = extractDate(src.uri, src.title);
+                                const cleanDomain =
+                                  domain && !domain.includes("vertexaisearch.cloud.google.com")
+                                    ? domain
+                                    : publisher || "Verified Source";
+                                const originText =
+                                  publisher &&
+                                  publisher.toLowerCase() !== website.toLowerCase() &&
+                                  !cleanDomain.toLowerCase().includes(publisher.toLowerCase())
+                                    ? publisher
+                                    : "Live Web";
+
+                                return (
+                                  <a
+                                    key={`${src.uri}-${idx}`}
+                                    href={src.uri}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="group flex flex-col justify-between gap-2 p-3 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border border-slate-200 dark:border-slate-800 transition-colors min-w-0"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 min-w-0">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
+                                          {String(idx + 1).padStart(2, "0")}
+                                        </span>
+                                        <SourceFavicon domain={domain} />
+                                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                          {website}
+                                        </span>
+                                      </div>
+                                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-500 dark:text-slate-500 dark:group-hover:text-indigo-400 shrink-0 transition-colors" />
+                                    </div>
+
+                                    <p className="text-xs font-medium text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug">
+                                      {src.title || website}
+                                    </p>
+
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                      {cleanDomain} · {originText}
+                                      {pubDate ? ` · ${pubDate}` : ""}
+                                    </div>
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -1379,6 +1400,88 @@ function SortableTable({ children }: { children: React.ReactNode }) {
   );
 }
 
+function isYouTubeSource(src: GroundingSource): boolean {
+  if (src.kind === "video") return true;
+  const domain = getDomain(src.uri).toLowerCase();
+  return domain.includes("youtube.com") || domain.includes("youtu.be");
+}
+
+function SourceFavicon({ domain }: { domain: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!domain || domain.includes("vertexaisearch.cloud.google.com") || failed) {
+    return <Globe2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />;
+  }
+
+  return (
+    <img
+      src={`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`}
+      alt=""
+      referrerPolicy="no-referrer"
+      className="w-3.5 h-3.5 rounded-sm shrink-0"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function YouTubeSourceCard({ source, index }: { source: GroundingSource; index: number }) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const showThumb = Boolean(source.thumbnailUrl) && !thumbFailed;
+  const displayTitle = (source.title || "Watch Video Tutorial on YouTube")
+    .replace(/\s+[—-]\s+YouTube$/i, "")
+    .trim();
+
+  return (
+    <a
+      href={source.uri}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group flex flex-col overflow-hidden rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 hover:border-rose-400/70 dark:hover:border-rose-500/60 transition-colors min-w-0"
+    >
+      <div className="relative aspect-video w-full overflow-hidden bg-slate-900 dark:bg-slate-950 flex items-center justify-center">
+        {showThumb ? (
+          <img
+            src={source.thumbnailUrl}
+            alt={displayTitle}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+            onError={() => setThumbFailed(true)}
+          />
+        ) : (
+          <div className="w-full h-full bg-gradient-to-br from-slate-900 via-[#1b1420] to-[#2a1218] flex flex-col items-center justify-center px-4 text-center">
+            <div className="w-11 h-8 rounded-lg bg-rose-600/95 group-hover:bg-rose-500 flex items-center justify-center shadow-sm transition-colors">
+              <Play className="w-4 h-4 text-white fill-white ml-0.5" />
+            </div>
+            <span className="mt-2 text-[11px] font-medium text-slate-200 line-clamp-1">
+              {displayTitle}
+            </span>
+          </div>
+        )}
+        {showThumb && (
+          <div className="absolute inset-0 bg-black/15 group-hover:bg-black/5 transition-colors flex items-center justify-center">
+            <div className="w-10 h-7 rounded-lg bg-rose-600/95 flex items-center justify-center shadow-sm">
+              <Play className="w-3.5 h-3.5 text-white fill-white ml-0.5" />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="p-3 flex flex-col gap-1.5 min-w-0">
+        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
+          {source.title || displayTitle}
+        </p>
+        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="truncate">
+            YouTube · Watch Tutorial ·{" "}
+            <span className="font-mono tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+          </span>
+          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-rose-500 dark:text-slate-500 dark:group-hover:text-rose-400 shrink-0 transition-colors" />
+        </div>
+      </div>
+    </a>
+  );
+}
+
 // ----------------------------------------------------
 // HELPER FUNCTIONS FOR UNIVERSAL LINK & SOURCES PARSING
 // ----------------------------------------------------
@@ -1391,35 +1494,59 @@ function getDomain(urlStr: string): string {
   }
 }
 
-function getWebsiteNameAndPublisher(urlStr: string, title?: string): { website: string; publisher: string } {
+function getWebsiteNameAndPublisher(
+  urlStr: string,
+  title?: string,
+  siteNameOverride?: string,
+  publisherOverride?: string
+): { website: string; publisher: string } {
+  if (siteNameOverride && siteNameOverride.trim()) {
+    return {
+      website: siteNameOverride.trim(),
+      publisher: publisherOverride?.trim() || siteNameOverride.trim(),
+    };
+  }
   try {
     const url = new URL(urlStr);
     const domain = url.hostname.replace("www.", "").toLowerCase();
-    
-    // Mapping well-known domains to Website and Publisher
+
+    if (domain.includes("youtube.com") || domain.includes("youtu.be")) return { website: "YouTube", publisher: "YouTube" };
     if (domain.includes("wikipedia.org")) return { website: "Wikipedia", publisher: "Wikimedia Foundation" };
+    if (domain.includes("pw.live")) return { website: "Physics Wallah", publisher: "Physics Wallah" };
+    if (domain.includes("byjus.com")) return { website: "BYJU'S", publisher: "BYJU'S" };
+    if (domain.includes("khanacademy.org")) return { website: "Khan Academy", publisher: "Khan Academy" };
+    if (domain.includes("vedantu.com")) return { website: "Vedantu", publisher: "Vedantu" };
+    if (domain.includes("toppr.com")) return { website: "Toppr", publisher: "Toppr" };
+    if (domain.includes("britannica.com")) return { website: "Britannica", publisher: "Encyclopaedia Britannica" };
+    if (domain.includes("geeksforgeeks.org")) return { website: "GeeksforGeeks", publisher: "GeeksforGeeks" };
+    if (domain.includes("freecodecamp.org")) return { website: "freeCodeCamp", publisher: "freeCodeCamp" };
+    if (domain.includes("w3schools.com")) return { website: "W3Schools", publisher: "W3Schools" };
     if (domain.includes("github.com")) return { website: "GitHub", publisher: "GitHub, Inc." };
+    if (domain.includes("stackoverflow.com")) return { website: "Stack Overflow", publisher: "Stack Overflow" };
     if (domain.includes("learn.microsoft.com")) return { website: "Microsoft Learn", publisher: "Microsoft" };
     if (domain.includes("developer.mozilla.org") || domain.includes("mdn")) return { website: "MDN Web Docs", publisher: "Mozilla" };
     if (domain.includes("python.org")) return { website: "Python Docs", publisher: "Python Software Foundation" };
     if (domain.includes("react.dev") || domain.includes("reactjs.org")) return { website: "React Docs", publisher: "Meta Open Source" };
-    
+    if (domain.includes("typescriptlang.org")) return { website: "TypeScript Docs", publisher: "Microsoft" };
+    if (domain.includes("nodejs.org")) return { website: "Node.js Docs", publisher: "OpenJS Foundation" };
     if (domain.includes("openai.com")) return { website: "OpenAI", publisher: "OpenAI" };
-    if (domain.includes("google.com")) return { website: "Google AI", publisher: "Google" };
-    
+    if (domain.includes("google.com")) return { website: "Google", publisher: "Google" };
     if (domain.includes("who.int")) return { website: "WHO", publisher: "World Health Organization" };
     if (domain.includes("nih.gov")) return { website: "NIH", publisher: "National Institutes of Health" };
     if (domain.includes("nhs.uk")) return { website: "NHS", publisher: "National Health Service" };
     if (domain.includes("cdc.gov")) return { website: "CDC", publisher: "Centers for Disease Control and Prevention" };
-    
-    // Fallbacks
+
+    if (domain.includes("vertexaisearch.cloud.google.com") && title && !/^https?:/i.test(title)) {
+      return { website: title, publisher: publisherOverride || title };
+    }
+
     const parts = domain.split(".");
     let defaultName = parts[0];
     if (defaultName.length <= 4 && parts[1]) {
       defaultName = parts[1];
     }
     const capitalized = defaultName.charAt(0).toUpperCase() + defaultName.slice(1);
-    return { website: capitalized, publisher: capitalized };
+    return { website: capitalized, publisher: publisherOverride || capitalized };
   } catch (e) {
     return { website: "Web Source", publisher: "Web Publisher" };
   }

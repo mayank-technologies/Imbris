@@ -65,7 +65,7 @@ export function OnboardingTutorial({
     {
       title: "Start Prompting Instantly",
       subtitle: "Direct prompt input area",
-      description: "Type physical commands or complex creative queries here. Simply hit Enter to start a session. Our Smart Router automatically analyzes your task’s semantics to route it to the best expert system.",
+      description: "Type physical commands or complex creative queries here. Simply hit Enter to start a session. Imbris automatically analyzes your request and delivers the strongest unified answer.",
       targetId: "nexa-chat-input",
       align: "bottom-right",
       icon: <HelpCircle className="w-6 h-6 text-indigo-500" />,
@@ -81,7 +81,7 @@ export function OnboardingTutorial({
     {
       title: "Specialized Intelligence Modes",
       subtitle: "Dedicated analytical workflows",
-      description: "Toggle custom modes to tackle specific tasks: Deep Research gathers live internet citations, Study Arena builds flashcards/guides, Fact Checker scores statement logic, and Writing Assistant drafts professional copies.",
+      description: "Toggle custom modes to tackle specific tasks: Deep Research gathers live internet citations, Study Mode builds flashcards/guides, Fact Checker scores statement logic, and Writing Assistant drafts professional copies.",
       targetId: "nexa-tour-modes",
       align: "bottom-right",
       icon: <Brain className="w-6 h-6 text-pink-500" />,

@@ -319,9 +319,9 @@ function getBadgeRequirementText(badgeId: string): string {
     case "all-engines":
       return "Explore advanced architectures by triggers that delegate to Core, Reasoning, Vision, Language, and Learning Engines.";
     case "quiz-graduate":
-      return "Hone skills in the MCQ Quiz Arena by completing an interactive 5-question test.";
+      return "Hone skills in MCQ Quiz mode by completing an interactive 5-question test.";
     case "perfect-quiz":
-      return "Excel in the MCQ Quiz Arena by scoring 5/5 (100% correct answers) on any generated quiz topic.";
+      return "Excel in MCQ Quiz mode by scoring 5/5 (100% correct answers) on any generated quiz topic.";
     case "fact-checker":
       return "Evaluate a social claim or search update in the Fact Checker workspace module.";
     default:

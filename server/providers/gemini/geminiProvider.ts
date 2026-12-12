@@ -116,16 +116,42 @@ function buildGeminiRequestConfig(
 function extractGeminiSources(responseOrChunk: any): GroundingSource[] {
   const sources: GroundingSource[] = [];
   const seen = new Set<string>();
-  const grounding = responseOrChunk?.candidates?.[0]?.groundingMetadata?.groundingChunks;
-  if (Array.isArray(grounding)) {
-    for (const c of grounding) {
-      const uri = c?.web?.uri;
-      if (uri && !seen.has(uri)) {
-        seen.add(uri);
-        sources.push({ title: c.web.title || uri, uri });
+  const candidates = Array.isArray(responseOrChunk?.candidates)
+    ? responseOrChunk.candidates
+    : [];
+
+  const pushSource = (uri?: string, title?: string) => {
+    const cleanUri = typeof uri === "string" ? uri.trim() : "";
+    if (!cleanUri || !/^https?:\/\//i.test(cleanUri) || seen.has(cleanUri)) return;
+    seen.add(cleanUri);
+    sources.push({
+      title: (typeof title === "string" && title.trim()) || cleanUri,
+      uri: cleanUri,
+    });
+  };
+
+  for (const candidate of candidates) {
+    const grounding = candidate?.groundingMetadata?.groundingChunks;
+    if (Array.isArray(grounding)) {
+      for (const c of grounding) {
+        if (c?.web?.uri) {
+          pushSource(c.web.uri, c.web.title);
+        } else if (c?.retrievedContext?.uri) {
+          pushSource(c.retrievedContext.uri, c.retrievedContext.title);
+        }
+      }
+    }
+
+    const urlMeta = candidate?.urlContextMetadata?.urlMetadata;
+    if (Array.isArray(urlMeta)) {
+      for (const item of urlMeta) {
+        if (item?.retrievedUrl) {
+          pushSource(item.retrievedUrl, item.retrievedUrl);
+        }
       }
     }
   }
+
   return sources;
 }
 

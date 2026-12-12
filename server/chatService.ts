@@ -9,8 +9,10 @@ import { validateRequestedModelId } from "./modelRegistry.js";
 import { parseProviderPreference } from "./providerConfig.js";
 import { buildImbrisSystemInstruction } from "./promptConfig.js";
 import {
+  generateArenaConsensus,
   generateUnifiedContent,
   generateUnifiedStream,
+  getProviderAvailability,
   isSearchGroundingAvailable,
   extractJsonFromText,
   GroundingSource,
@@ -20,6 +22,7 @@ import {
   redactSensitiveText,
   safePublicFetch,
 } from "./security.js";
+import { classifySourceIntent, enrichSourcesForQuery } from "./sourceEnricher.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -141,13 +144,7 @@ export function determineShouldUseSearch(
   mode: string,
   hasUrls: boolean
 ): boolean {
-  if (mode === "research" || mode === "factcheck" || hasUrls) {
-    return true;
-  }
-  const lower = prompt.toLowerCase();
-  const timeSensitivePattern =
-    /\b(search|latest|news|current|today|yesterday|recent|update|weather|score|price|release|version|who is the current|ceo of|2025|2026|taaza|aaj ka|abhi ka|khabar)\b/i;
-  return timeSensitivePattern.test(lower);
+  return classifySourceIntent(prompt, mode, "core", hasUrls).shouldUseSearch;
 }
 
 export function determineThinkingDepth(
@@ -184,6 +181,43 @@ export function determineThinkingDepth(
     return "medium";
   }
   return "low";
+}
+
+export function shouldTriggerSmartAutoConsensus(params: {
+  prompt: string;
+  mode: string;
+  engineId: string;
+  hasUrls: boolean;
+  requestedProviderPreference: string;
+  hasModelOverride: boolean;
+  isQuizRequest: boolean;
+  isFactCheckRequest: boolean;
+}): boolean {
+  if (params.isQuizRequest || params.isFactCheckRequest) return false;
+  if (params.mode !== "general" && params.mode !== "arena") return false;
+  if (params.requestedProviderPreference !== "auto" || params.hasModelOverride) return false;
+
+  const availability = getProviderAvailability();
+  const usableCount = [
+    availability.gemini,
+    availability.anthropic,
+    availability.groq,
+    availability.openrouter,
+  ].filter(Boolean).length;
+  if (usableCount < 2) return false;
+
+  if (params.mode === "arena") return true;
+
+  const trimmed = params.prompt.trim();
+  if (!trimmed) return false;
+  if (trimmed.length < 28) return false;
+
+  if (trimmed.length >= 140 || params.hasUrls) return true;
+  if (params.engineId === "reasoning" && trimmed.length >= 45) return true;
+
+  const complexIntentRegex =
+    /\b(compare|comparison|vs\.?|versus|difference|better|best|recommend|pros and cons|trade-?off|architecture|strategy|analyze|analyse|evaluate|should i|which one|explain why|kya better|kaunsa best|farak|banane ke liye|design a|build a|plan a|debug|optimize)\b/i;
+  return complexIntentRegex.test(trimmed);
 }
 
 const ALLOWED_INLINE_MIME_TYPES = new Set([
@@ -743,7 +777,8 @@ ${
             hasImage || (hasPdfAttachment && mode === "general")
           );
 
-    const useSearch = determineShouldUseSearch(userPrompt, mode, hasUrls);
+    const sourceIntent = classifySourceIntent(userPrompt, mode, engineId, hasUrls);
+    const useSearch = sourceIntent.shouldUseSearch;
     const searchAvailable = useSearch ? isSearchGroundingAvailable() : true;
     const thinkingDepth = determineThinkingDepth(
       userPrompt,
@@ -757,14 +792,16 @@ ${
 
     const isQuizRequest =
       mode === "quiz" ||
-      userPrompt.toLowerCase().includes("generate quiz") ||
-      userPrompt.toLowerCase().includes("mcq");
+      (mode !== "arena" &&
+        (userPrompt.toLowerCase().includes("generate quiz") ||
+          userPrompt.toLowerCase().includes("mcq")));
 
     const isFactCheckRequest =
       !isQuizRequest &&
       (mode === "factcheck" ||
-        userPrompt.toLowerCase().includes("fact check") ||
-        userPrompt.toLowerCase().includes("verify"));
+        (mode !== "arena" &&
+          (userPrompt.toLowerCase().includes("fact check") ||
+            userPrompt.toLowerCase().includes("verify"))));
 
     const systemInstruction = buildImbrisSystemInstruction({
       mode,
@@ -780,6 +817,7 @@ ${
       otherSessions,
       isQuizRequest,
       isFactCheckRequest,
+      sourceIntent: sourceIntent.intent,
     });
 
     const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];
@@ -1067,9 +1105,21 @@ ${
             .map((s: any) => (typeof s === "string" ? s.trim() : ""))
             .filter(Boolean)
         : [];
-      const verifiedSources: GroundingSource[] = (result.sources || []).filter(
+      const rawFactSources: GroundingSource[] = (result.sources || []).filter(
         (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri)
       );
+      const verifiedSources =
+        rawFactSources.length > 0
+          ? await enrichSourcesForQuery({
+              rawSources: rawFactSources,
+              prompt: userPrompt,
+              intentResult: { ...sourceIntent, intent: "news_factual" },
+              resolveRedirects: rawFactSources.some((s) =>
+                s.uri.includes("vertexaisearch.cloud.google.com")
+              ),
+              signal: options?.signal,
+            })
+          : [];
       const allowedVerdicts = new Set(["verified", "misleading", "unverified", "debunked"]);
       const rawVerdict = String(parsedFact.verdict || "unverified").toLowerCase().trim();
       const normalizedVerdict = allowedVerdicts.has(rawVerdict) ? rawVerdict : "unverified";
@@ -1142,7 +1192,19 @@ ${
       const executiveSummary = parsedReport.executiveSummary || "Research summary generated.";
       const detailedFindings = parsedReport.detailedFindings || result.text;
       const keyInsights = Array.isArray(parsedReport.keyInsights) ? parsedReport.keyInsights : [];
-      const sources: GroundingSource[] = result.sources || [];
+      const rawResearchSources: GroundingSource[] = result.sources || [];
+      const sources: GroundingSource[] =
+        rawResearchSources.length > 0
+          ? await enrichSourcesForQuery({
+              rawSources: rawResearchSources,
+              prompt: userPrompt,
+              intentResult: { ...sourceIntent, intent: "research" },
+              resolveRedirects: rawResearchSources.some((s) =>
+                s.uri.includes("vertexaisearch.cloud.google.com")
+              ),
+              signal: options?.signal,
+            })
+          : [];
       const isGroundedResearch = Boolean(result.grounded && sources.length > 0);
 
       const payload = {
@@ -1167,6 +1229,73 @@ ${
             ? "Live Google Search grounding was unavailable or returned no web citations for this turn; findings below reflect model synthesis rather than verified live web retrieval."
             : undefined,
         },
+      };
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: payload });
+      }
+      return { status: 200, payload };
+    }
+
+    // CASE E: SILENT SMART AUTO-COMPARE (complex general queries & legacy arena mode)
+    const useAutoConsensus = shouldTriggerSmartAutoConsensus({
+      prompt: userPrompt,
+      mode,
+      engineId,
+      hasUrls,
+      requestedProviderPreference: providerCheck.preference,
+      hasModelOverride: modelCheck.isOverride,
+      isQuizRequest,
+      isFactCheckRequest,
+    });
+
+    if (useAutoConsensus) {
+      if (options?.stream && options.onStreamEvent) {
+        options.onStreamEvent({
+          event: "meta",
+          data: {
+            engineId: engineCheck.isOverride ? engineId : "reasoning",
+          },
+        });
+      }
+
+      const { arenaResult, primaryResult } = await generateArenaConsensus({
+        ...commonRoutingFields,
+        mode: "arena",
+        contents,
+        systemInstruction,
+        useSearch,
+        turboMode,
+        thinkingDepth,
+        signal: options?.signal,
+      });
+
+      const resolvedContent = arenaResult.consensusMarkdown || primaryResult.text || "";
+      if (options?.stream && options.onStreamEvent && resolvedContent) {
+        options.onStreamEvent({ event: "delta", data: { text: resolvedContent } });
+      }
+
+      const rawArenaSources = primaryResult.sources || [];
+      const enrichedArenaSources = await enrichSourcesForQuery({
+        rawSources: rawArenaSources,
+        prompt: userPrompt,
+        intentResult: sourceIntent,
+        resolveRedirects: rawArenaSources.some((s) =>
+          s.uri.includes("vertexaisearch.cloud.google.com")
+        ),
+        signal: options?.signal,
+      });
+
+      const payload = {
+        content: resolvedContent,
+        engineId: engineCheck.isOverride ? engineId : "reasoning",
+        providerUsed: primaryResult.provider,
+        modelUsed: primaryResult.model,
+        fallbackUsed: false,
+        durationMs: arenaResult.totalDurationMs,
+        grounded: primaryResult.grounded,
+        groundingUnavailableReason: primaryResult.groundingUnavailableReason,
+        usage: primaryResult.usage,
+        sources: enrichedArenaSources.length > 0 ? enrichedArenaSources : undefined,
       };
       if (options?.onStreamEvent) {
         options.onStreamEvent({ event: "done", data: payload });
@@ -1201,6 +1330,17 @@ ${
         }
       );
 
+      const rawStreamSources = result.sources || [];
+      const enrichedStreamSources = await enrichSourcesForQuery({
+        rawSources: rawStreamSources,
+        prompt: userPrompt,
+        intentResult: sourceIntent,
+        resolveRedirects: rawStreamSources.some((s) =>
+          s.uri.includes("vertexaisearch.cloud.google.com")
+        ),
+        signal: options.signal,
+      });
+
       const payload = {
         content: result.text || "",
         engineId,
@@ -1212,7 +1352,7 @@ ${
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
-        sources: result.sources.length > 0 ? result.sources : undefined,
+        sources: enrichedStreamSources.length > 0 ? enrichedStreamSources : undefined,
       };
       options.onStreamEvent({ event: "done", data: payload });
       return { status: 200, payload };
@@ -1225,6 +1365,17 @@ ${
       useSearch,
       turboMode,
       thinkingDepth,
+      signal: options?.signal,
+    });
+
+    const rawSources = result.sources || [];
+    const enrichedSources = await enrichSourcesForQuery({
+      rawSources,
+      prompt: userPrompt,
+      intentResult: sourceIntent,
+      resolveRedirects: rawSources.some((s) =>
+        s.uri.includes("vertexaisearch.cloud.google.com")
+      ),
       signal: options?.signal,
     });
 
@@ -1241,7 +1392,7 @@ ${
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
-        sources: result.sources.length > 0 ? result.sources : undefined,
+        sources: enrichedSources.length > 0 ? enrichedSources : undefined,
       },
     };
   } catch (err: any) {

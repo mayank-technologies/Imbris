@@ -17,6 +17,7 @@ export interface BuildInstructionOptions {
   otherSessions?: any[];
   isFactCheckRequest?: boolean;
   isQuizRequest?: boolean;
+  sourceIntent?: "casual" | "coding_learning" | "concept_knowledge" | "news_factual" | "research";
 }
 
 /**
@@ -100,6 +101,13 @@ CODING & TECHNICAL CRAFT:
 - Explicitly separate verified evidence from unverified synthesis, estimates, uncertainty, or conflicting findings, and highlight key trade-offs.
 - Cite only real URLs present in grounded search results or user inputs—never invent citations, paper titles, or URLs, and never label ungrounded synthesis as live-verified web research. Output valid JSON strictly matching the schema.`
     );
+  } else if (opts.mode === "arena") {
+    sections.push(
+      `ACTIVE MODE — AI ARENA PANELIST:
+- You are serving as an independent expert model on Imbris's multi-model AI Arena panel.
+- Deliver your sharpest, most accurate, well-structured, direct answer in the user's language without filler or meta-commentary about being in a panel.
+- Highlight key trade-offs, edge cases, concrete examples, and caveats cleanly using Markdown so your answer compares clearly alongside other models.`
+    );
   } else if (opts.mode === "study" || opts.engineId === "learning") {
     sections.push(
       opts.explainLikeIm10
@@ -153,6 +161,17 @@ CODING & TECHNICAL CRAFT:
         `SEARCH GROUNDING STATUS — UNAVAILABLE FOR THIS TURN:
 - Live web search grounding is temporarily unavailable due to API search-quota limits.
 - Do NOT fabricate URLs, citations, or real-time post-cutoff facts. Rely only on provided URL/attachment context and verified general knowledge, and state clearly when live web verification could not be performed.`
+      );
+    } else if (
+      (opts.sourceIntent === "concept_knowledge" || opts.sourceIntent === "coding_learning") &&
+      (opts.mode === "general" || opts.mode === "study") &&
+      !opts.hasUrls
+    ) {
+      sections.push(
+        `LIVE WEB SEARCH GROUNDING:
+- Use Google Search grounding when verifying facts, up-to-date syntax, documentation, or educational explanations.
+- Focus on a clear, well-structured, practical explanation with concrete examples or code blocks when helpful.
+- Do NOT append a raw "### Sources" text block or invent/paste URLs inside the answer prose—any verified live search citations returned for this query are attached automatically below your response.`
       );
     } else {
       sections.push(

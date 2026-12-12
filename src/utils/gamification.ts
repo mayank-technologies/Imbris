@@ -58,7 +58,7 @@ export const BADGES: Badge[] = [
   {
     id: "quiz-graduate",
     title: "Quiz Gladiator",
-    description: "Evaluated and completed a quiz in the MCQ Arena.",
+    description: "Evaluated and completed a quiz in MCQ Quiz mode.",
     icon: "Award",
     rarity: "bronze",
     pointsAwarded: 100,

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Search, BrainCircuit, Sparkles, Binary, CheckSquare, GraduationCap } from "lucide-react";
+import { Binary, GitCompare, GraduationCap } from "lucide-react";
 import { ChatSession } from "../types";
 
 interface SuggestedPromptsProps {
@@ -12,6 +12,13 @@ interface SuggestedPromptsProps {
 
 export function SuggestedPrompts({ onSelectPrompt }: SuggestedPromptsProps) {
   const prompts = [
+    {
+      icon: <GitCompare className="w-5 h-5 text-[#C96A3D]" />,
+      title: "Compare backend databases",
+      desc: "Analyze SQL vs NoSQL trade-offs with structured architectural reasoning.",
+      prompt: "Compare PostgreSQL vs MongoDB for a fast-growing SaaS backend and recommend the best choice.",
+      mode: "general" as const,
+    },
     {
       icon: <Binary className="w-5 h-5 text-indigo-500" />,
       title: "Solve complex calculus",
@@ -29,7 +36,7 @@ export function SuggestedPrompts({ onSelectPrompt }: SuggestedPromptsProps) {
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full" id="nexa-suggested-prompts">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full" id="nexa-suggested-prompts">
       {prompts.map((item, index) => (
         <button
           key={index}

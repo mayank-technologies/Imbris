@@ -96,15 +96,26 @@ import { registerSW } from 'virtual:pwa-register';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  try {
-    registerSW({
-      immediate: true,
-      onRegisterError(error) {
-        console.warn('[PWA] Service worker registration skipped:', error);
-      },
-    });
-  } catch (err) {
-    console.warn('[PWA] Service worker setup failed:', err);
+  if (import.meta.env.PROD) {
+    try {
+      registerSW({
+        immediate: true,
+        onRegisterError(error) {
+          console.warn('[PWA] Service worker registration skipped:', error);
+        },
+      });
+    } catch (err) {
+      console.warn('[PWA] Service worker setup failed:', err);
+    }
+  } else {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        for (const registration of registrations) {
+          registration.unregister().catch(() => {});
+        }
+      })
+      .catch(() => {});
   }
 }
 

@@ -254,9 +254,9 @@ function getBadgeRequirementText(badgeId: string): string {
     case "all-engines":
       return "Explore all 5 Imbris engines (Core, Reasoning, Vision, Language, Learning).";
     case "quiz-graduate":
-      return "Complete an interactive test in the MCQ Quiz Arena.";
+      return "Complete an interactive test in MCQ Quiz mode.";
     case "perfect-quiz":
-      return "Score 100% on any generated MCQ Quiz Arena session.";
+      return "Score 100% on any generated MCQ Quiz session.";
     case "fact-checker":
       return "Verify a claim in the Fact Checker workspace.";
     default:
@@ -1356,7 +1356,7 @@ export function SettingsModal({
                       <option value="study">Study Guide & Tutor</option>
                       <option value="factcheck">Imbris Fact Checker</option>
                       <option value="writing">Creative Writing Expert</option>
-                      <option value="quiz">Interactive MCQ Quiz Arena</option>
+                      <option value="quiz">Interactive MCQ Quiz</option>
                     </select>
                   </div>
 
