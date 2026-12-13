@@ -16,6 +16,7 @@ import {
   getSupabaseBearerToken,
   ChatResponsePayload,
 } from "./utils/safeFetch";
+import { getSortableMessageTime, mergeAndSortMessages } from "./utils/messageSync";
 import {
   Sparkles,
   Search,
@@ -952,22 +953,7 @@ export default function App() {
               if (Array.isArray(res.data.session.messages)) apiMessages = res.data.session.messages;
             }
 
-            const msgMap = new Map<string, Message>();
-            sbMessages.forEach((m) => msgMap.set(m.id, m));
-            apiMessages.forEach((m) => msgMap.set(m.id, m));
-
-            let combinedMessages = Array.from(msgMap.values());
-            combinedMessages.sort((a, b) => {
-              const getTime = (m: Message) => {
-                if (m.timestamp) {
-                  const parsed = Date.parse(m.timestamp);
-                  if (!isNaN(parsed)) return parsed;
-                }
-                const match = m.id.match(/\d+/);
-                return match ? parseInt(match[0], 10) : 0;
-              };
-              return getTime(a) - getTime(b);
-            });
+            const combinedMessages = mergeAndSortMessages(sbMessages, apiMessages);
 
             console.log("[Join Debug] Share Code validation result: SUCCESS. Shared Conversation ID found:", joinedChatId);
             console.log("[Join Debug] Messages fetched count:", combinedMessages.length);
@@ -1203,6 +1189,7 @@ export default function App() {
   const pinMutationsRef = useRef<Map<string, { isPinned: boolean; pinOrder: number | null | undefined; updatedAt: number }>>(new Map());
   const deletedChatIdsRef = useRef<Set<string>>(new Set());
   const titleGeneratingIdsRef = useRef<Set<string>>(new Set());
+  const chatSyncEpochRef = useRef<number>(0);
 
   useEffect(() => {
     sessionsRef.current = sessions;
@@ -1552,6 +1539,7 @@ export default function App() {
           console.log("[Nexa Client] Skip loadChats during active stream (start).");
           return;
         }
+        const startEpoch = chatSyncEpochRef.current;
         try {
           const userEmail = user.email || "guest@nexa.ai";
           const summaries = await fetchAllChatsWithMessagesFromSupabase(userEmail, user.uid);
@@ -1566,7 +1554,12 @@ export default function App() {
             console.warn("[Nexa Client] Could not fetch user shared sessions:", e);
           }
 
-          if (isJoiningSharedRef.current || isLoadingRef.current || isGeneratingRef.current) {
+          if (
+            isJoiningSharedRef.current ||
+            isLoadingRef.current ||
+            isGeneratingRef.current ||
+            chatSyncEpochRef.current !== startEpoch
+          ) {
             console.log("[Nexa Client] Skip loadChats during active stream or join lock (post-fetch).");
             return;
           }
@@ -1652,18 +1645,19 @@ export default function App() {
           let mergedSessionsResult: ChatSession[] = [];
           setSessions((prevSessions) => {
             console.log("[PIN OVERWRITE DEBUG] sessions update source: loadChats");
-            if (isJoiningSharedRef.current || isLoadingRef.current || isGeneratingRef.current) {
+            if (
+              isJoiningSharedRef.current ||
+              isLoadingRef.current ||
+              isGeneratingRef.current ||
+              chatSyncEpochRef.current !== startEpoch
+            ) {
               return prevSessions;
             }
             const merged = allSummaries.map((summary) => {
               const existing = prevSessions.find((s) => s.id === summary.id);
               const existingMsgs = existing?.messages || [];
               const summaryMsgs = summary.messages || [];
-
-              const msgMap = new Map<string, Message>();
-              summaryMsgs.forEach((m) => msgMap.set(m.id, m));
-              existingMsgs.forEach((m) => msgMap.set(m.id, m));
-              const combinedMsgs = Array.from(msgMap.values());
+              const combinedMsgs = mergeAndSortMessages(existingMsgs, summaryMsgs);
 
               const localMutation = pinMutationsRef.current.get(summary.id);
 
@@ -1939,6 +1933,7 @@ export default function App() {
         if (isLoadingRef.current || isGeneratingRef.current) {
           return;
         }
+        const startEpoch = chatSyncEpochRef.current;
         try {
           let fetchedMessages: Message[] = [];
 
@@ -1950,63 +1945,39 @@ export default function App() {
           }
 
           // 2. Fetch from /api/share/session and merge
-          const currentSess = sessions.find((s) => s.id === activeSessionId);
           const effectiveEmail = user?.email || "guest@nexa.ai";
           const res = await safeFetchJson(`/api/share/session/${activeSessionId}?email=${encodeURIComponent(effectiveEmail)}`);
           if (res.data && res.data.success && res.data.session && Array.isArray(res.data.session.messages)) {
             const sharedMsgs = res.data.session.messages;
             if (sharedMsgs.length > 0) {
-              const msgMap = new Map<string, Message>();
-              fetchedMessages.forEach((m) => msgMap.set(m.id, m));
-              sharedMsgs.forEach((m: any) => msgMap.set(m.id, m));
-              fetchedMessages = Array.from(msgMap.values());
+              fetchedMessages = mergeAndSortMessages(fetchedMessages, sharedMsgs);
             }
           }
 
-          if (isLoadingRef.current || isGeneratingRef.current) {
+          if (
+            isLoadingRef.current ||
+            isGeneratingRef.current ||
+            chatSyncEpochRef.current !== startEpoch
+          ) {
             return;
           }
 
           setSyncStatus("Connected");
 
           if (fetchedMessages.length > 0) {
-            // Chronological sorting of messages
-            fetchedMessages.sort((a, b) => {
-              const getTime = (m: Message) => {
-                if (m.timestamp) {
-                  const parsed = Date.parse(m.timestamp);
-                  if (!isNaN(parsed)) return parsed;
-                }
-                const match = m.id.match(/\d+/);
-                return match ? parseInt(match[0], 10) : 0;
-              };
-              return getTime(a) - getTime(b);
-            });
-
             setSessions((prevSessions) => {
-              if (isLoadingRef.current || isGeneratingRef.current) {
+              if (
+                isLoadingRef.current ||
+                isGeneratingRef.current ||
+                chatSyncEpochRef.current !== startEpoch
+              ) {
                 return prevSessions;
               }
 
               const existingIdx = prevSessions.findIndex((s) => s.id === activeSessionId);
               if (existingIdx !== -1) {
                 const s = prevSessions[existingIdx];
-                const msgMap = new Map<string, Message>();
-                s.messages.forEach((m) => msgMap.set(m.id, m));
-                fetchedMessages.forEach((m) => msgMap.set(m.id, m));
-                const combined = Array.from(msgMap.values());
-
-                combined.sort((a, b) => {
-                  const getTime = (m: Message) => {
-                    if (m.timestamp) {
-                      const parsed = Date.parse(m.timestamp);
-                      if (!isNaN(parsed)) return parsed;
-                    }
-                    const match = m.id.match(/\d+/);
-                    return match ? parseInt(match[0], 10) : 0;
-                  };
-                  return getTime(a) - getTime(b);
-                });
+                const combined = mergeAndSortMessages(s.messages, fetchedMessages);
 
                 if (JSON.stringify(s.messages) !== JSON.stringify(combined)) {
                   console.log(
@@ -2022,15 +1993,16 @@ export default function App() {
                 }
                 return prevSessions;
               } else {
+                const sortedFetched = mergeAndSortMessages([], fetchedMessages);
                 console.log(
-                  `[Nexa Client] [loadMessages] Upserting missing session ${activeSessionId} into state with ${fetchedMessages.length} messages.`
+                  `[Nexa Client] [loadMessages] Upserting missing session ${activeSessionId} into state with ${sortedFetched.length} messages.`
                 );
                 const newSession: ChatSession = {
                   id: activeSessionId,
                   title: "Collaborative Conversation",
                   createdAt: new Date().toISOString(),
                   updatedAt: new Date().toISOString(),
-                  messages: fetchedMessages,
+                  messages: sortedFetched,
                   isPinned: false,
                   mode: "general",
                   userEmail: user?.email || "guest@nexa.ai",
@@ -2109,10 +2081,29 @@ export default function App() {
           // Fetch latest shared session messages to ensure synchronization
           const tokenParam = joinTokenInput || hashToken || config.shareToken || "";
           
+          const startEpoch = chatSyncEpochRef.current;
           const { data: sessionData } = await safeFetchJson(`/api/share/session/${targetChatId}?email=${encodeURIComponent(user.email || "")}&token=${encodeURIComponent(tokenParam)}`);
-          if (sessionData && sessionData.success && sessionData.session && isSubscribed) {
+          if (
+            sessionData &&
+            sessionData.success &&
+            sessionData.session &&
+            isSubscribed &&
+            !isLoadingRef.current &&
+            !isGeneratingRef.current &&
+            chatSyncEpochRef.current === startEpoch
+          ) {
             setSessions((prev) => {
+              if (
+                isLoadingRef.current ||
+                isGeneratingRef.current ||
+                chatSyncEpochRef.current !== startEpoch
+              ) {
+                return prev;
+              }
               const exists = prev.some((s) => s.id === targetChatId);
+              const remoteSharedMsgs = Array.isArray(sessionData.session.messages)
+                ? sessionData.session.messages
+                : [];
               const formattedSession = {
                 id: sessionData.session.id,
                 title: sessionData.session.title || "Collaborative Chat",
@@ -2122,7 +2113,7 @@ export default function App() {
                 mode: sessionData.session.mode || "general",
                 selectedEngineId: sessionData.session.selectedEngineId || null,
                 userEmail: sessionData.session.userEmail || "",
-                messages: sessionData.session.messages || [],
+                messages: mergeAndSortMessages([], remoteSharedMsgs),
                 isShared: true,
               };
 
@@ -2132,7 +2123,7 @@ export default function App() {
                     return {
                       ...s,
                       title: formattedSession.title,
-                      messages: formattedSession.messages,
+                      messages: mergeAndSortMessages(s.messages, remoteSharedMsgs),
                       mode: formattedSession.mode,
                     };
                   }
@@ -2192,16 +2183,9 @@ export default function App() {
                   setSessions((prev) =>
                     prev.map((s) => {
                       if (s.id === activeSessionId) {
-                        const exists = s.messages.some((m) => m.id === message.id);
-                        let updatedMsgs;
-                        if (exists) {
-                          updatedMsgs = s.messages.map((m) => m.id === message.id ? message : m);
-                        } else {
-                          updatedMsgs = [...s.messages, message];
-                        }
                         return {
                           ...s,
-                          messages: updatedMsgs,
+                          messages: mergeAndSortMessages(s.messages, [message]),
                           updatedAt: new Date().toISOString(),
                         };
                       }
@@ -3632,6 +3616,7 @@ export default function App() {
     const feedMessages = buildFeedMessages(activeSession.messages.slice(0, idx));
     if (feedMessages.length === 0) return;
 
+    chatSyncEpochRef.current += 1;
     setIsLoading(true);
 
     if (abortControllerRef.current) {
@@ -3640,6 +3625,21 @@ export default function App() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    const prevMsgTime = idx > 0 ? getSortableMessageTime(activeSession.messages[idx - 1]) : 0;
+    const nextMsgTime =
+      idx < activeSession.messages.length - 1
+        ? getSortableMessageTime(activeSession.messages[idx + 1])
+        : 0;
+    const resolvedRegenMs =
+      nextMsgTime > prevMsgTime + 1
+        ? Math.min(
+            nextMsgTime - 1,
+            Math.max(prevMsgTime + 1, getSortableMessageTime(activeSession.messages[idx]) || prevMsgTime + 1)
+          )
+        : Math.max(Date.now(), prevMsgTime + 1);
+    const regenTimestamp = new Date(resolvedRegenMs).toISOString();
+    const isLastMessage = idx === activeSession.messages.length - 1;
+
     // Set the specific message to a regenerating/loading state locally
     setSessions((prev) =>
       prev.map((s) => {
@@ -3647,8 +3647,10 @@ export default function App() {
           const updatedMsgs = [...s.messages];
           updatedMsgs[idx] = {
             ...updatedMsgs[idx],
-            content: "⏳ *Regenerating response...*",
+            content: isLastMessage ? "" : "⏳ *Regenerating response...*",
+            timestamp: regenTimestamp,
             sources: undefined,
+            followUpQuestions: undefined,
             factCheck: undefined,
             researchReport: undefined,
             quiz: undefined,
@@ -3695,51 +3697,97 @@ export default function App() {
       });
 
       let streamStarted = false;
+      let latestStreamMeta: Partial<ChatResponsePayload> = {};
       const { streamed, data } = await consumeChatResponse(response, {
         onMeta: (meta) => {
-          streamStarted = true;
-          setIsLoading(false);
-          setIsGenerating(true);
-          setSessions((prev) =>
-            prev.map((s) => {
-              if (s.id === activeSessionId) {
-                const updatedMsgs = [...s.messages];
-                updatedMsgs[idx] = {
-                  ...updatedMsgs[idx],
-                  content: "",
-                  timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                  engineId: (meta.engineId as NexaEngineId) || updatedMsgs[idx].engineId || "core",
-                  providerUsed: meta.providerUsed,
-                  modelUsed: meta.modelUsed,
-                  fallbackUsed: meta.fallbackUsed,
-                };
-                return { ...s, messages: updatedMsgs };
-              }
-              return s;
-            })
-          );
+          latestStreamMeta = meta;
         },
         onDelta: (_delta, accumulated) => {
+          if (!accumulated || accumulated.length === 0) return;
           if (!streamStarted) {
             streamStarted = true;
             setIsLoading(false);
             setIsGenerating(true);
+            setSessions((prev) =>
+              prev.map((s) => {
+                if (s.id === activeSessionId) {
+                  const updatedMsgs = [...s.messages];
+                  const mIdx = updatedMsgs.findIndex((m) => m.id === msgId);
+                  if (mIdx !== -1) {
+                    updatedMsgs[mIdx] = {
+                      ...updatedMsgs[mIdx],
+                      content: accumulated,
+                      timestamp: regenTimestamp,
+                      engineId:
+                        (latestStreamMeta.engineId as NexaEngineId) ||
+                        updatedMsgs[mIdx].engineId ||
+                        "core",
+                      providerUsed: latestStreamMeta.providerUsed,
+                      modelUsed: latestStreamMeta.modelUsed,
+                      fallbackUsed: latestStreamMeta.fallbackUsed,
+                    };
+                  }
+                  return { ...s, messages: updatedMsgs };
+                }
+                return s;
+              })
+            );
+          } else {
+            updateMessageContent(activeSessionId, msgId, accumulated);
           }
-          updateMessageContent(activeSessionId, msgId, accumulated);
         },
       });
 
-      setIsLoading(false);
+      chatSyncEpochRef.current += 1;
 
       const resolvedRegenContent = (data?.content || "").trim();
       if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
+      const fullContent = data.content || "";
+      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
+      const tokens = !streamed && fullContent ? fullContent.split(/(\s+)/) : [];
+      let initialRegenContent = fullContent;
+      let currentTokenIdx = 0;
+
+      let intervalMs = 20;
+      let divisor = 80;
+      let minTokens = 1;
+
+      if (speedSetting === "slow") {
+        intervalMs = 30;
+        divisor = 100;
+        minTokens = 1;
+      } else if (speedSetting === "normal") {
+        intervalMs = 20;
+        divisor = 60;
+        minTokens = 1;
+      } else if (speedSetting === "fast") {
+        intervalMs = 12;
+        divisor = 30;
+        minTokens = 2;
+      } else if (speedSetting === "turbo") {
+        intervalMs = 8;
+        divisor = 12;
+        minTokens = 4;
+      }
+
+      const useTokenizedAnimation = !streamed && speedSetting !== "instant" && tokens.length > 0;
+      if (useTokenizedAnimation) {
+        let seedText = "";
+        const initialCount = Math.max(minTokens, Math.ceil(tokens.length / divisor));
+        while (currentTokenIdx < tokens.length && currentTokenIdx < initialCount) {
+          seedText += tokens[currentTokenIdx];
+          currentTokenIdx++;
+        }
+        initialRegenContent = seedText;
+      }
+
       const updatedMsg: Message = {
         ...activeSession.messages[idx],
-        content: streamed ? (data.content || "") : "",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        content: initialRegenContent,
+        timestamp: regenTimestamp,
         engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
@@ -3759,11 +3807,15 @@ export default function App() {
         quiz: data.quiz || undefined,
       };
 
+      setIsLoading(false);
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === activeSessionId) {
             const updatedMsgs = [...s.messages];
-            updatedMsgs[idx] = updatedMsg;
+            const mIdx = updatedMsgs.findIndex((m) => m.id === msgId);
+            if (mIdx !== -1) {
+              updatedMsgs[mIdx] = updatedMsg;
+            }
             return {
               ...s,
               messages: updatedMsgs,
@@ -3774,10 +3826,11 @@ export default function App() {
         })
       );
 
-      if (streamed) {
+      if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
-        triggerVoiceIfNeeded(updatedMsg);
-        syncMessageSummaryToSupabase(activeSessionId, updatedMsg);
+        const finalMsg = { ...updatedMsg, content: fullContent };
+        triggerVoiceIfNeeded(finalMsg);
+        syncMessageSummaryToSupabase(activeSessionId, finalMsg);
         syncChatSummaryToSupabase({
           ...activeSession,
           updatedAt: new Date().toISOString(),
@@ -3785,76 +3838,38 @@ export default function App() {
       } else {
         setIsGenerating(true);
 
-        // Start tokenized streaming
-        const fullContent = data.content || "";
-        const speedSetting = settingsRef.current.renderingSpeed || "turbo";
-
-        if (speedSetting === "instant") {
-          updateMessageContent(activeSessionId, msgId, fullContent);
-          setIsGenerating(false);
-          const finalMsg = { ...updatedMsg, content: fullContent };
-          triggerVoiceIfNeeded(finalMsg);
-          syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-          syncChatSummaryToSupabase({
-            ...activeSession,
-            updatedAt: new Date().toISOString()
-          });
-        } else {
-          const tokens = fullContent.split(/(\s+)/);
-          let currentTokenIdx = 0;
-          let currentText = "";
-
-          if (streamIntervalRef.current) {
-            clearInterval(streamIntervalRef.current);
-          }
-
-          let intervalMs = 20;
-          let divisor = 80;
-          let minTokens = 1;
-
-          if (speedSetting === "slow") {
-            intervalMs = 30;
-            divisor = 100;
-            minTokens = 1;
-          } else if (speedSetting === "normal") {
-            intervalMs = 20;
-            divisor = 60;
-            minTokens = 1;
-          } else if (speedSetting === "fast") {
-            intervalMs = 12;
-            divisor = 30;
-            minTokens = 2;
-          } else if (speedSetting === "turbo") {
-            intervalMs = 8;
-            divisor = 12;
-            minTokens = 4;
-          }
-
-          streamIntervalRef.current = setInterval(() => {
-            if (currentTokenIdx >= tokens.length) {
-              clearInterval(streamIntervalRef.current);
-              streamIntervalRef.current = null;
-              setIsGenerating(false);
-
-              const finalMsg = { ...updatedMsg, content: fullContent };
-              triggerVoiceIfNeeded(finalMsg);
-
-              // Sync complete message to Supabase
-              syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-              syncChatSummaryToSupabase({
-                ...activeSession,
-                updatedAt: new Date().toISOString()
-              });
-            } else {
-              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-                currentText += tokens[currentTokenIdx];
-                currentTokenIdx++;
-              }
-              updateMessageContent(activeSessionId, msgId, currentText);
-            }
-          }, intervalMs);
+        if (streamIntervalRef.current) {
+          clearInterval(streamIntervalRef.current);
         }
+
+        let currentText = initialRegenContent;
+        streamIntervalRef.current = setInterval(() => {
+          if (currentTokenIdx >= tokens.length) {
+            clearInterval(streamIntervalRef.current);
+            streamIntervalRef.current = null;
+            setIsGenerating(false);
+
+            const finalMsg = { ...updatedMsg, content: fullContent };
+            triggerVoiceIfNeeded(finalMsg);
+
+            // Sync complete message to Supabase
+            syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+            syncChatSummaryToSupabase({
+              ...activeSession,
+              updatedAt: new Date().toISOString(),
+            });
+          } else {
+            const tokensToAppend = Math.max(
+              minTokens,
+              Math.ceil((tokens.length - currentTokenIdx) / divisor)
+            );
+            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+              currentText += tokens[currentTokenIdx];
+              currentTokenIdx++;
+            }
+            updateMessageContent(activeSessionId, msgId, currentText);
+          }
+        }, intervalMs);
       }
 
       // Track routing updates inside Admin Metric streams
@@ -3887,7 +3902,7 @@ export default function App() {
             updatedMsgs[idx] = {
               ...updatedMsgs[idx],
               content: formatChatErrorMarkdown(err),
-              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              timestamp: regenTimestamp,
               engineId: "core",
             };
             // Sync error message and chat summary to Supabase
@@ -4013,27 +4028,36 @@ export default function App() {
     const idx = activeSession.messages.findIndex((m) => m.id === msgId);
     if (idx === -1) return;
 
+    chatSyncEpochRef.current += 1;
     setIsLoading(true);
 
     let updatedMsgs = [...activeSession.messages];
-    
-    // Update the edited message in place
+    const existingUserMs = getSortableMessageTime(updatedMsgs[idx]);
+    const userMs = existingUserMs > 0 ? existingUserMs : Date.now();
+    const userIsoTimestamp = new Date(userMs).toISOString();
+
+    // Update the edited message in place with valid ISO timestamp
     updatedMsgs[idx] = {
       ...updatedMsgs[idx],
       content: newContent,
+      timestamp: userIsoTimestamp,
     };
+
+    const assistantMs = Math.max(Date.now(), userMs + 1);
+    const assistantTimestamp = new Date(assistantMs).toISOString();
 
     // Prepare or create the matched assistant message right after the edited user prompt
     const assistantIdx = idx + 1;
-    const assistantId = updatedMsgs[assistantIdx]?.role === "assistant" 
-      ? updatedMsgs[assistantIdx].id 
-      : "assistant-" + Math.random().toString(36).substring(2, 9);
+    const assistantId =
+      updatedMsgs[assistantIdx]?.role === "assistant"
+        ? updatedMsgs[assistantIdx].id
+        : `ast-${assistantMs}`;
 
-    const placeholderAssistantMsg = {
+    const placeholderAssistantMsg: Message = {
       id: assistantId,
-      role: "assistant" as const,
-      content: "⏳ *Regenerating response...*",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      role: "assistant",
+      content: "",
+      timestamp: assistantTimestamp,
       engineId: activeSession.selectedEngineId || "core",
     };
 
@@ -4041,9 +4065,8 @@ export default function App() {
     const obsoleteMsgs = updatedMsgs.slice(idx + 1);
     updatedMsgs = [...updatedMsgs.slice(0, idx + 1), placeholderAssistantMsg];
 
-    // Sync edited user message and placeholder assistant message immediately to Supabase
+    // Sync edited user message immediately to Supabase (do not sync empty placeholder)
     syncMessageSummaryToSupabase(activeSessionId, updatedMsgs[idx]);
-    syncMessageSummaryToSupabase(activeSessionId, placeholderAssistantMsg);
 
     if (user && !user.isGuest && user.uid) {
       // Delete obsolete trailing messages from Supabase non-blockingly in background
@@ -4109,55 +4132,98 @@ export default function App() {
       });
 
       let streamStarted = false;
+      let latestStreamMeta: Partial<ChatResponsePayload> = {};
       const { streamed, data } = await consumeChatResponse(response, {
         onMeta: (meta) => {
-          streamStarted = true;
-          setIsLoading(false);
-          setIsGenerating(true);
-          setSessions((prev) =>
-            prev.map((s) => {
-              if (s.id === activeSessionId) {
-                const currentMsgs = [...s.messages];
-                const aIdx = currentMsgs.findIndex((m) => m.id === assistantId);
-                if (aIdx !== -1) {
-                  currentMsgs[aIdx] = {
-                    ...currentMsgs[aIdx],
-                    content: "",
-                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                    engineId: (meta.engineId as NexaEngineId) || currentMsgs[aIdx].engineId || "core",
-                    providerUsed: meta.providerUsed,
-                    modelUsed: meta.modelUsed,
-                    fallbackUsed: meta.fallbackUsed,
-                  };
-                }
-                return { ...s, messages: currentMsgs };
-              }
-              return s;
-            })
-          );
+          latestStreamMeta = meta;
         },
         onDelta: (_delta, accumulated) => {
+          if (!accumulated || accumulated.length === 0) return;
           if (!streamStarted) {
             streamStarted = true;
             setIsLoading(false);
             setIsGenerating(true);
+            setSessions((prev) =>
+              prev.map((s) => {
+                if (s.id === activeSessionId) {
+                  const currentMsgs = [...s.messages];
+                  const aIdx = currentMsgs.findIndex((m) => m.id === assistantId);
+                  if (aIdx !== -1) {
+                    currentMsgs[aIdx] = {
+                      ...currentMsgs[aIdx],
+                      content: accumulated,
+                      timestamp: assistantTimestamp,
+                      engineId:
+                        (latestStreamMeta.engineId as NexaEngineId) ||
+                        currentMsgs[aIdx].engineId ||
+                        "core",
+                      providerUsed: latestStreamMeta.providerUsed,
+                      modelUsed: latestStreamMeta.modelUsed,
+                      fallbackUsed: latestStreamMeta.fallbackUsed,
+                    };
+                  }
+                  return { ...s, messages: currentMsgs };
+                }
+                return s;
+              })
+            );
+          } else {
+            updateMessageContent(activeSessionId, assistantId, accumulated);
           }
-          updateMessageContent(activeSessionId, assistantId, accumulated);
         },
       });
 
-      setIsLoading(false);
+      chatSyncEpochRef.current += 1;
 
       const resolvedEditContent = (data?.content || "").trim();
       if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
+      const fullContent = data.content || "";
+      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
+      const tokens = !streamed && fullContent ? fullContent.split(/(\s+)/) : [];
+      let initialEditContent = fullContent;
+      let currentTokenIdx = 0;
+
+      let intervalMs = 20;
+      let divisor = 80;
+      let minTokens = 1;
+
+      if (speedSetting === "slow") {
+        intervalMs = 30;
+        divisor = 100;
+        minTokens = 1;
+      } else if (speedSetting === "normal") {
+        intervalMs = 20;
+        divisor = 60;
+        minTokens = 1;
+      } else if (speedSetting === "fast") {
+        intervalMs = 12;
+        divisor = 30;
+        minTokens = 2;
+      } else if (speedSetting === "turbo") {
+        intervalMs = 8;
+        divisor = 12;
+        minTokens = 4;
+      }
+
+      const useTokenizedAnimation = !streamed && speedSetting !== "instant" && tokens.length > 0;
+      if (useTokenizedAnimation) {
+        let seedText = "";
+        const initialCount = Math.max(minTokens, Math.ceil(tokens.length / divisor));
+        while (currentTokenIdx < tokens.length && currentTokenIdx < initialCount) {
+          seedText += tokens[currentTokenIdx];
+          currentTokenIdx++;
+        }
+        initialEditContent = seedText;
+      }
+
       const updatedMsg: Message = {
         id: assistantId,
         role: "assistant",
-        content: streamed ? (data.content || "") : "",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        content: initialEditContent,
+        timestamp: assistantTimestamp,
         engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
         modelUsed: data.modelUsed,
@@ -4177,6 +4243,7 @@ export default function App() {
         quiz: data.quiz || undefined,
       };
 
+      setIsLoading(false);
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === activeSessionId) {
@@ -4195,87 +4262,52 @@ export default function App() {
         })
       );
 
-      if (streamed) {
+      if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
-        triggerVoiceIfNeeded(updatedMsg);
-        syncMessageSummaryToSupabase(activeSessionId, updatedMsg);
+        const finalMsg = { ...updatedMsg, content: fullContent };
+        triggerVoiceIfNeeded(finalMsg);
+        syncMessageSummaryToSupabase(activeSessionId, finalMsg);
         syncChatSummaryToSupabase({
           ...activeSession,
+          messages: [...updatedMsgs.slice(0, idx + 1), finalMsg],
           updatedAt: new Date().toISOString(),
         });
       } else {
         setIsGenerating(true);
 
-        // Start tokenized streaming
-        const fullContent = data.content || "";
-        const speedSetting = settingsRef.current.renderingSpeed || "turbo";
-
-        if (speedSetting === "instant") {
-          updateMessageContent(activeSessionId, assistantId, fullContent);
-          setIsGenerating(false);
-          const finalMsg = { ...updatedMsg, content: fullContent };
-          triggerVoiceIfNeeded(finalMsg);
-          syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-          syncChatSummaryToSupabase({
-            ...activeSession,
-            updatedAt: new Date().toISOString()
-          });
-        } else {
-          const tokens = fullContent.split(/(\s+)/);
-          let currentTokenIdx = 0;
-          let currentText = "";
-
-          if (streamIntervalRef.current) {
-            clearInterval(streamIntervalRef.current);
-          }
-
-          let intervalMs = 20;
-          let divisor = 80;
-          let minTokens = 1;
-
-          if (speedSetting === "slow") {
-            intervalMs = 30;
-            divisor = 100;
-            minTokens = 1;
-          } else if (speedSetting === "normal") {
-            intervalMs = 20;
-            divisor = 60;
-            minTokens = 1;
-          } else if (speedSetting === "fast") {
-            intervalMs = 12;
-            divisor = 30;
-            minTokens = 2;
-          } else if (speedSetting === "turbo") {
-            intervalMs = 8;
-            divisor = 12;
-            minTokens = 4;
-          }
-
-          streamIntervalRef.current = setInterval(() => {
-            if (currentTokenIdx >= tokens.length) {
-              clearInterval(streamIntervalRef.current);
-              streamIntervalRef.current = null;
-              setIsGenerating(false);
-
-              const finalMsg = { ...updatedMsg, content: fullContent };
-              triggerVoiceIfNeeded(finalMsg);
-
-              // Sync the completed assistant message to Supabase
-              syncMessageSummaryToSupabase(activeSessionId, finalMsg);
-              syncChatSummaryToSupabase({
-                ...activeSession,
-                updatedAt: new Date().toISOString()
-              });
-            } else {
-              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-                currentText += tokens[currentTokenIdx];
-                currentTokenIdx++;
-              }
-              updateMessageContent(activeSessionId, assistantId, currentText);
-            }
-          }, intervalMs);
+        if (streamIntervalRef.current) {
+          clearInterval(streamIntervalRef.current);
         }
+
+        let currentText = initialEditContent;
+        streamIntervalRef.current = setInterval(() => {
+          if (currentTokenIdx >= tokens.length) {
+            clearInterval(streamIntervalRef.current);
+            streamIntervalRef.current = null;
+            setIsGenerating(false);
+
+            const finalMsg = { ...updatedMsg, content: fullContent };
+            triggerVoiceIfNeeded(finalMsg);
+
+            // Sync the completed assistant message to Supabase
+            syncMessageSummaryToSupabase(activeSessionId, finalMsg);
+            syncChatSummaryToSupabase({
+              ...activeSession,
+              messages: [...updatedMsgs.slice(0, idx + 1), finalMsg],
+              updatedAt: new Date().toISOString(),
+            });
+          } else {
+            const tokensToAppend = Math.max(
+              minTokens,
+              Math.ceil((tokens.length - currentTokenIdx) / divisor)
+            );
+            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+              currentText += tokens[currentTokenIdx];
+              currentTokenIdx++;
+            }
+            updateMessageContent(activeSessionId, assistantId, currentText);
+          }
+        }, intervalMs);
       }
 
       const routeId = data.engineId || "core";
@@ -4309,13 +4341,14 @@ export default function App() {
               currentMsgs[aIdx] = {
                 ...currentMsgs[aIdx],
                 content: formatChatErrorMarkdown(err),
-                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                timestamp: assistantTimestamp,
                 engineId: "core",
               };
               // Sync error message to Supabase
               syncMessageSummaryToSupabase(activeSessionId, currentMsgs[aIdx]);
               syncChatSummaryToSupabase({
                 ...s,
+                messages: currentMsgs,
                 updatedAt: new Date().toISOString()
               });
             }
@@ -4547,6 +4580,8 @@ export default function App() {
   };
 
   const handleStopGenerating = () => {
+    chatSyncEpochRef.current += 1;
+
     // 1. Abort fetch request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -4604,6 +4639,8 @@ export default function App() {
     const promptToSend = customPrompt || inputPrompt;
     if (!promptToSend.trim() && !customAttachment) return;
 
+    chatSyncEpochRef.current += 1;
+
     // Determine target session ID safely
     let targetChatId = activeSessionId;
     let currentSession = sessions.find((s) => s.id === targetChatId);
@@ -4614,11 +4651,12 @@ export default function App() {
     }
 
     const currentAttachment = customAttachment || attachment;
-    const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const userNowMs = Date.now();
+    const timestamp = new Date(userNowMs).toISOString();
 
     // Build the user message
     const newUserMsg: Message = {
-      id: `usr-${Date.now()}`,
+      id: `usr-${userNowMs}`,
       role: "user",
       content: promptToSend,
       timestamp,
@@ -4629,12 +4667,12 @@ export default function App() {
 
     // 1 & 2. Create message & IMMEDIATELY update active conversation in React state
     if (!currentSession) {
-      const newId = `session-${Date.now()}`;
+      const newId = `session-${userNowMs}`;
       currentSession = {
         id: newId,
         title: promptToSend.substring(0, 36) + "...",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: timestamp,
+        updatedAt: timestamp,
         messages: [newUserMsg],
         isPinned: false,
         mode: activeMode || "general",
@@ -4651,7 +4689,7 @@ export default function App() {
       updatedParentChat = {
         ...currentSession,
         title: titleRename,
-        updatedAt: new Date().toISOString(),
+        updatedAt: timestamp,
         messages: [...currentSession.messages, newUserMsg]
       };
 
@@ -4702,11 +4740,9 @@ export default function App() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const assistantMsgId = `ast-${Date.now()}`;
-    const assistantTimestamp = new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const assistantStartMs = Math.max(Date.now(), userNowMs + 1);
+    const assistantMsgId = `ast-${assistantStartMs}`;
+    const assistantTimestamp = new Date(assistantStartMs).toISOString();
     let assistantPlaceholderAdded = false;
 
     try {
@@ -4747,6 +4783,7 @@ export default function App() {
 
       let firstTokenRecorded = false;
       let tFirstTokenReceived = 0;
+      let latestStreamMeta: Partial<ChatResponsePayload> = {};
 
       const ensureAssistantMessagePlaceholder = (
         meta: Partial<ChatResponsePayload>,
@@ -4783,9 +4820,10 @@ export default function App() {
 
       const { streamed, data } = await consumeChatResponse(response, {
         onMeta: (meta) => {
-          ensureAssistantMessagePlaceholder(meta, "");
+          latestStreamMeta = meta;
         },
         onDelta: (_delta, accumulated) => {
+          if (!accumulated || accumulated.length === 0) return;
           if (!firstTokenRecorded) {
             firstTokenRecorded = true;
             tFirstTokenReceived = performance.now();
@@ -4794,12 +4832,14 @@ export default function App() {
             } catch (_) {}
           }
           if (!assistantPlaceholderAdded) {
-            ensureAssistantMessagePlaceholder({}, accumulated);
+            ensureAssistantMessagePlaceholder(latestStreamMeta, accumulated);
           } else {
             updateMessageContent(targetChatId, assistantMsgId, accumulated);
           }
         },
       });
+
+      chatSyncEpochRef.current += 1;
 
       if (!tFirstTokenReceived) {
         tFirstTokenReceived = performance.now(); // 4. FIRST TOKEN / RESPONSE RECEIVED
@@ -4828,17 +4868,54 @@ export default function App() {
         }
       }
 
-      setIsLoading(false);
-
       const resolvedSubmitContent = (data?.content || "").trim();
       if (!resolvedSubmitContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
+      const fullContent = data.content || "";
+      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
+      const tokens = !streamed && fullContent ? fullContent.split(/(\s+)/) : [];
+      let initialSubmitContent = fullContent;
+      let currentTokenIdx = 0;
+
+      let intervalMs = 20;
+      let divisor = 80;
+      let minTokens = 1;
+
+      if (speedSetting === "slow") {
+        intervalMs = 30;
+        divisor = 100;
+        minTokens = 1;
+      } else if (speedSetting === "normal") {
+        intervalMs = 20;
+        divisor = 60;
+        minTokens = 1;
+      } else if (speedSetting === "fast") {
+        intervalMs = 12;
+        divisor = 30;
+        minTokens = 2;
+      } else if (speedSetting === "turbo") {
+        intervalMs = 8;
+        divisor = 12;
+        minTokens = 4;
+      }
+
+      const useTokenizedAnimation = !streamed && speedSetting !== "instant" && tokens.length > 0;
+      if (useTokenizedAnimation) {
+        let seedText = "";
+        const initialCount = Math.max(minTokens, Math.ceil(tokens.length / divisor));
+        while (currentTokenIdx < tokens.length && currentTokenIdx < initialCount) {
+          seedText += tokens[currentTokenIdx];
+          currentTokenIdx++;
+        }
+        initialSubmitContent = seedText;
+      }
+
       const newAssistantMsg: Message = {
         id: assistantMsgId,
         role: "assistant",
-        content: streamed ? (data.content || "") : "",
+        content: initialSubmitContent,
         timestamp: assistantTimestamp,
         engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
@@ -4859,6 +4936,7 @@ export default function App() {
         quiz: data.quiz || undefined,
       };
 
+      setIsLoading(false);
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === targetChatId) {
@@ -4876,27 +4954,27 @@ export default function App() {
         })
       );
 
-      const fullContent = data.content || "";
-      const speedSetting = settingsRef.current.renderingSpeed || "turbo";
       const isFirstAssistantResponse = currentSession ? currentSession.messages.length === 0 : true;
       const expectedInitialTitle = promptToSend.substring(0, 36) + "...";
 
-      if (streamed) {
+      if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
-        triggerVoiceIfNeeded(newAssistantMsg);
+        const finalMsg = { ...newAssistantMsg, content: fullContent };
+        triggerVoiceIfNeeded(finalMsg);
 
-        syncMessageSummaryToSupabase(targetChatId, newAssistantMsg);
+        syncMessageSummaryToSupabase(targetChatId, finalMsg);
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           wsRef.current.send(
             JSON.stringify({
               type: "message-sync",
               chatId: targetChatId,
-              message: newAssistantMsg,
+              message: finalMsg,
             })
           );
         }
         const finalParentChat: ChatSession = {
           ...updatedParentChat,
+          messages: [...updatedParentChat.messages, finalMsg],
           updatedAt: new Date().toISOString(),
         };
         syncChatSummaryToSupabase(finalParentChat);
@@ -4907,99 +4985,51 @@ export default function App() {
       } else {
         setIsGenerating(true);
 
-        // 4. Stream AI response smoothly for JSON responses
-        if (speedSetting === "instant") {
-          updateMessageContent(targetChatId, assistantMsgId, fullContent);
-          setIsGenerating(false);
-          const finalMsg = { ...newAssistantMsg, content: fullContent };
-          triggerVoiceIfNeeded(finalMsg);
-          
-          // Non-blocking fire-and-forget sync
-          syncMessageSummaryToSupabase(targetChatId, finalMsg);
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({
-              type: "message-sync",
-              chatId: targetChatId,
-              message: finalMsg
-            }));
-          }
-          const finalParentChat: ChatSession = {
-            ...updatedParentChat,
-            updatedAt: new Date().toISOString()
-          };
-          syncChatSummaryToSupabase(finalParentChat);
-
-          if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
-            generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
-          }
-        } else {
-          const tokens = fullContent.split(/(\s+)/);
-          let currentTokenIdx = 0;
-          let currentText = "";
-
-          if (streamIntervalRef.current) {
-            clearInterval(streamIntervalRef.current);
-          }
-
-          let intervalMs = 20;
-          let divisor = 80;
-          let minTokens = 1;
-
-          if (speedSetting === "slow") {
-            intervalMs = 30;
-            divisor = 100;
-            minTokens = 1;
-          } else if (speedSetting === "normal") {
-            intervalMs = 20;
-            divisor = 60;
-            minTokens = 1;
-          } else if (speedSetting === "fast") {
-            intervalMs = 12;
-            divisor = 30;
-            minTokens = 2;
-          } else if (speedSetting === "turbo") {
-            intervalMs = 8;
-            divisor = 12;
-            minTokens = 4;
-          }
-
-          streamIntervalRef.current = setInterval(() => {
-            if (currentTokenIdx >= tokens.length) {
-              clearInterval(streamIntervalRef.current);
-              streamIntervalRef.current = null;
-              setIsGenerating(false);
-
-              const finalMsg = { ...newAssistantMsg, content: fullContent };
-              triggerVoiceIfNeeded(finalMsg);
-
-              // Sync complete message to Supabase in background (fire-and-forget)
-              syncMessageSummaryToSupabase(targetChatId, finalMsg);
-              if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-                wsRef.current.send(JSON.stringify({
-                  type: "message-sync",
-                  chatId: targetChatId,
-                  message: finalMsg
-                }));
-              }
-              const finalParentChat: ChatSession = {
-                ...updatedParentChat,
-                updatedAt: new Date().toISOString()
-              };
-              syncChatSummaryToSupabase(finalParentChat);
-
-              if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
-                generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
-              }
-            } else {
-              const tokensToAppend = Math.max(minTokens, Math.ceil((tokens.length - currentTokenIdx) / divisor));
-              for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
-                currentText += tokens[currentTokenIdx];
-                currentTokenIdx++;
-              }
-              updateMessageContent(targetChatId, assistantMsgId, currentText);
-            }
-          }, intervalMs);
+        if (streamIntervalRef.current) {
+          clearInterval(streamIntervalRef.current);
         }
+
+        let currentText = initialSubmitContent;
+        streamIntervalRef.current = setInterval(() => {
+          if (currentTokenIdx >= tokens.length) {
+            clearInterval(streamIntervalRef.current);
+            streamIntervalRef.current = null;
+            setIsGenerating(false);
+
+            const finalMsg = { ...newAssistantMsg, content: fullContent };
+            triggerVoiceIfNeeded(finalMsg);
+
+            // Sync complete message to Supabase in background (fire-and-forget)
+            syncMessageSummaryToSupabase(targetChatId, finalMsg);
+            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({
+                type: "message-sync",
+                chatId: targetChatId,
+                message: finalMsg
+              }));
+            }
+            const finalParentChat: ChatSession = {
+              ...updatedParentChat,
+              messages: [...updatedParentChat.messages, finalMsg],
+              updatedAt: new Date().toISOString()
+            };
+            syncChatSummaryToSupabase(finalParentChat);
+
+            if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
+              generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
+            }
+          } else {
+            const tokensToAppend = Math.max(
+              minTokens,
+              Math.ceil((tokens.length - currentTokenIdx) / divisor)
+            );
+            for (let i = 0; i < tokensToAppend && currentTokenIdx < tokens.length; i++) {
+              currentText += tokens[currentTokenIdx];
+              currentTokenIdx++;
+            }
+            updateMessageContent(targetChatId, assistantMsgId, currentText);
+          }
+        }, intervalMs);
       }
 
       // Track routing updates asynchronously
@@ -5038,7 +5068,7 @@ export default function App() {
       }
       playUiSound("error");
       const errorMsg: Message = {
-        id: assistantPlaceholderAdded ? assistantMsgId : `ast-${Date.now()}`,
+        id: assistantPlaceholderAdded ? assistantMsgId : `ast-${Math.max(Date.now(), userNowMs + 1)}`,
         role: "assistant",
         content: formatChatErrorMarkdown(err),
         timestamp: assistantTimestamp,
@@ -5049,6 +5079,7 @@ export default function App() {
       syncMessageSummaryToSupabase(targetChatId, errorMsg);
       const finalParentChatError: ChatSession = {
         ...updatedParentChat,
+        messages: [...updatedParentChat.messages, errorMsg],
         updatedAt: new Date().toISOString()
       };
       syncChatSummaryToSupabase(finalParentChatError);

@@ -730,6 +730,15 @@ export async function syncMessageToSupabase(
       console.warn("[Nexa Supabase] Non-blocking parent chat pre-upsert warning:", e);
     }
 
+    const parsedTs = message.timestamp ? Date.parse(message.timestamp) : NaN;
+    const idDigitsMatch = message.id ? message.id.match(/\d{10,}/) : null;
+    const idEpoch = idDigitsMatch ? Number(idDigitsMatch[0]) : NaN;
+    const resolvedIsoTimestamp = !Number.isNaN(parsedTs)
+      ? new Date(parsedTs).toISOString()
+      : !Number.isNaN(idEpoch)
+      ? new Date(idEpoch).toISOString()
+      : new Date().toISOString();
+
     const payload: any = {
       id: message.id,
       chat_id: chatId,
@@ -738,8 +747,8 @@ export async function syncMessageToSupabase(
       user_email: effectiveUserEmail,
       role: message.role,
       content: message.content || "",
-      timestamp: message.timestamp || new Date().toISOString(),
-      created_at: message.timestamp || new Date().toISOString(),
+      timestamp: resolvedIsoTimestamp,
+      created_at: resolvedIsoTimestamp,
       engine_id: message.engineId || null,
       sources: message.sources ? JSON.parse(JSON.stringify(message.sources)) : null,
       fact_check: message.factCheck ? JSON.parse(JSON.stringify(message.factCheck)) : null,
@@ -773,8 +782,8 @@ export async function syncMessageToSupabase(
         user_email: effectiveUserEmail,
         role: message.role,
         content: message.content || "",
-        timestamp: message.timestamp || new Date().toISOString(),
-        created_at: message.timestamp || new Date().toISOString()
+        timestamp: resolvedIsoTimestamp,
+        created_at: resolvedIsoTimestamp
       };
       let fb = await supabase.from("messages").upsert(stdPayload, { onConflict: "id" }).select("id");
       if (!fb.error) {
@@ -793,7 +802,7 @@ export async function syncMessageToSupabase(
         user_id: effectiveUserId,
         role: message.role,
         content: message.content || "",
-        timestamp: message.timestamp || new Date().toISOString()
+        timestamp: resolvedIsoTimestamp
       };
       fb = await supabase.from("messages").upsert(basicPayload, { onConflict: "id" }).select();
       if (!fb.error) {
@@ -812,7 +821,7 @@ export async function syncMessageToSupabase(
         user_id: effectiveUserId,
         role: message.role,
         content: message.content || "",
-        created_at: message.timestamp || new Date().toISOString()
+        created_at: resolvedIsoTimestamp
       };
       fb = await supabase.from("messages").upsert(basicCreatedAtPayload, { onConflict: "id" }).select();
       if (!fb.error) {
@@ -1408,10 +1417,14 @@ export async function fetchMessagesFromSupabase(chatId: string): Promise<Message
     return (data || []).map((row) => ({
       id: row.id,
       role: row.role,
-      content: row.content,
-      timestamp: row.timestamp,
+      content: row.content || "",
+      timestamp: row.timestamp || row.created_at || "",
       engineId: row.engine_id,
       sources: row.sources,
+      followUpQuestions:
+        Array.isArray((row as any).follow_up_questions) && (row as any).follow_up_questions.length > 0
+          ? (row as any).follow_up_questions
+          : undefined,
       factCheck: row.fact_check,
       researchReport: row.research_report,
       quiz: row.quiz,

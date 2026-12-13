@@ -271,6 +271,16 @@ export function MessageList({
       <AnimatePresence initial={false}>
         {messages.map((msg, idx) => {
           const isModel = msg.role === "assistant";
+          const hasVisibleModelPayload =
+            Boolean(msg.content?.trim()) ||
+            Boolean(msg.quiz) ||
+            Boolean(msg.factCheck) ||
+            Boolean(msg.researchReport) ||
+            Boolean(msg.attachment) ||
+            Boolean(msg.sources && msg.sources.length > 0);
+          if (isModel && !hasVisibleModelPayload) {
+            return null;
+          }
           const isEditing = editingMsgId === msg.id;
 
           return (
