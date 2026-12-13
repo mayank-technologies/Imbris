@@ -49,7 +49,10 @@ import {
   ThumbsUp,
   AlertTriangle,
   Square,
-  ChevronDown
+  ChevronDown,
+  FolderKanban,
+  Sliders,
+  Check,
 } from "lucide-react";
 import {
   ChatSession,
@@ -60,6 +63,7 @@ import {
   NexaEngineId,
   SearchHistoryItem,
   CanvasArtifact,
+  ProjectSpace,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -87,11 +91,19 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { ChatSearchModal } from "./components/ChatSearchModal";
+import { SpaceModal } from "./components/SpaceModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
 import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl, isNativeAppShell } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
+import {
+  loadSpacesForUser,
+  saveSpacesForUser,
+  loadChatSpaceBindings,
+  saveChatSpaceBindings,
+  buildSpaceContextPayload,
+} from "./utils/spaceStorage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
 import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
@@ -450,6 +462,14 @@ export default function App() {
   }, [customToast]);
 
   const uploadOptionsRef = useRef<HTMLDivElement>(null);
+  const [spaces, setSpaces] = useState<ProjectSpace[]>([]);
+  const spacesRef = useRef<ProjectSpace[]>([]);
+  const spaceBindingsRef = useRef<Record<string, string>>({});
+  const [activeSpaceFilterId, setActiveSpaceFilterId] = useState<string | null>(null);
+  const [isSpaceModalOpen, setIsSpaceModalOpen] = useState(false);
+  const [editingSpace, setEditingSpace] = useState<ProjectSpace | null>(null);
+  const [showComposerSpaceMenu, setShowComposerSpaceMenu] = useState(false);
+  const composerSpaceMenuRef = useRef<HTMLDivElement>(null);
   const [unlockedBadgesToast, setUnlockedBadgesToast] = useState<{ id: string; title: string; description: string; pointsAwarded: number } | null>(null);
 
   // Secure hardware & assets permissions state
@@ -701,10 +721,20 @@ export default function App() {
         setShowUploadOptions(false);
         setShowInputMoreActions(false);
       }
+      if (composerSpaceMenuRef.current && !composerSpaceMenuRef.current.contains(event.target as Node)) {
+        setShowComposerSpaceMenu(false);
+      }
+    }
+    function handleEscapeMenu(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setShowComposerSpaceMenu(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscapeMenu);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscapeMenu);
     };
   }, []);
 
@@ -1196,6 +1226,10 @@ export default function App() {
   }, [sessions]);
 
   useEffect(() => {
+    spacesRef.current = spaces;
+  }, [spaces]);
+
+  useEffect(() => {
     console.log("[Nexa Debug] [selectedConversationId Change] activeSessionId (selectedConversationId) changed from:", activeSessionIdRef.current || "empty", "to:", activeSessionId || "empty");
     activeSessionIdRef.current = activeSessionId;
   }, [activeSessionId]);
@@ -1492,6 +1526,11 @@ export default function App() {
 
       // Hydrate from localStorage for instant display
       const currentUid = user.uid;
+      const loadedSpaces = loadSpacesForUser(currentUid);
+      setSpaces(loadedSpaces);
+      spacesRef.current = loadedSpaces;
+      const loadedBindings = loadChatSpaceBindings(currentUid);
+      spaceBindingsRef.current = loadedBindings;
 
       // Hydrate deleted chats from local storage so Recycle Bin is immediately populated
       const cachedDeleted = safeStorage.getItem(`nexa_deleted_sessions_${currentUid}`) || safeStorage.getItem("nexa_deleted_sessions_guest");
@@ -1510,7 +1549,12 @@ export default function App() {
         try {
           const parsed = JSON.parse(cached) as ChatSession[];
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const activeOnly = parsed.filter((s) => !deletedChatIdsRef.current.has(s.id));
+            const activeOnly = parsed
+              .filter((s) => !deletedChatIdsRef.current.has(s.id))
+              .map((s) => ({
+                ...s,
+                spaceId: s.spaceId || loadedBindings[s.id],
+              }));
             setSessions(activeOnly);
             sessionsRef.current = activeOnly;
             const cachedActive = safeStorage.getItem(`nexa_active_session_id_${currentUid}`);
@@ -1583,7 +1627,11 @@ export default function App() {
                 const parsedLocal = JSON.parse(localCheck);
                 if (Array.isArray(parsedLocal) && parsedLocal.length > 0) {
                   console.log("[Nexa Client] summaries is empty, but localStorage sessions exist. Syncing local sessions to Supabase.");
-                  for (const s of parsedLocal) {
+                  const hydratedLocal = parsedLocal.map((s: ChatSession) => ({
+                    ...s,
+                    spaceId: s.spaceId || spaceBindingsRef.current[s.id],
+                  }));
+                  for (const s of hydratedLocal) {
                     syncChatToSupabase(s, user.email || "", user.uid).catch((e) => console.warn(e));
                     if (s.messages && s.messages.length > 0) {
                       for (const m of s.messages) {
@@ -1591,11 +1639,11 @@ export default function App() {
                       }
                     }
                   }
-                  setSessions(parsedLocal);
-                  sessionsRef.current = parsedLocal;
-                  if (parsedLocal.length > 0) {
-                    setActiveSessionId(parsedLocal[0].id);
-                    activeSessionIdRef.current = parsedLocal[0].id;
+                  setSessions(hydratedLocal);
+                  sessionsRef.current = hydratedLocal;
+                  if (hydratedLocal.length > 0) {
+                    setActiveSessionId(hydratedLocal[0].id);
+                    activeSessionIdRef.current = hydratedLocal[0].id;
                   }
                   return;
                 }
@@ -1692,6 +1740,7 @@ export default function App() {
                 isPinned: finalIsPinned,
                 pinOrder: finalPinOrder,
                 isArchived: existing?.isArchived !== undefined ? existing.isArchived : summary.isArchived,
+                spaceId: summary.spaceId ?? existing?.spaceId ?? spaceBindingsRef.current[summary.id],
                 messages: combinedMsgs,
               };
 
@@ -1841,6 +1890,11 @@ export default function App() {
     } else {
       // User is Guest Mode
       console.log("[Nexa Client] [LOG] Entering Guest Mode. Subscribing to cached guest sessions.");
+      const loadedGuestSpaces = loadSpacesForUser("guest@nexa.ai");
+      setSpaces(loadedGuestSpaces);
+      spacesRef.current = loadedGuestSpaces;
+      const loadedGuestBindings = loadChatSpaceBindings("guest@nexa.ai");
+      spaceBindingsRef.current = loadedGuestBindings;
       
       // Load guest sessions
       let loadedSessions: ChatSession[] = [];
@@ -1894,7 +1948,12 @@ export default function App() {
       }
       setDeletedSessions(loadedDeleted);
       loadedDeleted.forEach((d) => deletedChatIdsRef.current.add(d.id));
-      loadedSessions = loadedSessions.filter((s) => !deletedChatIdsRef.current.has(s.id));
+      loadedSessions = loadedSessions
+        .filter((s) => !deletedChatIdsRef.current.has(s.id))
+        .map((s) => ({
+          ...s,
+          spaceId: s.spaceId || loadedGuestBindings[s.id],
+        }));
       setSessions(loadedSessions);
       sessionsRef.current = loadedSessions;
 
@@ -2277,6 +2336,11 @@ export default function App() {
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0] || ({ id: "", title: "", messages: [], mode: "general", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isPinned: false } as ChatSession);
 
+  const activeChatSpace = useMemo(() => {
+    if (!activeSession?.spaceId) return null;
+    return spaces.find((sp) => sp.id === activeSession.spaceId) || null;
+  }, [spaces, activeSession?.spaceId]);
+
   // Interactive Code & Preview Canvas workspace state
   const [isCanvasOpen, setIsCanvasOpen] = useState(false);
   const [isCanvasExpanded, setIsCanvasExpanded] = useState(false);
@@ -2636,21 +2700,166 @@ export default function App() {
     logout();
   };
 
+  const getSpaceStorageUid = () =>
+    !user || user.isGuest ? "guest@nexa.ai" : (user.uid || user.email || "guest@nexa.ai");
+
+  const handleSaveSpace = (savedSpace: ProjectSpace) => {
+    const uidKey = getSpaceStorageUid();
+    const isNew = !spacesRef.current.some((sp) => sp.id === savedSpace.id);
+    const nextSpaces = isNew
+      ? [savedSpace, ...spacesRef.current]
+      : spacesRef.current.map((sp) => (sp.id === savedSpace.id ? savedSpace : sp));
+
+    setSpaces(nextSpaces);
+    spacesRef.current = nextSpaces;
+    saveSpacesForUser(uidKey, nextSpaces);
+
+    if (isNew) {
+      setActiveSpaceFilterId(savedSpace.id);
+      const currentActive = sessionsRef.current.find((s) => s.id === activeSessionId);
+      if (currentActive && currentActive.messages.length === 0 && !currentActive.spaceId) {
+        const nextBindings = { ...spaceBindingsRef.current, [currentActive.id]: savedSpace.id };
+        spaceBindingsRef.current = nextBindings;
+        saveChatSpaceBindings(uidKey, nextBindings);
+        const adoptedMode = savedSpace.defaultMode || currentActive.mode || "general";
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === currentActive.id
+              ? { ...s, spaceId: savedSpace.id, mode: adoptedMode }
+              : s
+          )
+        );
+        setActiveMode(adoptedMode);
+      }
+    }
+
+    setIsSpaceModalOpen(false);
+    setEditingSpace(null);
+  };
+
+  const handleDeleteSpace = (spaceId: string) => {
+    const uidKey = getSpaceStorageUid();
+    const nextSpaces = spacesRef.current.filter((sp) => sp.id !== spaceId);
+    setSpaces(nextSpaces);
+    spacesRef.current = nextSpaces;
+    saveSpacesForUser(uidKey, nextSpaces);
+
+    const nextBindings: Record<string, string> = {};
+    for (const [sid, spId] of Object.entries(spaceBindingsRef.current)) {
+      if (spId !== spaceId) {
+        nextBindings[sid] = spId;
+      }
+    }
+    spaceBindingsRef.current = nextBindings;
+    saveChatSpaceBindings(uidKey, nextBindings);
+
+    setSessions((prev) =>
+      prev.map((s) => (s.spaceId === spaceId ? { ...s, spaceId: undefined } : s))
+    );
+
+    if (activeSpaceFilterId === spaceId) {
+      setActiveSpaceFilterId(null);
+    }
+
+    setIsSpaceModalOpen(false);
+    setEditingSpace(null);
+  };
+
+  const handleAssignSessionSpace = (sessionId: string, spaceId: string | null) => {
+    const uidKey = getSpaceStorageUid();
+    const nextBindings = { ...spaceBindingsRef.current };
+    if (spaceId) {
+      nextBindings[sessionId] = spaceId;
+    } else {
+      delete nextBindings[sessionId];
+    }
+    spaceBindingsRef.current = nextBindings;
+    saveChatSpaceBindings(uidKey, nextBindings);
+
+    const targetSpace = spaceId ? spacesRef.current.find((sp) => sp.id === spaceId) : undefined;
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const adoptMode =
+          spaceId && targetSpace?.defaultMode && s.messages.length === 0
+            ? targetSpace.defaultMode
+            : s.mode;
+        return {
+          ...s,
+          spaceId: spaceId || undefined,
+          mode: adoptMode,
+        };
+      })
+    );
+    if (sessionId === activeSessionId && spaceId && targetSpace?.defaultMode) {
+      const targetSession = sessionsRef.current.find((s) => s.id === sessionId);
+      if (targetSession && targetSession.messages.length === 0) {
+        setActiveMode(targetSpace.defaultMode);
+      }
+    }
+  };
+
+  const handleToggleSpaceDocFromComposer = (spaceId: string, docId: string) => {
+    const uidKey = getSpaceStorageUid();
+    const nextSpaces = spacesRef.current.map((sp) => {
+      if (sp.id !== spaceId) return sp;
+      return {
+        ...sp,
+        updatedAt: new Date().toISOString(),
+        knowledgeDocs: sp.knowledgeDocs.map((d) =>
+          d.id === docId ? { ...d, enabled: !d.enabled } : d
+        ),
+      };
+    });
+    setSpaces(nextSpaces);
+    spacesRef.current = nextSpaces;
+    saveSpacesForUser(uidKey, nextSpaces);
+  };
+
+  const handleNewChatInSpace = (spaceId: string) => {
+    const targetSpace = spacesRef.current.find((sp) => sp.id === spaceId);
+    setActiveSpaceFilterId(spaceId);
+    handleNewSession(targetSpace?.defaultMode || "general", spaceId);
+  };
+
   // Chat Session management controls
-  const handleNewSession = (mode: ChatSession["mode"] = "general") => {
+  const handleNewSession = (
+    mode: ChatSession["mode"] = "general",
+    explicitSpaceId?: string | null
+  ) => {
     if (isJoiningSharedRef.current) {
       console.log("[Nexa Lifecycle] handleNewSession blocked while joining shared conversation.");
       return;
     }
-    console.log("[NewChat Debug] handleNewSession called at src/App.tsx line 1887 with mode:", mode, "Stack:", new Error().stack);
-    console.log("[Nexa Debug] [createConversation] handleNewSession called with mode:", mode);
-    
+    console.log("[NewChat Debug] handleNewSession called with mode:", mode);
+
+    const targetSpaceId =
+      explicitSpaceId !== undefined
+        ? explicitSpaceId || undefined
+        : activeSpaceFilterId || undefined;
+    const uidKey = getSpaceStorageUid();
+
     // Check if current active session is already empty
     const currentActive = sessions.find((s) => s.id === activeSessionId);
     if (currentActive && currentActive.messages.length === 0) {
       console.log("[Nexa Debug] Currently active session is already empty, reusing it:", currentActive.id);
+      const nextSpaceId =
+        explicitSpaceId !== undefined
+          ? targetSpaceId
+          : currentActive.spaceId || targetSpaceId;
+      const nextBindings = { ...spaceBindingsRef.current };
+      if (nextSpaceId) {
+        nextBindings[currentActive.id] = nextSpaceId;
+      } else {
+        delete nextBindings[currentActive.id];
+      }
+      spaceBindingsRef.current = nextBindings;
+      saveChatSpaceBindings(uidKey, nextBindings);
+
       setSessions((prev) =>
-        prev.map((s) => (s.id === currentActive.id ? { ...s, mode } : s))
+        prev.map((s) =>
+          s.id === currentActive.id ? { ...s, mode, spaceId: nextSpaceId } : s
+        )
       );
       setActiveMode(mode);
       setAttachment(null);
@@ -2678,8 +2887,15 @@ export default function App() {
       messages: [],
       isPinned: false,
       mode: mode,
+      spaceId: targetSpaceId,
       userEmail: user && !user.isGuest ? user.email || "" : undefined,
     };
+
+    if (targetSpaceId) {
+      const nextBindings = { ...spaceBindingsRef.current, [newId]: targetSpaceId };
+      spaceBindingsRef.current = nextBindings;
+      saveChatSpaceBindings(uidKey, nextBindings);
+    }
 
     setSessions((prev) => [newChat, ...prev]);
     setActiveSessionId(newId);
@@ -3533,6 +3749,9 @@ export default function App() {
   };
 
   const handleClearChats = () => {
+    const uidKey = getSpaceStorageUid();
+    spaceBindingsRef.current = {};
+    saveChatSpaceBindings(uidKey, {});
     const rootId = `session-${Date.now()}`;
     const rootSession: ChatSession = {
       id: rootId,
@@ -3673,6 +3892,11 @@ export default function App() {
         activeMode !== "quiz" &&
         activeMode !== "factcheck";
 
+      const regenSpace = activeSession.spaceId
+        ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
+        : undefined;
+      const spaceContextPayload = buildSpaceContextPayload(regenSpace);
+
       const payload = {
         messages: feedMessages,
         mode: activeMode,
@@ -3686,6 +3910,7 @@ export default function App() {
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
+        spaceContext: spaceContextPayload,
       };
 
       const chatHeaders1 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -4108,6 +4333,11 @@ export default function App() {
         activeMode !== "quiz" &&
         activeMode !== "factcheck";
 
+      const editSpace = activeSession.spaceId
+        ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
+        : undefined;
+      const spaceContextPayload = buildSpaceContextPayload(editSpace);
+
       const payload = {
         messages: feedMessages,
         mode: activeMode,
@@ -4121,6 +4351,7 @@ export default function App() {
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
+        spaceContext: spaceContextPayload,
       };
 
       const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -4668,6 +4899,7 @@ export default function App() {
     // 1 & 2. Create message & IMMEDIATELY update active conversation in React state
     if (!currentSession) {
       const newId = `session-${userNowMs}`;
+      const fallbackSpaceId = activeSpaceFilterId || undefined;
       currentSession = {
         id: newId,
         title: promptToSend.substring(0, 36) + "...",
@@ -4676,8 +4908,14 @@ export default function App() {
         messages: [newUserMsg],
         isPinned: false,
         mode: activeMode || "general",
+        spaceId: fallbackSpaceId,
         userEmail: user && !user.isGuest ? user.email || "" : undefined,
       };
+      if (fallbackSpaceId) {
+        const nextBindings = { ...spaceBindingsRef.current, [newId]: fallbackSpaceId };
+        spaceBindingsRef.current = nextBindings;
+        saveChatSpaceBindings(getSpaceStorageUid(), nextBindings);
+      }
       targetChatId = newId;
       updatedParentChat = currentSession;
       setSessions([currentSession]);
@@ -4756,6 +4994,11 @@ export default function App() {
         activeMode !== "quiz" &&
         activeMode !== "factcheck";
 
+      const chatSpaceObj = updatedParentChat.spaceId
+        ? spacesRef.current.find((sp) => sp.id === updatedParentChat.spaceId)
+        : undefined;
+      const spaceContextPayload = buildSpaceContextPayload(chatSpaceObj);
+
       const payload = {
         messages: feedMessages,
         mode: activeMode,
@@ -4769,6 +5012,7 @@ export default function App() {
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
+        spaceContext: spaceContextPayload,
       };
 
       // 3. IMMEDIATELY start AI API request without waiting for database operations
@@ -5198,6 +5442,19 @@ export default function App() {
               handleChatSubmit(query);
             }}
             onOpenSearchModal={() => setIsSearchModalOpen(true)}
+            spaces={spaces}
+            activeSpaceFilterId={activeSpaceFilterId}
+            onSelectSpaceFilter={(spaceId) => setActiveSpaceFilterId(spaceId)}
+            onCreateSpace={() => {
+              setEditingSpace(null);
+              setIsSpaceModalOpen(true);
+            }}
+            onEditSpace={(space) => {
+              setEditingSpace(space);
+              setIsSpaceModalOpen(true);
+            }}
+            onNewChatInSpace={(spaceId) => handleNewChatInSpace(spaceId)}
+            onAssignSessionSpace={handleAssignSessionSpace}
           />
         </div>
 
@@ -5288,6 +5545,24 @@ export default function App() {
                     setIsMobileSidebarOpen(false);
                     setIsSearchModalOpen(true);
                   }}
+                  spaces={spaces}
+                  activeSpaceFilterId={activeSpaceFilterId}
+                  onSelectSpaceFilter={(spaceId) => setActiveSpaceFilterId(spaceId)}
+                  onCreateSpace={() => {
+                    setIsMobileSidebarOpen(false);
+                    setEditingSpace(null);
+                    setIsSpaceModalOpen(true);
+                  }}
+                  onEditSpace={(space) => {
+                    setIsMobileSidebarOpen(false);
+                    setEditingSpace(space);
+                    setIsSpaceModalOpen(true);
+                  }}
+                  onNewChatInSpace={(spaceId) => {
+                    setIsMobileSidebarOpen(false);
+                    handleNewChatInSpace(spaceId);
+                  }}
+                  onAssignSessionSpace={handleAssignSessionSpace}
                 />
               </motion.div>
             </>
@@ -5398,6 +5673,45 @@ export default function App() {
                     : ""
                 }`}
               >
+              {/* Active Project Space Header Bar */}
+              {activeChatSpace && (
+                <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/75 dark:bg-[#11192e]/75 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FolderKanban className="w-4 h-4 text-[#C96A3D] shrink-0" />
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {activeChatSpace.name}
+                    </span>
+                    <span className="hidden sm:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                      · {activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length}/{activeChatSpace.knowledgeDocs.length} docs
+                      {activeChatSpace.instructions.trim() ? " · instructions active" : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSpace(activeChatSpace);
+                        setIsSpaceModalOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      title="Manage Space instructions and docs"
+                    >
+                      <Sliders className="w-3.5 h-3.5 shrink-0" />
+                      <span>Manage</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAssignSessionSpace(activeSession.id, null)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0"
+                      title="Detach this chat from Space"
+                      aria-label="Detach chat from Space"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Chat thread feed section */}
               <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
             {activeSession.messages.length === 0 ? (
@@ -5933,6 +6247,173 @@ export default function App() {
                 </button>
               )}
 
+              {/* Direct Composer Project Space Switcher */}
+              <div className="relative shrink-0" ref={composerSpaceMenuRef}>
+                <button
+                  id="imbris-composer-space-btn"
+                  type="button"
+                  disabled={isSharedSession && sharedRole === "viewer"}
+                  onClick={() => setShowComposerSpaceMenu((prev) => !prev)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border disabled:opacity-40 disabled:cursor-not-allowed ${
+                    activeChatSpace
+                      ? "bg-[#C96A3D]/10 border-[#C96A3D]/35 text-[#C96A3D] hover:bg-[#C96A3D]/15"
+                      : "bg-slate-50/80 dark:bg-slate-900/50 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/50 hover:text-[#C96A3D]"
+                  }`}
+                  title={
+                    activeChatSpace
+                      ? `Space: ${activeChatSpace.name} (${activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length} docs active)`
+                      : "Assign a Project Space to this chat"
+                  }
+                >
+                  <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                  <span className="max-w-[96px] sm:max-w-[130px] truncate">
+                    {activeChatSpace ? activeChatSpace.name : "Space"}
+                  </span>
+                </button>
+
+                {showComposerSpaceMenu && (
+                  <div className="absolute bottom-full left-0 mb-3 w-72 sm:w-80 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 z-50 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Project Space
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowComposerSpaceMenu(false);
+                          setEditingSpace(null);
+                          setIsSpaceModalOpen(true);
+                        }}
+                        className="flex items-center gap-1 text-[11px] font-bold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        New Space
+                      </button>
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto space-y-1 scrollbar-thin">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleAssignSessionSpace(activeSession.id, null);
+                          setShowComposerSpaceMenu(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
+                          !activeChatSpace
+                            ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        }`}
+                      >
+                        <span className="truncate">No Space (Standard Chat)</span>
+                        {!activeChatSpace && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                      </button>
+
+                      {spaces.length === 0 ? (
+                        <p className="px-2.5 py-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                          Create a Space to attach shared instructions and reference docs across chats.
+                        </p>
+                      ) : (
+                        spaces.map((sp) => {
+                          const isSelected = activeChatSpace?.id === sp.id;
+                          const enabledDocs = sp.knowledgeDocs.filter((d) => d.enabled).length;
+                          return (
+                            <div
+                              key={sp.id}
+                              className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors ${
+                                isSelected
+                                  ? "bg-[#C96A3D]/12 text-[#C96A3D]"
+                                  : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleAssignSessionSpace(activeSession.id, sp.id);
+                                  setShowComposerSpaceMenu(false);
+                                }}
+                                className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="text-xs font-semibold truncate">{sp.name}</span>
+                                </div>
+                                <span className="text-[10.5px] font-medium text-slate-400 tabular-nums shrink-0">
+                                  {enabledDocs}d
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowComposerSpaceMenu(false);
+                                  setEditingSpace(sp);
+                                  setIsSpaceModalOpen(true);
+                                }}
+                                className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/50 dark:hover:bg-slate-700/60 cursor-pointer shrink-0"
+                                title={`Edit ${sp.name}`}
+                              >
+                                <Sliders className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {activeChatSpace && (
+                      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400">
+                          <span>Active Space Docs</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowComposerSpaceMenu(false);
+                              setEditingSpace(activeChatSpace);
+                              setIsSpaceModalOpen(true);
+                            }}
+                            className="text-[#C96A3D] hover:underline cursor-pointer normal-case font-semibold"
+                          >
+                            Edit Space & Docs
+                          </button>
+                        </div>
+                        {activeChatSpace.knowledgeDocs.length === 0 ? (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            No docs added yet. Click Edit Space & Docs to upload files or notes.
+                          </p>
+                        ) : (
+                          <div className="max-h-28 overflow-y-auto space-y-1 scrollbar-thin">
+                            {activeChatSpace.knowledgeDocs.map((doc) => (
+                              <label
+                                key={doc.id}
+                                className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-[11px]"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={doc.enabled}
+                                  onChange={() =>
+                                    handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
+                                  }
+                                  className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
+                                />
+                                <span
+                                  className={`truncate ${
+                                    doc.enabled
+                                      ? "text-slate-700 dark:text-slate-200 font-medium"
+                                      : "text-slate-400 line-through"
+                                  }`}
+                                >
+                                  {doc.title}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <textarea
                 id="nexa-chat-input"
                 value={inputPrompt}
@@ -6167,6 +6648,17 @@ export default function App() {
           setIsMobileSidebarOpen(false);
         }}
         onRecordSearchQuery={handleAddSearchQuery}
+      />
+
+      <SpaceModal
+        isOpen={isSpaceModalOpen}
+        editingSpace={editingSpace}
+        onClose={() => {
+          setIsSpaceModalOpen(false);
+          setEditingSpace(null);
+        }}
+        onSave={handleSaveSpace}
+        onDelete={handleDeleteSpace}
       />
 
       {/* Premium Waitlist Modal */}

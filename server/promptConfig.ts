@@ -18,6 +18,15 @@ export interface BuildInstructionOptions {
   isFactCheckRequest?: boolean;
   isQuizRequest?: boolean;
   sourceIntent?: "casual" | "coding_learning" | "concept_knowledge" | "news_factual" | "research";
+  spaceContext?: {
+    name: string;
+    instructions?: string;
+    knowledgeDocs?: Array<{
+      title: string;
+      type?: string;
+      content: string;
+    }>;
+  };
 }
 
 /**
@@ -182,6 +191,37 @@ CODING & TECHNICAL CRAFT:
 - Do NOT append a raw "### Sources" text list at the end when answering in prose—verified live search citations and inline [1], [2] markers are attached automatically.`
       );
     }
+  }
+
+  if (opts.spaceContext && opts.spaceContext.name) {
+    const spaceName = opts.spaceContext.name.trim().slice(0, 120);
+    const spaceInstructions = (opts.spaceContext.instructions || "").trim().slice(0, 2000);
+    const spaceDocs = Array.isArray(opts.spaceContext.knowledgeDocs)
+      ? opts.spaceContext.knowledgeDocs.filter(
+          (d) => d && typeof d.content === "string" && d.content.trim().length > 0
+        )
+      : [];
+
+    const spaceParts: string[] = [
+      `ACTIVE PROJECT SPACE ("${spaceName}"):`,
+      `- Treat this workspace's instructions and shared reference documents below as primary project context for this conversation unless the user explicitly overrides them.`,
+    ];
+
+    if (spaceInstructions) {
+      spaceParts.push(`SPACE CUSTOM INSTRUCTIONS:\n${spaceInstructions}`);
+    }
+
+    if (spaceDocs.length > 0) {
+      const formattedDocs = spaceDocs
+        .map(
+          (doc, i) =>
+            `--- SPACE DOC #${i + 1}: ${(doc.title || "Untitled").trim().slice(0, 140)} (${doc.type || "note"}) ---\n${doc.content.trim()}`
+        )
+        .join("\n\n");
+      spaceParts.push(`SHARED SPACE KNOWLEDGE DOCUMENTS:\n${formattedDocs}`);
+    }
+
+    sections.push(spaceParts.join("\n\n"));
   }
 
   if (opts.personalizationContext && opts.personalizationContext.trim()) {

@@ -96,6 +96,38 @@ export interface Message {
   senderEmail?: string;
 }
 
+export interface SpaceKnowledgeDoc {
+  id: string;
+  title: string;
+  type: string; // "note" | "txt" | "md" | "csv" | "json" | "pdf" | "code"
+  size: string;
+  content: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface ProjectSpace {
+  id: string;
+  name: string;
+  description?: string;
+  instructions: string;
+  defaultMode: ChatSession["mode"];
+  knowledgeDocs: SpaceKnowledgeDoc[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpaceContextPayload {
+  id?: string;
+  name: string;
+  instructions?: string;
+  knowledgeDocs?: Array<{
+    title: string;
+    type?: string;
+    content: string;
+  }>;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -105,6 +137,7 @@ export interface ChatSession {
   isPinned: boolean;
   pinOrder?: number | null;
   mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  spaceId?: string;
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
   preferredProvider?: AIProviderPreference; // internal routing preference
   userId?: string;

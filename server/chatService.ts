@@ -744,6 +744,7 @@ export async function handleChatRequest(
       preferredProvider,
       requestedModel,
       allowFallback,
+      spaceContext: rawSpaceContext,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -893,6 +894,59 @@ ${
           (userPrompt.toLowerCase().includes("fact check") ||
             userPrompt.toLowerCase().includes("verify"))));
 
+    let sanitizedSpaceContext:
+      | {
+          name: string;
+          instructions?: string;
+          knowledgeDocs?: Array<{ title: string; type?: string; content: string }>;
+        }
+      | undefined;
+
+    if (
+      rawSpaceContext &&
+      typeof rawSpaceContext === "object" &&
+      typeof rawSpaceContext.name === "string" &&
+      rawSpaceContext.name.trim()
+    ) {
+      const cleanName = redactSensitiveText(rawSpaceContext.name.trim()).slice(0, 120);
+      const cleanInstructions =
+        typeof rawSpaceContext.instructions === "string"
+          ? redactSensitiveText(rawSpaceContext.instructions.trim()).slice(0, 2000)
+          : undefined;
+      const rawDocs = Array.isArray(rawSpaceContext.knowledgeDocs)
+        ? rawSpaceContext.knowledgeDocs.slice(0, 12)
+        : [];
+      const boundedDocs: Array<{ title: string; type?: string; content: string }> = [];
+      let remainingBudget = 18000;
+
+      for (const doc of rawDocs) {
+        if (!doc || typeof doc !== "object" || typeof doc.content !== "string") continue;
+        if (remainingBudget <= 0) break;
+        const cleanTitle =
+          typeof doc.title === "string" && doc.title.trim()
+            ? redactSensitiveText(doc.title.trim()).slice(0, 140)
+            : "Untitled Note";
+        const cleanType =
+          typeof doc.type === "string" && doc.type.trim()
+            ? doc.type.trim().slice(0, 24)
+            : "note";
+        const cleanContent = redactSensitiveText(doc.content.trim()).slice(0, remainingBudget);
+        if (!cleanContent) continue;
+        remainingBudget -= cleanContent.length;
+        boundedDocs.push({
+          title: cleanTitle,
+          type: cleanType,
+          content: cleanContent,
+        });
+      }
+
+      sanitizedSpaceContext = {
+        name: cleanName,
+        instructions: cleanInstructions,
+        knowledgeDocs: boundedDocs.length > 0 ? boundedDocs : undefined,
+      };
+    }
+
     const systemInstruction = buildImbrisSystemInstruction({
       mode,
       engineId,
@@ -908,6 +962,7 @@ ${
       isQuizRequest,
       isFactCheckRequest,
       sourceIntent: sourceIntent.intent,
+      spaceContext: sanitizedSpaceContext,
     });
 
     const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];

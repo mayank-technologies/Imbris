@@ -42,9 +42,10 @@ import {
   Info,
   LayoutGrid,
   Gift,
+  FolderKanban,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
-import { ChatSession, UserProfile } from "../types";
+import { ChatSession, ProjectSpace, UserProfile } from "../types";
 import { isPremiumUser } from "../utils/premium";
 import { Logo } from "./Logo";
 import { copyToClipboard } from "../utils/storage";
@@ -81,6 +82,13 @@ interface SidebarProps {
   onOpenShare?: (sessionId: string) => void;
   onReRunQuery?: (query: string) => void;
   onOpenSearchModal?: () => void;
+  spaces?: ProjectSpace[];
+  activeSpaceFilterId?: string | null;
+  onSelectSpaceFilter?: (spaceId: string | null) => void;
+  onCreateSpace?: () => void;
+  onEditSpace?: (space: ProjectSpace) => void;
+  onNewChatInSpace?: (spaceId: string) => void;
+  onAssignSessionSpace?: (sessionId: string, spaceId: string | null) => void;
 }
 
 export function Sidebar({
@@ -108,6 +116,13 @@ export function Sidebar({
   onToggleCollapse,
   onOpenShare,
   onOpenSearchModal,
+  spaces = [],
+  activeSpaceFilterId = null,
+  onSelectSpaceFilter,
+  onCreateSpace,
+  onEditSpace,
+  onNewChatInSpace,
+  onAssignSessionSpace,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -157,10 +172,13 @@ export function Sidebar({
     };
   }, [activeMenu]);
   const [isRecentChatsExpanded, setIsRecentChatsExpanded] = useState(true);
+  const [isSpacesExpanded, setIsSpacesExpanded] = useState(true);
   const [isMoreModesExpanded, setIsMoreModesExpanded] = useState(false);
+  const [showAssignSpaceMenu, setShowAssignSpaceMenu] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const spacesSectionRef = useRef<HTMLDivElement | null>(null);
   const recentChatsSectionRef = useRef<HTMLDivElement | null>(null);
-  const [pendingScrollTarget, setPendingScrollTarget] = useState<"pinned" | "recent" | null>(null);
+  const [pendingScrollTarget, setPendingScrollTarget] = useState<"pinned" | "recent" | "spaces" | null>(null);
   const [railTooltip, setRailTooltip] = useState<{
     label: string;
     sublabel?: string;
@@ -324,10 +342,18 @@ export function Sidebar({
   }, [isProfileMenuOpen, isHelpSubmenuOpen]);
 
   useEffect(() => {
+    if (!activeMenu) {
+      setShowAssignSpaceMenu(false);
+    }
+  }, [activeMenu]);
+
+  useEffect(() => {
     if (!isCollapsed && pendingScrollTarget) {
       const timer = setTimeout(() => {
         if (pendingScrollTarget === "pinned") {
           scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (pendingScrollTarget === "spaces") {
+          spacesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (pendingScrollTarget === "recent") {
           recentChatsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
@@ -421,14 +447,22 @@ export function Sidebar({
     onReorderSessions?.([...updatedPinned, ...originalUnpinned]);
   };
 
-  // Filter & Group chats
-  const pinnedChats = sessions
+  // Filter & Group chats (respecting activeSpaceFilterId when selected)
+  const spaceFilteredSessions = activeSpaceFilterId
+    ? sessions.filter((s) => s.spaceId === activeSpaceFilterId)
+    : sessions;
+
+  const pinnedChats = spaceFilteredSessions
     .filter((s) => s.isPinned && !(s as any).isArchived)
     .sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0));
 
-  const unpinnedChats = sessions
+  const unpinnedChats = spaceFilteredSessions
     .filter((s) => !s.isPinned && !(s as any).isArchived)
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+  const activeFilterSpace = activeSpaceFilterId
+    ? spaces.find((sp) => sp.id === activeSpaceFilterId) || null
+    : null;
 
   // Date-based grouping helpers
   const getGroupTitle = (dateStr: string) => {
@@ -844,6 +878,153 @@ export function Sidebar({
               </AnimatePresence>
             </div>
 
+            {/* Project Spaces Section */}
+            <div ref={spacesSectionRef} className="space-y-1 w-full pt-1" id="imbris-sidebar-spaces">
+              <div className="flex items-center justify-between px-2.5 py-1">
+                <button
+                  type="button"
+                  onClick={() => setIsSpacesExpanded((prev) => !prev)}
+                  className="flex items-center gap-1.5 text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none"
+                >
+                  <span>Spaces</span>
+                  {spaces.length > 0 && (
+                    <span className="font-mono tabular-nums text-[10px] opacity-75">
+                      {spaces.length}
+                    </span>
+                  )}
+                  {isSpacesExpanded ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                  )}
+                </button>
+
+                <div className="flex items-center gap-1">
+                  {activeSpaceFilterId && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSpaceFilter?.(null)}
+                      className="px-1.5 py-0.5 rounded-md text-[10px] font-medium text-[#C96A3D] hover:bg-[#C96A3D]/10 transition-colors cursor-pointer whitespace-nowrap"
+                      title="Show all chats"
+                    >
+                      All chats
+                    </button>
+                  )}
+                  {onCreateSpace && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCreateSpace();
+                        onCloseMobile?.();
+                      }}
+                      className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                      title="New Project Space"
+                      aria-label="New Project Space"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {isSpacesExpanded && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.16, ease: "easeInOut" }}
+                    className="overflow-hidden space-y-0.5 w-full"
+                  >
+                    {spaces.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCreateSpace?.();
+                          onCloseMobile?.();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400 hover:border-[#C96A3D] hover:text-[#C96A3D] transition-colors cursor-pointer text-left"
+                      >
+                        <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Create a Project Space</span>
+                      </button>
+                    ) : (
+                      spaces.map((space) => {
+                        const isSpaceSelected = activeSpaceFilterId === space.id;
+                        const activeDocCount = (space.knowledgeDocs || []).filter((d) => d.enabled).length;
+                        const spaceChatCount = sessions.filter(
+                          (s) => s.spaceId === space.id && !(s as any).isArchived
+                        ).length;
+
+                        return (
+                          <div
+                            key={space.id}
+                            className={`group/space w-full flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors select-none ${
+                              isSpaceSelected
+                                ? "bg-[#C96A3D]/12 text-[#C96A3D] font-medium"
+                                : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSelectSpaceFilter?.(isSpaceSelected ? null : space.id);
+                              }}
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer outline-none"
+                              title={space.description || space.name}
+                            >
+                              <FolderKanban
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isSpaceSelected ? "text-[#C96A3D]" : "text-slate-400 dark:text-slate-400"
+                                }`}
+                              />
+                              <span className="truncate">{space.name}</span>
+                              <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                                {activeDocCount}d · {spaceChatCount}c
+                              </span>
+                            </button>
+
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover/space:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                              {onNewChatInSpace && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onNewChatInSpace(space.id);
+                                    onCloseMobile?.();
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                                  title={`New chat in ${space.name}`}
+                                  aria-label={`New chat in ${space.name}`}
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              )}
+                              {onEditSpace && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditSpace(space);
+                                    onCloseMobile?.();
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                                  title={`Manage ${space.name}`}
+                                  aria-label={`Manage ${space.name}`}
+                                >
+                                  <Sliders className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             {/* 1. Pinned Chats Section */}
             {pinnedChats.length > 0 && (
               <div className="space-y-1 w-full pt-1">
@@ -921,9 +1102,26 @@ export function Sidebar({
                       })
                     ) : (
                       unpinnedChats.length === 0 && (
-                        <p className="text-xs text-slate-400 italic text-left px-2.5 py-1">
-                          No conversations found.
-                        </p>
+                        <div className="px-2.5 py-1.5 space-y-1.5 text-left">
+                          <p className="text-xs text-slate-400 italic">
+                            {activeFilterSpace
+                              ? `No chats in "${activeFilterSpace.name}" yet.`
+                              : "No conversations found."}
+                          </p>
+                          {activeFilterSpace && onNewChatInSpace && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onNewChatInSpace(activeFilterSpace.id);
+                                onCloseMobile?.();
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C96A3D]/12 text-[#C96A3D] hover:bg-[#C96A3D]/20 text-[11px] font-medium transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>Start chat in Space</span>
+                            </button>
+                          )}
+                        </div>
                       )
                     )}
                   </motion.div>
@@ -1052,6 +1250,41 @@ export function Sidebar({
               }`}
             >
               <GraduationCap className="w-[18px] h-[18px] stroke-[1.9]" />
+            </button>
+
+            {/* 6. Project Spaces */}
+            <button
+              type="button"
+              onClick={() => {
+                setRailTooltip(null);
+                setIsSpacesExpanded(true);
+                setPendingScrollTarget("spaces");
+                onToggleCollapse?.();
+              }}
+              onMouseEnter={(e) =>
+                showRailTooltip(
+                  e,
+                  "Project Spaces",
+                  spaces.length > 0 ? `${spaces.length} workspace${spaces.length === 1 ? "" : "s"}` : "Create workspace"
+                )
+              }
+              onMouseLeave={hideRailTooltip}
+              onFocus={(e) =>
+                showRailTooltip(
+                  e,
+                  "Project Spaces",
+                  spaces.length > 0 ? `${spaces.length} workspace${spaces.length === 1 ? "" : "s"}` : "Create workspace"
+                )
+              }
+              onBlur={hideRailTooltip}
+              aria-label="Project Spaces"
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                activeSpaceFilterId
+                  ? "bg-[#C96A3D]/12 text-[#C96A3D]"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
+              }`}
+            >
+              <FolderKanban className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
           </div>
         )}
@@ -1311,6 +1544,83 @@ export function Sidebar({
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Share Chat</span>
                 </button>
+              )}
+
+              {onAssignSessionSpace && (
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowAssignSpaceMenu((prev) => !prev);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Assign to Space</span>
+                    </span>
+                    <ChevronRight
+                      className={`w-3 h-3 shrink-0 transition-transform ${
+                        showAssignSpaceMenu ? "rotate-90" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {showAssignSpaceMenu && (
+                    <div className="pl-3 pr-1 py-1 space-y-0.5 border-t border-slate-100 dark:border-slate-800/70">
+                      {activeMenu.session.spaceId && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAssignSessionSpace(activeMenu.session.id, null);
+                            setActiveMenu(null);
+                          }}
+                          className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 cursor-pointer text-left"
+                        >
+                          <span>Remove from Space</span>
+                        </button>
+                      )}
+                      {spaces.map((sp) => {
+                        const isAssigned = activeMenu.session.spaceId === sp.id;
+                        return (
+                          <button
+                            key={sp.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAssignSessionSpace(activeMenu.session.id, isAssigned ? null : sp.id);
+                              setActiveMenu(null);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer text-left ${
+                              isAssigned
+                                ? "text-[#C96A3D] bg-[#C96A3D]/10"
+                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                            }`}
+                          >
+                            <span className="truncate">{sp.name}</span>
+                            {isAssigned && <Check className="w-3 h-3 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                      {onCreateSpace && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenu(null);
+                            onCreateSpace();
+                          }}
+                          className="w-full flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium text-[#C96A3D] hover:bg-[#C96A3D]/10 cursor-pointer text-left"
+                        >
+                          <Plus className="w-3 h-3 shrink-0" />
+                          <span>New Space</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
               <button
