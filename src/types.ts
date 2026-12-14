@@ -194,18 +194,124 @@ export interface VideoSceneSpec {
   effects: VideoImpactFx[];
 }
 
+export type VideoGenerationMode = "storyboard" | "image_to_video" | "three_3d";
+
+export type VideoAtmosphereFx =
+  | "sparks"
+  | "embers"
+  | "rain"
+  | "dust"
+  | "snow"
+  | "petals"
+  | "stars"
+  | "none";
+
+export type StoryboardTransition = "crossfade" | "whip_pan" | "zoom_burst" | "fade";
+
+export type StoryboardCameraMotion =
+  | "zoom_in"
+  | "zoom_out"
+  | "pan_left"
+  | "pan_right"
+  | "dutch_push"
+  | "impact_shake";
+
+export interface StoryboardBeat {
+  id: string;
+  tStart: number;
+  tEnd: number;
+  caption?: string;
+  cameraMotion: StoryboardCameraMotion;
+  transition: StoryboardTransition;
+  shakeAt?: number;
+  bgMove?: [number, number];
+  midMove?: [number, number];
+  subjectMove?: [number, number];
+  subjectScale?: [number, number];
+  backgroundSvg: string;
+  midgroundSvg: string;
+  subjectSvg: string;
+  fxSvg?: string;
+}
+
+export interface VideoStoryboardSpec {
+  title: string;
+  summary: string;
+  durationSec: number;
+  atmosphere: VideoAtmosphereFx;
+  colorGrade: "warm_cinema" | "moonlit_teal" | "neon_dusk" | "golden_hour" | "vivid_anime";
+  beats: StoryboardBeat[];
+}
+
+export interface ImageMotionKeyframe {
+  t: number;
+  zoom: number;
+  panX: number;
+  panY: number;
+  tiltDeg: number;
+  exposure: number;
+}
+
+export interface ImageMotionSpec {
+  title: string;
+  summary: string;
+  durationSec: number;
+  sourceImageUrl?: string;
+  sourceImageId?: string;
+  focalPoint: [number, number];
+  atmosphere: VideoAtmosphereFx;
+  colorGrade: "warm_cinema" | "moonlit_teal" | "neon_dusk" | "golden_hour" | "vivid_anime";
+  lightingSweep: boolean;
+  captions: Array<{ tStart: number; tEnd: number; text: string }>;
+  keyframes: ImageMotionKeyframe[];
+}
+
 export interface MessageVideoGeneration {
   id: string;
   prompt: string;
   title: string;
   durationSec: number;
-  sceneSpec: VideoSceneSpec;
-  blenderScript: string;
+  engineMode?: VideoGenerationMode;
+  sceneSpec?: VideoSceneSpec;
+  blenderScript?: string;
+  storyboardSpec?: VideoStoryboardSpec;
+  imageMotionSpec?: ImageMotionSpec;
   status?: "pending" | "rendering" | "ready" | "error";
   progressPct?: number;
   videoUrl?: string;
   mimeType?: string;
   errorMessage?: string;
+}
+
+export interface LibraryImageItem {
+  id: string;
+  name: string;
+  size: string;
+  url: string;
+  createdAt: string;
+  sessionId?: string;
+}
+
+export interface LibraryVideoItem {
+  id: string;
+  title: string;
+  prompt: string;
+  durationSec: number;
+  engineMode?: VideoGenerationMode;
+  sceneSpec?: VideoSceneSpec;
+  blenderScript?: string;
+  storyboardSpec?: VideoStoryboardSpec;
+  imageMotionSpec?: ImageMotionSpec;
+  mimeType?: string;
+  createdAt: string;
+  sessionId?: string;
+}
+
+export interface MediaLibraryState {
+  images: LibraryImageItem[];
+  videos: LibraryVideoItem[];
+  deletedImageIds: string[];
+  deletedVideoIds: string[];
 }
 
 export interface SpaceKnowledgeDoc {

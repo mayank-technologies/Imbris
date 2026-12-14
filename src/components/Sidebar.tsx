@@ -43,6 +43,7 @@ import {
   LayoutGrid,
   Gift,
   FolderKanban,
+  Images,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import { ChatSession, ProjectSpace, UserProfile } from "../types";
@@ -89,6 +90,9 @@ interface SidebarProps {
   onEditSpace?: (space: ProjectSpace) => void;
   onNewChatInSpace?: (spaceId: string) => void;
   onAssignSessionSpace?: (sessionId: string, spaceId: string | null) => void;
+  onSelectLibrary?: () => void;
+  isLibraryActive?: boolean;
+  libraryCount?: number;
 }
 
 export function Sidebar({
@@ -123,6 +127,9 @@ export function Sidebar({
   onEditSpace,
   onNewChatInSpace,
   onAssignSessionSpace,
+  onSelectLibrary,
+  isLibraryActive = false,
+  libraryCount = 0,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -800,6 +807,32 @@ export function Sidebar({
                 <span className="truncate">Study Mode</span>
               </button>
 
+              {onSelectLibrary && (
+                <button
+                  type="button"
+                  id="imbris-sidebar-library-btn"
+                  onClick={() => {
+                    onSelectLibrary();
+                    onCloseMobile?.();
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left ${
+                    isLibraryActive
+                      ? "bg-[#C96A3D]/12 text-[#C96A3D]"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Images className={`w-4 h-4 shrink-0 ${isLibraryActive ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
+                    <span className="truncate">Library</span>
+                  </span>
+                  {libraryCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                      {libraryCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setIsMoreModesExpanded((prev) => !prev)}
@@ -1286,6 +1319,41 @@ export function Sidebar({
             >
               <FolderKanban className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
+
+            {/* 7. Media Library */}
+            {onSelectLibrary && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRailTooltip(null);
+                  onSelectLibrary();
+                }}
+                onMouseEnter={(e) =>
+                  showRailTooltip(
+                    e,
+                    "Library",
+                    libraryCount > 0 ? `${libraryCount} saved` : "Images & videos"
+                  )
+                }
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) =>
+                  showRailTooltip(
+                    e,
+                    "Library",
+                    libraryCount > 0 ? `${libraryCount} saved` : "Images & videos"
+                  )
+                }
+                onBlur={hideRailTooltip}
+                aria-label="Library"
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                  isLibraryActive
+                    ? "bg-[#C96A3D]/12 text-[#C96A3D]"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
+                }`}
+              >
+                <Images className="w-[18px] h-[18px] stroke-[1.9]" />
+              </button>
+            )}
           </div>
         )}
       </div>

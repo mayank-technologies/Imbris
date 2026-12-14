@@ -86,7 +86,8 @@ const ALLOWED_SHAPES = new Set<VideoCustomPart["shape"]>([
 
 export function detectVideoGenerationIntent(
   prompt: string,
-  explicitMode?: string
+  explicitMode?: string,
+  hasImage?: boolean
 ): boolean {
   if (explicitMode === "video") return true;
   const text = (prompt || "").trim();
@@ -104,8 +105,17 @@ export function detectVideoGenerationIntent(
     return false;
   }
 
+  if (
+    hasImage &&
+    /\b(animate|animation|motion|image\s*to\s*video|photo\s*(?:se|ko)\s*video|move|moving|bring\s+(?:this|it)\s+to\s+life|reel|cinematic\s+zoom|chalao|hilao)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
   return (
-    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render)\s+(?:a|an|me)?\s*(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+)?video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
+    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render)\s+(?:a|an|me)?\s*(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+|ai\s+)?video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
       text
     ) ||
     /(?:वीडियो\s*(?:बनाओ|बना\s*दो|जनरेट))/.test(text)

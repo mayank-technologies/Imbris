@@ -45,7 +45,13 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Message, GroundingSource, NexaEngineId, MessageVideoGeneration } from "../types";
+import {
+  Message,
+  GroundingSource,
+  NexaEngineId,
+  MessageVideoGeneration,
+  LibraryImageItem,
+} from "../types";
 import { EngineBadge } from "./EngineBadge";
 import { Logo } from "./Logo";
 import { FactCheckWidget } from "./FactCheckWidget";
@@ -102,6 +108,7 @@ interface MessageListProps {
   }) => void;
   onFollowUpClick?: (question: string) => void;
   onUpdateVideoState?: (msgId: string, patch: Partial<MessageVideoGeneration>) => void;
+  libraryImages?: LibraryImageItem[];
 }
 
 export function MessageList({
@@ -121,6 +128,7 @@ export function MessageList({
   onOpenCanvas,
   onFollowUpClick,
   onUpdateVideoState,
+  libraryImages,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -447,10 +455,29 @@ export function MessageList({
                   </div>
                 )}
 
-                {/* 5.5 8-Second 3D WebGL Video Generation Card */}
+                {/* 5.5 8-Second HD Video Generation Card */}
                 {msg.videoGeneration && (
                   <VideoGenerationCard
                     videoGeneration={msg.videoGeneration}
+                    libraryImages={libraryImages}
+                    resolveSourceImageUrl={(sourceImageId) => {
+                      if (sourceImageId) {
+                        const fromLib = libraryImages?.find((i) => i.id === sourceImageId)?.url;
+                        if (fromLib) return fromLib;
+                        const targetMsgId = sourceImageId.replace(/^img-/, "");
+                        const matchedMsg = messages.find((m) => m.id === targetMsgId);
+                        if (matchedMsg?.attachment?.type === "image") {
+                          return matchedMsg.attachment.dataUrl || matchedMsg.attachment.signedUrl;
+                        }
+                      }
+                      for (let j = idx - 1; j >= 0; j--) {
+                        const prevMsg = messages[j];
+                        if (prevMsg.role === "user" && prevMsg.attachment?.type === "image") {
+                          return prevMsg.attachment.dataUrl || prevMsg.attachment.signedUrl;
+                        }
+                      }
+                      return undefined;
+                    }}
                     onUpdateState={(patch) => onUpdateVideoState?.(msg.id, patch)}
                   />
                 )}

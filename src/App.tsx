@@ -66,6 +66,9 @@ import {
   SearchHistoryItem,
   CanvasArtifact,
   ProjectSpace,
+  MediaLibraryState,
+  LibraryImageItem,
+  LibraryVideoItem,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -92,6 +95,8 @@ import { RecentlyDeleted } from "./components/RecentlyDeleted";
 import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
+import { LibraryView } from "./components/LibraryView";
+import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { SpaceModal } from "./components/SpaceModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
@@ -106,6 +111,17 @@ import {
   saveChatSpaceBindings,
   buildSpaceContextPayload,
 } from "./utils/spaceStorage";
+import {
+  createEmptyLibraryState,
+  loadLibraryForUser,
+  saveLibraryForUser,
+  hydrateLibraryFromSessions,
+  addLibraryImageToState,
+  addLibraryVideoToState,
+  updateLibraryVideoMimeInState,
+  deleteLibraryImageFromState,
+  deleteLibraryVideoFromState,
+} from "./utils/libraryStorage";
 import { isPremiumUser } from "./utils/premium";
 import { soundManager, playUiSound } from "./utils/sounds";
 import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
@@ -741,7 +757,9 @@ export default function App() {
   }, []);
 
   const [deletedSessions, setDeletedSessions] = useState<ChatSession[]>([]);
-  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive">("chat");
+  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive" | "library">("chat");
+  const [libraryState, setLibraryState] = useState<MediaLibraryState>(() => createEmptyLibraryState());
+  const libraryHydratedUidRef = useRef<string | null>(null);
   const [isDeletedLoading, setIsDeletedLoading] = useState(false);
   const [undoToast, setUndoToast] = useState<{
     message: string;
@@ -1231,6 +1249,36 @@ export default function App() {
   useEffect(() => {
     spacesRef.current = spaces;
   }, [spaces]);
+
+  useEffect(() => {
+    if (!user || isAuthLoading) return;
+    const uidKey = user.isGuest ? "guest@nexa.ai" : (user.uid || user.email || "guest@nexa.ai");
+    if (libraryHydratedUidRef.current !== uidKey) {
+      const isAccountSwitch = libraryHydratedUidRef.current !== null;
+      libraryHydratedUidRef.current = uidKey;
+      const loaded = loadLibraryForUser(uidKey);
+      if (isAccountSwitch) {
+        setLibraryState(loaded);
+        return;
+      }
+      const hydrated = hydrateLibraryFromSessions(loaded, sessions);
+      setLibraryState(hydrated);
+      saveLibraryForUser(uidKey, hydrated);
+      return;
+    }
+    setLibraryState((prev) => {
+      const next = hydrateLibraryFromSessions(prev, sessions);
+      if (
+        next.images.length === prev.images.length &&
+        next.videos.length === prev.videos.length &&
+        next.images.every((img, idx) => prev.images[idx]?.id === img.id) &&
+        next.videos.every((vid, idx) => prev.videos[idx]?.id === vid.id && prev.videos[idx]?.mimeType === vid.mimeType)
+      ) {
+        return prev;
+      }
+      return saveLibraryForUser(uidKey, next);
+    });
+  }, [user, isAuthLoading, sessions]);
 
   useEffect(() => {
     console.log("[Nexa Debug] [selectedConversationId Change] activeSessionId (selectedConversationId) changed from:", activeSessionIdRef.current || "empty", "to:", activeSessionId || "empty");
@@ -2701,16 +2749,119 @@ export default function App() {
           if (s.id !== sessionId) return s;
           return {
             ...s,
-            messages: s.messages.map((m) =>
-              m.id === msgId && m.videoGeneration
-                ? { ...m, videoGeneration: { ...m.videoGeneration, ...patch } }
-                : m
-            ),
+            messages: s.messages.map((m) => {
+              if (m.id === msgId && m.videoGeneration) {
+                if (patch.mimeType) {
+                  const vidId = m.videoGeneration.id;
+                  const uidKey =
+                    !user || user.isGuest
+                      ? "guest@nexa.ai"
+                      : user.uid || user.email || "guest@nexa.ai";
+                  setLibraryState((prevLib) => {
+                    const nextLib = updateLibraryVideoMimeInState(
+                      prevLib,
+                      vidId,
+                      patch.mimeType!
+                    );
+                    return nextLib === prevLib
+                      ? prevLib
+                      : saveLibraryForUser(uidKey, nextLib);
+                  });
+                }
+                return { ...m, videoGeneration: { ...m.videoGeneration, ...patch } };
+              }
+              return m;
+            }),
           };
         })
       );
     },
-    []
+    [user]
+  );
+
+  const handleDeleteLibraryImage = useCallback(
+    (imageId: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) => {
+        const next = deleteLibraryImageFromState(prev, imageId);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleDeleteLibraryVideo = useCallback(
+    (videoId: string) => {
+      revokeCachedVideoUrl(videoId);
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) => {
+        const next = deleteLibraryVideoFromState(prev, videoId);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleUpdateLibraryVideoMime = useCallback(
+    (videoId: string, mimeType: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) => {
+        const next = updateLibraryVideoMimeInState(prev, videoId, mimeType);
+        return next === prev ? prev : saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleAnimateLibraryImage = useCallback(
+    async (image: LibraryImageItem, prompt: string) => {
+      const headers = await getAuthHeaders({ "Content-Type": "application/json" });
+      const response = await fetchWithTransientRetry("/api/video/animate-image", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          prompt,
+          imageDataUrl: image.url,
+          imageId: image.id,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.videoGeneration) {
+        throw new Error(data?.error || "Failed to generate image animation.");
+      }
+
+      const vg = data.videoGeneration as MessageVideoGeneration;
+      const newVideoItem: LibraryVideoItem = {
+        id: vg.id,
+        title: vg.title || image.name || "Animated Image Clip",
+        prompt: vg.prompt || prompt,
+        durationSec: vg.durationSec || 8,
+        engineMode: vg.engineMode || "image_to_video",
+        imageMotionSpec: vg.imageMotionSpec
+          ? {
+              ...vg.imageMotionSpec,
+              sourceImageId: vg.imageMotionSpec.sourceImageId || image.id,
+            }
+          : undefined,
+        storyboardSpec: vg.storyboardSpec,
+        sceneSpec: vg.sceneSpec,
+        blenderScript: vg.blenderScript || "",
+        mimeType: vg.mimeType || "video/mp4",
+        createdAt: new Date().toISOString(),
+        sessionId: image.sessionId,
+      };
+
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) =>
+        saveLibraryForUser(uidKey, addLibraryVideoToState(prev, newVideoItem))
+      );
+      return newVideoItem;
+    },
+    [user]
   );
 
   const handleLogout = () => {
@@ -4078,6 +4229,30 @@ export default function App() {
         })
       );
 
+      if (data.videoGeneration) {
+        const vg = data.videoGeneration;
+        const uidKey = getSpaceStorageUid();
+        setLibraryState((prev) =>
+          saveLibraryForUser(
+            uidKey,
+            addLibraryVideoToState(prev, {
+              id: vg.id,
+              title: vg.title || "AI Animated Video",
+              prompt: vg.prompt || "",
+              durationSec: vg.durationSec || 8,
+              engineMode: vg.engineMode,
+              storyboardSpec: vg.storyboardSpec,
+              imageMotionSpec: vg.imageMotionSpec,
+              sceneSpec: vg.sceneSpec,
+              blenderScript: vg.blenderScript || "",
+              mimeType: vg.mimeType || "video/mp4",
+              createdAt: regenTimestamp,
+              sessionId: activeSessionId,
+            })
+          )
+        );
+      }
+
       if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
         const finalMsg = { ...updatedMsg, content: fullContent };
@@ -4521,6 +4696,30 @@ export default function App() {
           return s;
         })
       );
+
+      if (data.videoGeneration) {
+        const vg = data.videoGeneration;
+        const uidKey = getSpaceStorageUid();
+        setLibraryState((prev) =>
+          saveLibraryForUser(
+            uidKey,
+            addLibraryVideoToState(prev, {
+              id: vg.id,
+              title: vg.title || "AI Animated Video",
+              prompt: vg.prompt || newContent,
+              durationSec: vg.durationSec || 8,
+              engineMode: vg.engineMode,
+              storyboardSpec: vg.storyboardSpec,
+              imageMotionSpec: vg.imageMotionSpec,
+              sceneSpec: vg.sceneSpec,
+              blenderScript: vg.blenderScript || "",
+              mimeType: vg.mimeType || "video/mp4",
+              createdAt: assistantTimestamp,
+              sessionId: activeSessionId,
+            })
+          )
+        );
+      }
 
       if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
@@ -4973,6 +5172,27 @@ export default function App() {
       }
     }
 
+    // Save uploaded/captured image attachment to user's Library
+    if (newUserMsg.attachment?.type === "image") {
+      const imgUrl = newUserMsg.attachment.dataUrl || newUserMsg.attachment.signedUrl;
+      if (imgUrl) {
+        const uidKey = getSpaceStorageUid();
+        setLibraryState((prev) =>
+          saveLibraryForUser(
+            uidKey,
+            addLibraryImageToState(prev, {
+              id: `img-${newUserMsg.id}`,
+              name: newUserMsg.attachment?.name || "Uploaded image",
+              size: newUserMsg.attachment?.size || "",
+              url: imgUrl,
+              createdAt: timestamp,
+              sessionId: targetChatId,
+            })
+          )
+        );
+      }
+    }
+
     // Immediately update UI inputs and loading indicator
     setInputPrompt("");
     setAttachment(null);
@@ -5228,6 +5448,38 @@ export default function App() {
           return s;
         })
       );
+
+      if (data.videoGeneration) {
+        const vg = data.videoGeneration;
+        const fallbackImgId =
+          newUserMsg.attachment?.type === "image" ? `img-${newUserMsg.id}` : undefined;
+        const normalizedMotionSpec = vg.imageMotionSpec
+          ? {
+              ...vg.imageMotionSpec,
+              sourceImageId: vg.imageMotionSpec.sourceImageId || fallbackImgId,
+            }
+          : undefined;
+        const uidKey = getSpaceStorageUid();
+        setLibraryState((prev) =>
+          saveLibraryForUser(
+            uidKey,
+            addLibraryVideoToState(prev, {
+              id: vg.id,
+              title: vg.title || "AI Animated Video",
+              prompt: vg.prompt || promptToSend,
+              durationSec: vg.durationSec || 8,
+              engineMode: vg.engineMode,
+              storyboardSpec: vg.storyboardSpec,
+              imageMotionSpec: normalizedMotionSpec,
+              sceneSpec: vg.sceneSpec,
+              blenderScript: vg.blenderScript || "",
+              mimeType: vg.mimeType || "video/mp4",
+              createdAt: assistantTimestamp,
+              sessionId: targetChatId,
+            })
+          )
+        );
+      }
 
       const isFirstAssistantResponse = currentSession ? currentSession.messages.length === 0 : true;
       const expectedInitialTitle = promptToSend.substring(0, 36) + "...";
@@ -5486,6 +5738,9 @@ export default function App() {
             }}
             onNewChatInSpace={(spaceId) => handleNewChatInSpace(spaceId)}
             onAssignSessionSpace={handleAssignSessionSpace}
+            onSelectLibrary={() => setCurrentView("library")}
+            isLibraryActive={currentView === "library"}
+            libraryCount={libraryState.images.length + libraryState.videos.length}
           />
         </div>
 
@@ -5594,6 +5849,12 @@ export default function App() {
                     handleNewChatInSpace(spaceId);
                   }}
                   onAssignSessionSpace={handleAssignSessionSpace}
+                  onSelectLibrary={() => {
+                    setCurrentView("library");
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  isLibraryActive={currentView === "library"}
+                  libraryCount={libraryState.images.length + libraryState.videos.length}
                 />
               </motion.div>
             </>
@@ -5692,6 +5953,16 @@ export default function App() {
                 setActiveSessionId(id);
                 setCurrentView("chat");
               }}
+            />
+          ) : currentView === "library" ? (
+            <LibraryView
+              images={libraryState.images}
+              videos={libraryState.videos}
+              onDeleteImage={handleDeleteLibraryImage}
+              onDeleteVideo={handleDeleteLibraryVideo}
+              onUpdateVideoMime={handleUpdateLibraryVideoMime}
+              onAnimateImage={handleAnimateLibraryImage}
+              onClose={() => setCurrentView("chat")}
             />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
@@ -5829,6 +6100,7 @@ export default function App() {
                     onUpdateVideoState={(msgId, patch) =>
                       handleUpdateMessageVideo(activeSession.id, msgId, patch)
                     }
+                    libraryImages={libraryState.images}
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />

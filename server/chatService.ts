@@ -30,8 +30,11 @@ import {
 } from "./sourceEnricher.js";
 import {
   detectVideoGenerationIntent,
-  generateVideoPlanWithAI,
 } from "./videoSceneBuilder.js";
+import {
+  generateImageToVideoPlanWithAI,
+  generateVideoStoryboardWithAI,
+} from "./videoStoryboardBuilder.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -902,7 +905,7 @@ ${
       !isQuizRequest &&
       !isFactCheckRequest &&
       mode !== "arena" &&
-      detectVideoGenerationIntent(userPrompt, mode);
+      detectVideoGenerationIntent(userPrompt, mode, hasImage);
 
     let sanitizedSpaceContext:
       | {
@@ -1113,7 +1116,7 @@ ${
       allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
     };
 
-    // CASE 0: 8-SECOND 3D VIDEO GENERATION
+    // CASE 0: 8-SECOND AI STORYBOARD OR IMAGE-TO-VIDEO GENERATION
     if (isVideoRequest) {
       const spaceContextLines: string[] = [];
       if (sanitizedSpaceContext?.name) {
@@ -1130,29 +1133,73 @@ ${
         );
       }
 
-      const plan = await generateVideoPlanWithAI({
+      const spaceCtx =
+        spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+
+      const inlineImage = hasImage ? resolveAttachmentInlineData(attachment) : null;
+
+      if (inlineImage && inlineImage.mimeType.startsWith("image/")) {
+        const motionPlan = await generateImageToVideoPlanWithAI({
+          prompt: userPrompt,
+          imageBase64: inlineImage.data,
+          imageMimeType: inlineImage.mimeType,
+          sourceImageId:
+            typeof activeMessage.id === "string" && activeMessage.id
+              ? `img-${activeMessage.id}`
+              : undefined,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+        });
+
+        const videoPayload = {
+          content: `**${motionPlan.imageMotionSpec.title}** — ${motionPlan.imageMotionSpec.summary}`,
+          engineId: "vision",
+          providerUsed: motionPlan.provider,
+          modelUsed: motionPlan.model,
+          fallbackUsed: motionPlan.fallbackUsed,
+          fallbackFrom: motionPlan.fallbackFrom,
+          durationMs: motionPlan.durationMs,
+          usage: motionPlan.usage,
+          videoGeneration: {
+            id: `vid-${Date.now()}`,
+            prompt: userPrompt,
+            title: motionPlan.imageMotionSpec.title,
+            durationSec: 8,
+            engineMode: "image_to_video" as const,
+            imageMotionSpec: motionPlan.imageMotionSpec,
+            status: "pending" as const,
+            progressPct: 0,
+          },
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: videoPayload });
+        }
+        return { status: 200, payload: videoPayload };
+      }
+
+      const storyboardPlan = await generateVideoStoryboardWithAI({
         prompt: userPrompt,
-        spaceInstructionContext:
-          spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined,
+        spaceInstructionContext: spaceCtx,
         signal: options?.signal,
       });
 
       const videoPayload = {
-        content: `**${plan.sceneSpec.title}** — ${plan.sceneSpec.summary}`,
+        content: `**${storyboardPlan.storyboardSpec.title}** — ${storyboardPlan.storyboardSpec.summary}`,
         engineId: "core",
-        providerUsed: plan.provider,
-        modelUsed: plan.model,
-        fallbackUsed: plan.fallbackUsed,
-        fallbackFrom: plan.fallbackFrom,
-        durationMs: plan.durationMs,
-        usage: plan.usage,
+        providerUsed: storyboardPlan.provider,
+        modelUsed: storyboardPlan.model,
+        fallbackUsed: storyboardPlan.fallbackUsed,
+        fallbackFrom: storyboardPlan.fallbackFrom,
+        durationMs: storyboardPlan.durationMs,
+        usage: storyboardPlan.usage,
         videoGeneration: {
           id: `vid-${Date.now()}`,
           prompt: userPrompt,
-          title: plan.sceneSpec.title,
+          title: storyboardPlan.storyboardSpec.title,
           durationSec: 8,
-          sceneSpec: plan.sceneSpec,
-          blenderScript: plan.blenderScript,
+          engineMode: "storyboard" as const,
+          storyboardSpec: storyboardPlan.storyboardSpec,
           status: "pending" as const,
           progressPct: 0,
         },

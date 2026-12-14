@@ -5,18 +5,32 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Download, FileCode2, Film, RotateCw } from "lucide-react";
-import type { MessageVideoGeneration } from "../types";
+import type { LibraryImageItem, MessageVideoGeneration } from "../types";
 import {
   downloadBlenderScript,
   downloadVideoBlob,
   renderThreeSceneTo8sVideo,
 } from "../utils/threeVideoRenderer";
+import { renderStoryboardOrImageTo8sVideo } from "../utils/storyboardVideoRenderer";
 
 // Keep rendered blob URLs alive in-memory across React remounts during the active session
 const renderedVideoCache = new Map<
   string,
   { videoUrl: string; mimeType: string }
 >();
+
+export function getCachedRenderedVideo(
+  videoId: string
+): { videoUrl: string; mimeType: string } | undefined {
+  return renderedVideoCache.get(videoId);
+}
+
+export function setCachedRenderedVideo(
+  videoId: string,
+  entry: { videoUrl: string; mimeType: string }
+) {
+  renderedVideoCache.set(videoId, entry);
+}
 
 export function revokeCachedVideoUrl(videoId: string) {
   const cached = renderedVideoCache.get(videoId);
@@ -32,11 +46,15 @@ export function revokeCachedVideoUrl(videoId: string) {
 
 interface VideoGenerationCardProps {
   videoGeneration: MessageVideoGeneration;
+  libraryImages?: LibraryImageItem[];
+  resolveSourceImageUrl?: (sourceImageId?: string) => string | undefined;
   onUpdateState?: (patch: Partial<MessageVideoGeneration>) => void;
 }
 
 export function VideoGenerationCard({
   videoGeneration,
+  libraryImages,
+  resolveSourceImageUrl,
   onUpdateState,
 }: VideoGenerationCardProps) {
   const cached = renderedVideoCache.get(videoGeneration.id);
@@ -44,6 +62,14 @@ export function VideoGenerationCard({
   const hasLiveBlobUrl =
     Boolean(initialUrl) &&
     (Boolean(cached) || !initialUrl.startsWith("blob:") || videoGeneration.status === "ready");
+
+  const resolvedMode =
+    videoGeneration.engineMode ||
+    (videoGeneration.storyboardSpec
+      ? "storyboard"
+      : videoGeneration.imageMotionSpec
+      ? "image_to_video"
+      : "three_3d");
 
   const [status, setStatus] = useState<MessageVideoGeneration["status"]>(
     cached
@@ -66,13 +92,19 @@ export function VideoGenerationCard({
   );
   const [errorMessage, setErrorMessage] = useState<string>(
     videoGeneration.status === "ready" && !cached && initialUrl.startsWith("blob:")
-      ? "Session refreshed — click Render 8s Video to rebuild this WebGL clip."
+      ? "Session refreshed — click Render 8s Video to rebuild this HD clip."
       : videoGeneration.errorMessage || ""
   );
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const renderStartedRef = useRef<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  const getRenderingLabel = () => {
+    if (resolvedMode === "image_to_video") return "Animating image to HD video";
+    if (resolvedMode === "storyboard") return "Composing AI storyboard video";
+    return "Rendering 3D WebGL scene";
+  };
 
   const startRender = async () => {
     if (abortRef.current) {
@@ -82,26 +114,61 @@ export function VideoGenerationCard({
     abortRef.current = controller;
 
     setStatus("rendering");
-    setProgressPct(0);
+    setProgressPct(2);
     setElapsedSec(0);
     setErrorMessage("");
-    onUpdateState?.({ status: "rendering", progressPct: 0, errorMessage: undefined });
+    onUpdateState?.({ status: "rendering", progressPct: 2, errorMessage: undefined });
 
     try {
-      const result = await renderThreeSceneTo8sVideo({
-        sceneSpec: videoGeneration.sceneSpec,
-        signal: controller.signal,
-        onCanvasMount: (canvas) => {
-          const host = canvasHostRef.current;
-          if (!host) return;
-          host.innerHTML = "";
-          host.appendChild(canvas);
-        },
-        onProgress: (pct, sec) => {
-          setProgressPct(pct);
-          setElapsedSec(sec);
-        },
-      });
+      let result: { videoUrl: string; mimeType: string; durationSec: number };
+
+      if (
+        resolvedMode === "storyboard" ||
+        resolvedMode === "image_to_video" ||
+        videoGeneration.storyboardSpec ||
+        videoGeneration.imageMotionSpec
+      ) {
+        const srcId = videoGeneration.imageMotionSpec?.sourceImageId;
+        const resolvedSourceImageUrl =
+          videoGeneration.imageMotionSpec?.sourceImageUrl ||
+          resolveSourceImageUrl?.(srcId) ||
+          libraryImages?.find((img) => img.id === srcId)?.url;
+
+        result = await renderStoryboardOrImageTo8sVideo({
+          engineMode: resolvedMode,
+          storyboardSpec: videoGeneration.storyboardSpec,
+          imageMotionSpec: videoGeneration.imageMotionSpec,
+          sourceImageUrl: resolvedSourceImageUrl,
+          signal: controller.signal,
+          onCanvasMount: (canvas) => {
+            const host = canvasHostRef.current;
+            if (!host) return;
+            host.innerHTML = "";
+            host.appendChild(canvas);
+          },
+          onProgress: (pct, sec) => {
+            setProgressPct(pct);
+            setElapsedSec(sec);
+          },
+        });
+      } else if (videoGeneration.sceneSpec) {
+        result = await renderThreeSceneTo8sVideo({
+          sceneSpec: videoGeneration.sceneSpec,
+          signal: controller.signal,
+          onCanvasMount: (canvas) => {
+            const host = canvasHostRef.current;
+            if (!host) return;
+            host.innerHTML = "";
+            host.appendChild(canvas);
+          },
+          onProgress: (pct, sec) => {
+            setProgressPct(pct);
+            setElapsedSec(sec);
+          },
+        });
+      } else {
+        throw new Error("Video specification is missing.");
+      }
 
       if (controller.signal.aborted) return;
 
@@ -125,7 +192,7 @@ export function VideoGenerationCard({
       });
     } catch (err: any) {
       if (err?.name === "AbortError" || controller.signal.aborted) return;
-      const msg = err?.message || "Failed to render 3D WebGL video.";
+      const msg = err?.message || "Failed to render HD video.";
       setStatus("error");
       setErrorMessage(msg);
       onUpdateState?.({ status: "error", errorMessage: msg });
@@ -173,7 +240,7 @@ export function VideoGenerationCard({
           <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center">
             <Film className="w-7 h-7 text-slate-400" />
             <p className="text-xs text-slate-300 max-w-md leading-relaxed">
-              {errorMessage || "Unable to render this 3D video."}
+              {errorMessage || "Unable to render this video."}
             </p>
             <button
               type="button"
@@ -198,9 +265,9 @@ export function VideoGenerationCard({
       {/* Footer: Progress Bar while rendering, or Download controls when ready */}
       {status === "rendering" || status === "pending" ? (
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between text-xs gap-2">
             <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
-              Rendering 3D WebGL scene
+              {getRenderingLabel()}
             </span>
             <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
               {elapsedSec.toFixed(1)}s / {videoGeneration.durationSec.toFixed(1)}s · {progressPct}%
@@ -225,12 +292,12 @@ export function VideoGenerationCard({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {videoGeneration.blenderScript && (
+            {Boolean(videoGeneration.blenderScript) && (
               <button
                 type="button"
                 onClick={() =>
                   downloadBlenderScript(
-                    videoGeneration.blenderScript,
+                    videoGeneration.blenderScript || "",
                     videoGeneration.title
                   )
                 }

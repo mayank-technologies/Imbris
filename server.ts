@@ -14,6 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getProviderAvailability } from "./server/aiProvider.js";
 import { providerRegistry } from "./server/providerRegistry.js";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
+import { generateImageToVideoPlanWithAI } from "./server/videoStoryboardBuilder.js";
 import {
   applyApiCorsAndOriginGuard,
   applySecurityHeadersMiddleware,
@@ -120,6 +121,7 @@ async function startServer() {
 
   // Scoped payload size limits (12MB only for AI chat / screenshot feedback; 2MB default elsewhere)
   app.use("/api/chat", express.json({ limit: "12mb" }));
+  app.use("/api/video", express.json({ limit: "12mb" }));
   app.use("/api/feedback", express.json({ limit: "12mb" }));
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true, limit: "2mb" }));
@@ -905,6 +907,79 @@ async function startServer() {
         error: "Imbris gateway encountered an internal server error.",
         errorCategory: "server_error",
         isError: true,
+      });
+    }
+  });
+
+  // Free Image-to-Video Motion Plan Generator (accepts chat or Library image dataUrl/base64)
+  app.post("/api/video/animate-image", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const { prompt, imageDataUrl, imageId, imageMimeType } = req.body || {};
+      const cleanPrompt =
+        typeof prompt === "string" && prompt.trim()
+          ? prompt.trim().slice(0, 600)
+          : "Animate this image with smooth cinematic camera motion and atmosphere";
+
+      let base64Data = "";
+      let mimeType = typeof imageMimeType === "string" ? imageMimeType.trim() : "image/png";
+
+      if (typeof imageDataUrl === "string" && imageDataUrl.trim()) {
+        const match = imageDataUrl.trim().match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          mimeType = match[1];
+          base64Data = match[2];
+        } else if (!imageDataUrl.startsWith("http")) {
+          base64Data = imageDataUrl.trim();
+        }
+      }
+
+      if (!base64Data || !mimeType.startsWith("image/")) {
+        return res.status(400).json({
+          error: "A valid image payload is required to animate an image.",
+        });
+      }
+
+      const motionPlan = await generateImageToVideoPlanWithAI({
+        prompt: cleanPrompt,
+        imageBase64: base64Data,
+        imageMimeType: mimeType,
+        sourceImageId: typeof imageId === "string" && imageId.trim() ? imageId.trim() : undefined,
+        signal: abortController.signal,
+      });
+
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+
+      return res.status(200).json({
+        videoGeneration: {
+          id: `vid-${Date.now()}`,
+          prompt: cleanPrompt,
+          title: motionPlan.imageMotionSpec.title,
+          durationSec: 8,
+          engineMode: "image_to_video" as const,
+          imageMotionSpec: motionPlan.imageMotionSpec,
+          status: "pending" as const,
+          progressPct: 0,
+        },
+        providerUsed: motionPlan.provider,
+        modelUsed: motionPlan.model,
+        durationMs: motionPlan.durationMs,
+      });
+    } catch (err: any) {
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      console.error("[Imbris Animate Image Error]", redactSensitiveText(err?.message || err));
+      return res.status(500).json({
+        error: "Failed to create image animation plan.",
       });
     }
   });
