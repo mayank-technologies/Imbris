@@ -45,12 +45,13 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Message, GroundingSource, NexaEngineId } from "../types";
+import { Message, GroundingSource, NexaEngineId, MessageVideoGeneration } from "../types";
 import { EngineBadge } from "./EngineBadge";
 import { Logo } from "./Logo";
 import { FactCheckWidget } from "./FactCheckWidget";
 import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
+import { VideoGenerationCard } from "./VideoGenerationCard";
 import { copyToClipboard } from "../utils/storage";
 import {
   buildArtifactId,
@@ -100,6 +101,7 @@ interface MessageListProps {
     lang: string;
   }) => void;
   onFollowUpClick?: (question: string) => void;
+  onUpdateVideoState?: (msgId: string, patch: Partial<MessageVideoGeneration>) => void;
 }
 
 export function MessageList({
@@ -118,6 +120,7 @@ export function MessageList({
   isCanvasOpen,
   onOpenCanvas,
   onFollowUpClick,
+  onUpdateVideoState,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -276,6 +279,7 @@ export function MessageList({
             Boolean(msg.quiz) ||
             Boolean(msg.factCheck) ||
             Boolean(msg.researchReport) ||
+            Boolean(msg.videoGeneration) ||
             Boolean(msg.attachment) ||
             Boolean(msg.sources && msg.sources.length > 0);
           if (isModel && !hasVisibleModelPayload) {
@@ -441,6 +445,14 @@ export function MessageList({
                       <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
                     )}
                   </div>
+                )}
+
+                {/* 5.5 8-Second 3D WebGL Video Generation Card */}
+                {msg.videoGeneration && (
+                  <VideoGenerationCard
+                    videoGeneration={msg.videoGeneration}
+                    onUpdateState={(patch) => onUpdateVideoState?.(msg.id, patch)}
+                  />
                 )}
 
                 {/* 6. Interactive Canvas Quick-Launch Bar for messages containing previewable artifacts */}

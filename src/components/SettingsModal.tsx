@@ -1357,6 +1357,7 @@ export function SettingsModal({
                       <option value="factcheck">Imbris Fact Checker</option>
                       <option value="writing">Creative Writing Expert</option>
                       <option value="quiz">Interactive MCQ Quiz</option>
+                      <option value="video">3D Video Studio (8s WebGL)</option>
                     </select>
                   </div>
 

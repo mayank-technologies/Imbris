@@ -141,6 +141,11 @@ CODING & TECHNICAL CRAFT:
       `ACTIVE SPECIALIZATION — LANGUAGE & TRANSLATION:
 - Deliver natural, idiomatic translations preserving original meaning and tone, clean grammar corrections, register adaptations, and concise nuance notes across the requested languages.`
     );
+  } else if (opts.mode === "video") {
+    sections.push(
+      `ACTIVE MODE — 3D VIDEO GENERATION:
+- Convert the user's prompt into an 8.0-second 3D animated scene choreography with structured keyframe actors, props, camera framing, and matching Blender Python script.`
+    );
   } else if (opts.mode === "writing") {
     const styleGuide: Record<string, string> = {
       formal: "formal, polished, respectful, and executive-ready",

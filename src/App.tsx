@@ -53,6 +53,7 @@ import {
   FolderKanban,
   Sliders,
   Check,
+  Film,
 } from "lucide-react";
 import {
   ChatSession,
@@ -60,6 +61,7 @@ import {
   AppSettings,
   AdminMetrics,
   Message,
+  MessageVideoGeneration,
   NexaEngineId,
   SearchHistoryItem,
   CanvasArtifact,
@@ -119,7 +121,8 @@ function normalizeChatMode(mode?: string): ChatSession["mode"] {
     mode === "study" ||
     mode === "factcheck" ||
     mode === "writing" ||
-    mode === "quiz"
+    mode === "quiz" ||
+    mode === "video"
   ) {
     return mode;
   }
@@ -468,8 +471,7 @@ export default function App() {
   const [activeSpaceFilterId, setActiveSpaceFilterId] = useState<string | null>(null);
   const [isSpaceModalOpen, setIsSpaceModalOpen] = useState(false);
   const [editingSpace, setEditingSpace] = useState<ProjectSpace | null>(null);
-  const [showComposerSpaceMenu, setShowComposerSpaceMenu] = useState(false);
-  const composerSpaceMenuRef = useRef<HTMLDivElement>(null);
+  const [showPlusSpacePicker, setShowPlusSpacePicker] = useState(false);
   const [unlockedBadgesToast, setUnlockedBadgesToast] = useState<{ id: string; title: string; description: string; pointsAwarded: number } | null>(null);
 
   // Secure hardware & assets permissions state
@@ -720,14 +722,14 @@ export default function App() {
       if (uploadOptionsRef.current && !uploadOptionsRef.current.contains(event.target as Node)) {
         setShowUploadOptions(false);
         setShowInputMoreActions(false);
-      }
-      if (composerSpaceMenuRef.current && !composerSpaceMenuRef.current.contains(event.target as Node)) {
-        setShowComposerSpaceMenu(false);
+        setShowPlusSpacePicker(false);
       }
     }
     function handleEscapeMenu(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setShowComposerSpaceMenu(false);
+        setShowUploadOptions(false);
+        setShowInputMoreActions(false);
+        setShowPlusSpacePicker(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -869,6 +871,7 @@ export default function App() {
         "factcheck",
         "writing",
         "quiz",
+        "video",
       ];
       if (requestedMode && validModes.includes(requestedMode as ChatSession["mode"])) {
         const mode = requestedMode as ChatSession["mode"];
@@ -2691,6 +2694,25 @@ export default function App() {
     triggerActionTracking("complete_quiz", { correctAnswers: score, totalQuestions: totalQuestions });
   };
 
+  const handleUpdateMessageVideo = useCallback(
+    (sessionId: string, msgId: string, patch: Partial<MessageVideoGeneration>) => {
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== sessionId) return s;
+          return {
+            ...s,
+            messages: s.messages.map((m) =>
+              m.id === msgId && m.videoGeneration
+                ? { ...m, videoGeneration: { ...m.videoGeneration, ...patch } }
+                : m
+            ),
+          };
+        })
+      );
+    },
+    []
+  );
+
   const handleLogout = () => {
     console.log("[Nexa Client] [LOG] handleLogout invoked. Guest Mode trigger reason: user logged out");
     setAdminToken(null);
@@ -2881,6 +2903,8 @@ export default function App() {
           ? "Claim Verification"
           : mode === "writing"
           ? "Drafting Workspace"
+          : mode === "video"
+          ? "3D Video Studio"
           : "MCQ Quiz",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -3873,6 +3897,7 @@ export default function App() {
             factCheck: undefined,
             researchReport: undefined,
             quiz: undefined,
+            videoGeneration: undefined,
           };
           return {
             ...s,
@@ -3890,7 +3915,8 @@ export default function App() {
       const wantsStream =
         activeMode !== "research" &&
         activeMode !== "quiz" &&
-        activeMode !== "factcheck";
+        activeMode !== "factcheck" &&
+        activeMode !== "video";
 
       const regenSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -3966,7 +3992,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedRegenContent = (data?.content || "").trim();
-      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -4030,6 +4056,7 @@ export default function App() {
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
+        videoGeneration: data.videoGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -4331,7 +4358,8 @@ export default function App() {
       const wantsStream =
         activeMode !== "research" &&
         activeMode !== "quiz" &&
-        activeMode !== "factcheck";
+        activeMode !== "factcheck" &&
+        activeMode !== "video";
 
       const editSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -4407,7 +4435,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedEditContent = (data?.content || "").trim();
-      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -4472,6 +4500,7 @@ export default function App() {
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
+        videoGeneration: data.videoGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -4992,7 +5021,8 @@ export default function App() {
       const wantsStream =
         activeMode !== "research" &&
         activeMode !== "quiz" &&
-        activeMode !== "factcheck";
+        activeMode !== "factcheck" &&
+        activeMode !== "video";
 
       const chatSpaceObj = updatedParentChat.spaceId
         ? spacesRef.current.find((sp) => sp.id === updatedParentChat.spaceId)
@@ -5113,7 +5143,7 @@ export default function App() {
       }
 
       const resolvedSubmitContent = (data?.content || "").trim();
-      if (!resolvedSubmitContent && !data?.quiz && !data?.factCheck && !data?.researchReport) {
+      if (!resolvedSubmitContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -5178,6 +5208,7 @@ export default function App() {
         factCheck: data.factCheck || undefined,
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
+        videoGeneration: data.videoGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -5795,6 +5826,9 @@ export default function App() {
                     isCanvasOpen={isCanvasOpen}
                     onOpenCanvas={handleOpenCanvasFromMessage}
                     onFollowUpClick={(question) => handleChatSubmit(question)}
+                    onUpdateVideoState={(msgId, patch) =>
+                      handleUpdateMessageVideo(activeSession.id, msgId, patch)
+                    }
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />
@@ -5914,6 +5948,22 @@ export default function App() {
             {/* Mobile Android/iOS PWA Install Banner (shows after dwell when installable) */}
             <MobilePWAInstallBanner />
 
+            {activeMode === "video" && (
+              <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+                  <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                  <span>8s 3D Video generation enabled</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode("general")}
+                  className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Turn off
+                </button>
+              </div>
+            )}
+
             {/* Text input controller box */}
             <form
               onSubmit={(e) => {
@@ -5945,15 +5995,23 @@ export default function App() {
                   id="nexa-plus-button"
                   type="button"
                   disabled={isSharedSession && sharedRole === 'viewer'}
-                  onClick={() => setShowUploadOptions(!showUploadOptions)}
+                  onClick={() => {
+                    setShowUploadOptions((prev) => {
+                      if (prev) {
+                        setShowInputMoreActions(false);
+                        setShowPlusSpacePicker(false);
+                      }
+                      return !prev;
+                    });
+                  }}
                   className="p-2 text-slate-400 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
-                  title="Attach File (+)"
+                  title="Attach File & Workspace Actions (+)"
                 >
                   <Plus className={`w-5 h-5 transition-transform duration-200 ${showUploadOptions ? "rotate-45 text-[#C96A3D]" : ""}`} />
                 </button>
 
                 {showUploadOptions && (
-                  <div className="absolute bottom-full left-0 mb-3 w-[21rem] max-w-sm bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-4">
+                  <div className="absolute bottom-full left-0 mb-3 w-[21rem] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto scrollbar-thin bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-4">
                     {/* Category A: Capture & Upload */}
                     <div id="nexa-tour-files">
                       <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2">
@@ -6027,6 +6085,221 @@ export default function App() {
                       </div>
                     </div>
 
+                    {/* 8s 3D Video Mode Toggle inside + Menu */}
+                    <div id="imbris-plus-video-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveMode(activeMode === "video" ? "general" : "video");
+                          setShowInputMoreActions(false);
+                          setShowUploadOptions(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          activeMode === "video"
+                            ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Film className={`w-4 h-4 shrink-0 ${activeMode === "video" ? "text-[#C96A3D]" : "text-[#C96A3D]"}`} />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold truncate">
+                              8s 3D Video Mode
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Three.js WebGL + Blender .py
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
+                          {activeMode === "video" ? "On" : "Off"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Project Space Switcher inside + Menu */}
+                    <div id="imbris-plus-space-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          Project Space
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUploadOptions(false);
+                            setShowPlusSpacePicker(false);
+                            setEditingSpace(null);
+                            setIsSpaceModalOpen(true);
+                          }}
+                          className="flex items-center gap-1 text-[10.5px] font-bold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3 h-3" />
+                          New Space
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowPlusSpacePicker((prev) => !prev)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          activeChatSpace
+                            ? "border-[#C96A3D]/40 bg-[#C96A3D]/8 text-slate-900 dark:text-white"
+                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/35"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-400"}`} />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold truncate">
+                              {activeChatSpace ? activeChatSpace.name : "No Space assigned"}
+                            </div>
+                            {activeChatSpace && (
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                {activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length}/{activeChatSpace.knowledgeDocs.length} docs active
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${showPlusSpacePicker ? "rotate-180 text-[#C96A3D]" : ""}`} />
+                      </button>
+
+                      <AnimatePresence>
+                        {showPlusSpacePicker && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.15 }}
+                            className="overflow-hidden space-y-2 pt-1"
+                          >
+                            <div className="max-h-36 overflow-y-auto space-y-1 scrollbar-thin">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleAssignSessionSpace(activeSession.id, null);
+                                  setShowPlusSpacePicker(false);
+                                  setShowUploadOptions(false);
+                                }}
+                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer ${
+                                  !activeChatSpace
+                                    ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold"
+                                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                                }`}
+                              >
+                                <span className="truncate">No Space (Standard Chat)</span>
+                                {!activeChatSpace && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                              </button>
+
+                              {spaces.length === 0 ? (
+                                <p className="px-2 py-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                  No Spaces yet. Click + New Space to attach shared instructions and docs.
+                                </p>
+                              ) : (
+                                spaces.map((sp) => {
+                                  const isSelected = activeChatSpace?.id === sp.id;
+                                  const enabledDocs = sp.knowledgeDocs.filter((d) => d.enabled).length;
+                                  return (
+                                    <div
+                                      key={sp.id}
+                                      className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors ${
+                                        isSelected
+                                          ? "bg-[#C96A3D]/12 text-[#C96A3D]"
+                                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          handleAssignSessionSpace(activeSession.id, sp.id);
+                                          setShowPlusSpacePicker(false);
+                                          setShowUploadOptions(false);
+                                        }}
+                                        className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                                          <span className="text-[11px] font-semibold truncate">{sp.name}</span>
+                                        </div>
+                                        <span className="text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
+                                          {enabledDocs}d
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setShowPlusSpacePicker(false);
+                                          setShowUploadOptions(false);
+                                          setEditingSpace(sp);
+                                          setIsSpaceModalOpen(true);
+                                        }}
+                                        className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/50 dark:hover:bg-slate-700/60 cursor-pointer shrink-0"
+                                        title={`Edit ${sp.name}`}
+                                      >
+                                        <Sliders className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+
+                            {activeChatSpace && (
+                              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
+                                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                  <span>Active Space Docs</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShowPlusSpacePicker(false);
+                                      setShowUploadOptions(false);
+                                      setEditingSpace(activeChatSpace);
+                                      setIsSpaceModalOpen(true);
+                                    }}
+                                    className="text-[#C96A3D] hover:underline cursor-pointer normal-case font-semibold"
+                                  >
+                                    Edit Space & Docs
+                                  </button>
+                                </div>
+                                {activeChatSpace.knowledgeDocs.length === 0 ? (
+                                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                    No docs yet. Click Edit Space & Docs to add files or notes.
+                                  </p>
+                                ) : (
+                                  <div className="max-h-24 overflow-y-auto space-y-1 scrollbar-thin">
+                                    {activeChatSpace.knowledgeDocs.map((doc) => (
+                                      <label
+                                        key={doc.id}
+                                        className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-[11px]"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={doc.enabled}
+                                          onChange={() =>
+                                            handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
+                                          }
+                                          className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
+                                        />
+                                        <span
+                                          className={`truncate ${
+                                            doc.enabled
+                                              ? "text-slate-700 dark:text-slate-200 font-medium"
+                                              : "text-slate-400 line-through"
+                                          }`}
+                                        >
+                                          {doc.title}
+                                        </span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
                     <AnimatePresence>
                       {showInputMoreActions && (
                         <motion.div
@@ -6052,6 +6325,7 @@ export default function App() {
                                 { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                                 { id: "writing", name: "Writer Desk", icon: <Feather className="w-3.5 h-3.5 text-emerald-500" /> },
                                 { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-3.5 h-3.5 text-pink-500" /> },
+                                { id: "video", name: "8s 3D Video", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                               ].map((m) => {
                                 const isActive = activeMode === m.id;
                                 return (
@@ -6247,173 +6521,6 @@ export default function App() {
                 </button>
               )}
 
-              {/* Direct Composer Project Space Switcher */}
-              <div className="relative shrink-0" ref={composerSpaceMenuRef}>
-                <button
-                  id="imbris-composer-space-btn"
-                  type="button"
-                  disabled={isSharedSession && sharedRole === "viewer"}
-                  onClick={() => setShowComposerSpaceMenu((prev) => !prev)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border disabled:opacity-40 disabled:cursor-not-allowed ${
-                    activeChatSpace
-                      ? "bg-[#C96A3D]/10 border-[#C96A3D]/35 text-[#C96A3D] hover:bg-[#C96A3D]/15"
-                      : "bg-slate-50/80 dark:bg-slate-900/50 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/50 hover:text-[#C96A3D]"
-                  }`}
-                  title={
-                    activeChatSpace
-                      ? `Space: ${activeChatSpace.name} (${activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length} docs active)`
-                      : "Assign a Project Space to this chat"
-                  }
-                >
-                  <FolderKanban className="w-3.5 h-3.5 shrink-0" />
-                  <span className="max-w-[96px] sm:max-w-[130px] truncate">
-                    {activeChatSpace ? activeChatSpace.name : "Space"}
-                  </span>
-                </button>
-
-                {showComposerSpaceMenu && (
-                  <div className="absolute bottom-full left-0 mb-3 w-72 sm:w-80 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 z-50 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Project Space
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowComposerSpaceMenu(false);
-                          setEditingSpace(null);
-                          setIsSpaceModalOpen(true);
-                        }}
-                        className="flex items-center gap-1 text-[11px] font-bold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        New Space
-                      </button>
-                    </div>
-
-                    <div className="max-h-44 overflow-y-auto space-y-1 scrollbar-thin">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleAssignSessionSpace(activeSession.id, null);
-                          setShowComposerSpaceMenu(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
-                          !activeChatSpace
-                            ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold"
-                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                        }`}
-                      >
-                        <span className="truncate">No Space (Standard Chat)</span>
-                        {!activeChatSpace && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
-                      </button>
-
-                      {spaces.length === 0 ? (
-                        <p className="px-2.5 py-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                          Create a Space to attach shared instructions and reference docs across chats.
-                        </p>
-                      ) : (
-                        spaces.map((sp) => {
-                          const isSelected = activeChatSpace?.id === sp.id;
-                          const enabledDocs = sp.knowledgeDocs.filter((d) => d.enabled).length;
-                          return (
-                            <div
-                              key={sp.id}
-                              className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors ${
-                                isSelected
-                                  ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                                  : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleAssignSessionSpace(activeSession.id, sp.id);
-                                  setShowComposerSpaceMenu(false);
-                                }}
-                                className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <FolderKanban className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="text-xs font-semibold truncate">{sp.name}</span>
-                                </div>
-                                <span className="text-[10.5px] font-medium text-slate-400 tabular-nums shrink-0">
-                                  {enabledDocs}d
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setShowComposerSpaceMenu(false);
-                                  setEditingSpace(sp);
-                                  setIsSpaceModalOpen(true);
-                                }}
-                                className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/50 dark:hover:bg-slate-700/60 cursor-pointer shrink-0"
-                                title={`Edit ${sp.name}`}
-                              >
-                                <Sliders className="w-3 h-3" />
-                              </button>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-
-                    {activeChatSpace && (
-                      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400">
-                          <span>Active Space Docs</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowComposerSpaceMenu(false);
-                              setEditingSpace(activeChatSpace);
-                              setIsSpaceModalOpen(true);
-                            }}
-                            className="text-[#C96A3D] hover:underline cursor-pointer normal-case font-semibold"
-                          >
-                            Edit Space & Docs
-                          </button>
-                        </div>
-                        {activeChatSpace.knowledgeDocs.length === 0 ? (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            No docs added yet. Click Edit Space & Docs to upload files or notes.
-                          </p>
-                        ) : (
-                          <div className="max-h-28 overflow-y-auto space-y-1 scrollbar-thin">
-                            {activeChatSpace.knowledgeDocs.map((doc) => (
-                              <label
-                                key={doc.id}
-                                className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-[11px]"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={doc.enabled}
-                                  onChange={() =>
-                                    handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
-                                  }
-                                  className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
-                                />
-                                <span
-                                  className={`truncate ${
-                                    doc.enabled
-                                      ? "text-slate-700 dark:text-slate-200 font-medium"
-                                      : "text-slate-400 line-through"
-                                  }`}
-                                >
-                                  {doc.title}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
               <textarea
                 id="nexa-chat-input"
                 value={inputPrompt}
@@ -6437,6 +6544,8 @@ export default function App() {
                     ? "Specify search topic for Deep Research reports..."
                     : activeMode === "factcheck"
                     ? "Verify claims with Confidence Indexes..."
+                    : activeMode === "video"
+                    ? "Describe the 8-second 3D video scene to generate..."
                     : "Enter writing details..."
                 }
                 rows={1}

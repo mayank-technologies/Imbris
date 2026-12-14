@@ -28,6 +28,10 @@ import {
   classifySourceIntent,
   enrichSourcesWithIndexMap,
 } from "./sourceEnricher.js";
+import {
+  detectVideoGenerationIntent,
+  generateVideoPlanWithAI,
+} from "./videoSceneBuilder.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -894,6 +898,12 @@ ${
           (userPrompt.toLowerCase().includes("fact check") ||
             userPrompt.toLowerCase().includes("verify"))));
 
+    const isVideoRequest =
+      !isQuizRequest &&
+      !isFactCheckRequest &&
+      mode !== "arena" &&
+      detectVideoGenerationIntent(userPrompt, mode);
+
     let sanitizedSpaceContext:
       | {
           name: string;
@@ -1102,6 +1112,57 @@ ${
       requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
       allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
     };
+
+    // CASE 0: 8-SECOND 3D VIDEO GENERATION
+    if (isVideoRequest) {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 800)}`)
+            .join("\n")
+        );
+      }
+
+      const plan = await generateVideoPlanWithAI({
+        prompt: userPrompt,
+        spaceInstructionContext:
+          spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined,
+        signal: options?.signal,
+      });
+
+      const videoPayload = {
+        content: `**${plan.sceneSpec.title}** — ${plan.sceneSpec.summary}`,
+        engineId: "core",
+        providerUsed: plan.provider,
+        modelUsed: plan.model,
+        fallbackUsed: plan.fallbackUsed,
+        fallbackFrom: plan.fallbackFrom,
+        durationMs: plan.durationMs,
+        usage: plan.usage,
+        videoGeneration: {
+          id: `vid-${Date.now()}`,
+          prompt: userPrompt,
+          title: plan.sceneSpec.title,
+          durationSec: 8,
+          sceneSpec: plan.sceneSpec,
+          blenderScript: plan.blenderScript,
+          status: "pending" as const,
+          progressPct: 0,
+        },
+      };
+
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: videoPayload });
+      }
+      return { status: 200, payload: videoPayload };
+    }
 
     // CASE A: QUIZ GENERATOR MODE
     if (isQuizRequest) {

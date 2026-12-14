@@ -61,6 +61,10 @@ export function mergeSingleMessageNonDestructively(
     factCheck: remoteMsg.factCheck || localMsg.factCheck,
     researchReport: remoteMsg.researchReport || localMsg.researchReport,
     quiz: remoteMsg.quiz || localMsg.quiz,
+    videoGeneration:
+      localMsg.videoGeneration?.videoUrl
+        ? localMsg.videoGeneration
+        : remoteMsg.videoGeneration || localMsg.videoGeneration,
     attachment: remoteMsg.attachment || localMsg.attachment,
     reaction: remoteMsg.reaction ?? localMsg.reaction,
   };

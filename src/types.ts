@@ -94,6 +94,118 @@ export interface Message {
   reaction?: string;
   senderName?: string;
   senderEmail?: string;
+  videoGeneration?: MessageVideoGeneration;
+}
+
+export type VideoArchetype =
+  | "quadruped"
+  | "biped"
+  | "vehicle"
+  | "spacecraft"
+  | "celestial"
+  | "custom";
+
+export type VideoPose =
+  | "idle"
+  | "walk"
+  | "run"
+  | "pounce"
+  | "swipe"
+  | "dodge"
+  | "jump"
+  | "spin"
+  | "recoil"
+  | "celebrate";
+
+export type VideoEnvironment =
+  | "moonlit_alley"
+  | "dojo_arena"
+  | "outdoor_park"
+  | "neon_city"
+  | "deep_space"
+  | "studio_stage";
+
+export type VideoCameraStyle =
+  | "orbit"
+  | "tracking"
+  | "dramatic_pan"
+  | "action_cuts";
+
+export interface VideoActorKeyframe {
+  t: number; // 0.0 to 8.0 seconds
+  position: [number, number, number];
+  rotationY: number; // radians
+  pose: VideoPose;
+  scale?: number;
+}
+
+export interface VideoCustomPart {
+  shape: "box" | "sphere" | "cylinder" | "cone" | "torus" | "capsule";
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale: [number, number, number];
+  color: string;
+  roughness?: number;
+  metalness?: number;
+  emissive?: string;
+}
+
+export interface VideoActorSpec {
+  id: string;
+  label: string;
+  archetype: VideoArchetype;
+  speciesOrVariant?: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  scale?: number;
+  customParts?: VideoCustomPart[];
+  keyframes: VideoActorKeyframe[];
+}
+
+export interface VideoPropSpec {
+  id: string;
+  kind: "crate" | "pillar" | "tree" | "rock" | "fence" | "lamp" | "ring" | "asteroid";
+  position: [number, number, number];
+  scale?: number;
+  color?: string;
+}
+
+export interface VideoImpactFx {
+  t: number;
+  position: [number, number, number];
+  color: string;
+  kind: "sparks" | "shockwave" | "dust";
+}
+
+export interface VideoSceneSpec {
+  title: string;
+  summary: string;
+  durationSec: number;
+  environment: VideoEnvironment;
+  skyColor: string;
+  groundColor: string;
+  keyLightColor: string;
+  cameraStyle: VideoCameraStyle;
+  cameraDistance: number;
+  cameraHeight: number;
+  actors: VideoActorSpec[];
+  props: VideoPropSpec[];
+  effects: VideoImpactFx[];
+}
+
+export interface MessageVideoGeneration {
+  id: string;
+  prompt: string;
+  title: string;
+  durationSec: number;
+  sceneSpec: VideoSceneSpec;
+  blenderScript: string;
+  status?: "pending" | "rendering" | "ready" | "error";
+  progressPct?: number;
+  videoUrl?: string;
+  mimeType?: string;
+  errorMessage?: string;
 }
 
 export interface SpaceKnowledgeDoc {
@@ -136,7 +248,7 @@ export interface ChatSession {
   messages: Message[];
   isPinned: boolean;
   pinOrder?: number | null;
-  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video";
   spaceId?: string;
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
   preferredProvider?: AIProviderPreference; // internal routing preference
@@ -198,7 +310,7 @@ export interface AppSettings {
   turboMode?: boolean;
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
-  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz";
+  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;
