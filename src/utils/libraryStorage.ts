@@ -156,12 +156,24 @@ export function hydrateLibraryFromSessions(
       }
 
       const vg = msg.videoGeneration;
-      if (vg && vg.id && (vg.storyboardSpec || vg.imageMotionSpec || vg.sceneSpec)) {
+      if (
+        vg &&
+        vg.id &&
+        (vg.storyboardSpec ||
+          vg.imageMotionSpec ||
+          vg.sceneSpec ||
+          vg.templateSpec ||
+          vg.codeWalkthroughSpec)
+      ) {
         if (!deletedVidSet.has(vg.id)) {
           const existing = videoMap.get(vg.id);
           const inferredMode =
             vg.engineMode ||
-            (vg.storyboardSpec
+            (vg.templateSpec
+              ? "template_motion"
+              : vg.codeWalkthroughSpec
+              ? "code_walkthrough"
+              : vg.storyboardSpec
               ? "storyboard"
               : vg.imageMotionSpec
               ? "image_to_video"
@@ -176,13 +188,27 @@ export function hydrateLibraryFromSessions(
               storyboardSpec: vg.storyboardSpec,
               imageMotionSpec: vg.imageMotionSpec,
               sceneSpec: vg.sceneSpec,
+              templateSpec: vg.templateSpec,
+              codeWalkthroughSpec: vg.codeWalkthroughSpec,
               blenderScript: vg.blenderScript || "",
               mimeType: vg.mimeType || "video/mp4",
               createdAt: msg.timestamp || session.updatedAt || new Date().toISOString(),
               sessionId: session.id,
             });
-          } else if (vg.mimeType && existing.mimeType !== vg.mimeType) {
-            videoMap.set(vg.id, { ...existing, mimeType: vg.mimeType });
+          } else if (
+            (vg.mimeType && existing.mimeType !== vg.mimeType) ||
+            existing.title !== vg.title ||
+            existing.templateSpec !== vg.templateSpec ||
+            existing.codeWalkthroughSpec !== vg.codeWalkthroughSpec
+          ) {
+            videoMap.set(vg.id, {
+              ...existing,
+              title: vg.title || existing.title,
+              mimeType: vg.mimeType || existing.mimeType,
+              templateSpec: vg.templateSpec ?? existing.templateSpec,
+              codeWalkthroughSpec: vg.codeWalkthroughSpec ?? existing.codeWalkthroughSpec,
+              storyboardSpec: vg.storyboardSpec ?? existing.storyboardSpec,
+            });
           }
         }
       }

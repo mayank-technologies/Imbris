@@ -39,6 +39,11 @@ import {
   detectImageGenerationIntent,
   generateCodeToImageWithAI,
 } from "./imageCodeBuilder.js";
+import {
+  classifyVideoSubMode,
+  generateCodeWalkthroughVideoWithAI,
+  generateTemplateVideoWithAI,
+} from "./programmaticVideoBuilder.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -1149,8 +1154,12 @@ ${
         spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
 
       const inlineImage = hasImage ? resolveAttachmentInlineData(attachment) : null;
+      const videoSubMode = classifyVideoSubMode(
+        userPrompt,
+        Boolean(inlineImage && inlineImage.mimeType.startsWith("image/"))
+      );
 
-      if (inlineImage && inlineImage.mimeType.startsWith("image/")) {
+      if (videoSubMode === "image_to_video" && inlineImage && inlineImage.mimeType.startsWith("image/")) {
         const motionPlan = await generateImageToVideoPlanWithAI({
           prompt: userPrompt,
           imageBase64: inlineImage.data,
@@ -1179,6 +1188,74 @@ ${
             durationSec: 8,
             engineMode: "image_to_video" as const,
             imageMotionSpec: motionPlan.imageMotionSpec,
+            status: "pending" as const,
+            progressPct: 0,
+          },
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: videoPayload });
+        }
+        return { status: 200, payload: videoPayload };
+      }
+
+      if (videoSubMode === "code_walkthrough") {
+        const walkthroughPlan = await generateCodeWalkthroughVideoWithAI({
+          prompt: userPrompt,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+        });
+
+        const videoPayload = {
+          content: `**${walkthroughPlan.codeWalkthroughSpec.title}** — ${walkthroughPlan.codeWalkthroughSpec.summary}`,
+          engineId: "reasoning",
+          providerUsed: walkthroughPlan.provider,
+          modelUsed: walkthroughPlan.model,
+          fallbackUsed: walkthroughPlan.fallbackUsed,
+          fallbackFrom: walkthroughPlan.fallbackFrom,
+          durationMs: walkthroughPlan.durationMs,
+          usage: walkthroughPlan.usage,
+          videoGeneration: {
+            id: `vid-${Date.now()}`,
+            prompt: userPrompt,
+            title: walkthroughPlan.codeWalkthroughSpec.title,
+            durationSec: 8,
+            engineMode: "code_walkthrough" as const,
+            codeWalkthroughSpec: walkthroughPlan.codeWalkthroughSpec,
+            status: "pending" as const,
+            progressPct: 0,
+          },
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: videoPayload });
+        }
+        return { status: 200, payload: videoPayload };
+      }
+
+      if (videoSubMode === "template_motion") {
+        const templatePlan = await generateTemplateVideoWithAI({
+          prompt: userPrompt,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+        });
+
+        const videoPayload = {
+          content: `**${templatePlan.templateSpec.title}** — ${templatePlan.templateSpec.summary}`,
+          engineId: "core",
+          providerUsed: templatePlan.provider,
+          modelUsed: templatePlan.model,
+          fallbackUsed: templatePlan.fallbackUsed,
+          fallbackFrom: templatePlan.fallbackFrom,
+          durationMs: templatePlan.durationMs,
+          usage: templatePlan.usage,
+          videoGeneration: {
+            id: `vid-${Date.now()}`,
+            prompt: userPrompt,
+            title: templatePlan.templateSpec.title,
+            durationSec: 8,
+            engineMode: "template_motion" as const,
+            templateSpec: templatePlan.templateSpec,
             status: "pending" as const,
             progressPct: 0,
           },

@@ -195,7 +195,74 @@ export interface VideoSceneSpec {
   effects: VideoImpactFx[];
 }
 
-export type VideoGenerationMode = "storyboard" | "image_to_video" | "three_3d";
+export type VideoGenerationMode =
+  | "storyboard"
+  | "image_to_video"
+  | "three_3d"
+  | "template_motion"
+  | "code_walkthrough";
+
+export type TemplateVideoLayout =
+  | "product_launch"
+  | "kinetic_stats"
+  | "explainer_slides"
+  | "data_chart";
+
+export interface TemplateVideoMetric {
+  label: string;
+  value: number;
+  unit?: string;
+  displayValue: string;
+  color?: string;
+}
+
+export interface TemplateVideoSlide {
+  kicker: string;
+  heading: string;
+  body: string;
+  highlight?: string;
+}
+
+export interface TemplateVideoSpec {
+  title: string;
+  summary: string;
+  durationSec: number;
+  layout: TemplateVideoLayout;
+  variables: {
+    headline: string;
+    subtitle: string;
+    badgeText: string;
+    footerText: string;
+    primaryColor: string;
+    accentColor: string;
+    backgroundColor: string;
+    fps: number;
+  };
+  slides: TemplateVideoSlide[];
+  metrics: TemplateVideoMetric[];
+  programmaticCode: string;
+}
+
+export interface CodeWalkthroughStep {
+  tStart: number;
+  tEnd: number;
+  highlightLines: [number, number];
+  caption: string;
+  terminalOutput?: string;
+}
+
+export interface CodeWalkthroughSpec {
+  title: string;
+  summary: string;
+  durationSec: number;
+  filename: string;
+  language: string;
+  theme: "midnight" | "nord" | "sunset" | "monokai";
+  accentColor: string;
+  code: string;
+  steps: CodeWalkthroughStep[];
+  programmaticCode: string;
+}
 
 export type VideoAtmosphereFx =
   | "sparks"
@@ -277,6 +344,8 @@ export interface MessageVideoGeneration {
   blenderScript?: string;
   storyboardSpec?: VideoStoryboardSpec;
   imageMotionSpec?: ImageMotionSpec;
+  templateSpec?: TemplateVideoSpec;
+  codeWalkthroughSpec?: CodeWalkthroughSpec;
   status?: "pending" | "rendering" | "ready" | "error";
   progressPct?: number;
   videoUrl?: string;
@@ -287,6 +356,72 @@ export interface MessageVideoGeneration {
 export type ImageGenerationAspectRatio = "1:1" | "16:9" | "4:3" | "3:4";
 
 export type ImageParticleStyle = "stars" | "dust" | "embers" | "bokeh" | "rain" | "none";
+
+export type ImageRenderKind = "code_card" | "diagram_chart" | "html_card" | "svg_art";
+
+export type CodeCardTheme = "sunset" | "midnight" | "ocean" | "forest" | "mono";
+
+export interface CodeCardConfig {
+  code: string;
+  language: string;
+  filename: string;
+  theme: CodeCardTheme;
+  showLineNumbers: boolean;
+  fontSize: number;
+  padding: number;
+}
+
+export type DiagramChartKind = "flowchart" | "bar" | "line" | "donut";
+
+export interface DiagramNode {
+  id: string;
+  label: string;
+  shape?: "rect" | "rounded" | "diamond" | "circle";
+  tier?: number;
+}
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  label?: string;
+}
+
+export interface DiagramChartSeriesPoint {
+  label: string;
+  value: number;
+  color?: string;
+}
+
+export interface DiagramChartConfig {
+  kind: DiagramChartKind;
+  direction: "TD" | "LR";
+  title: string;
+  subtitle?: string;
+  mermaidSource?: string;
+  nodes?: DiagramNode[];
+  edges?: DiagramEdge[];
+  dataPoints?: DiagramChartSeriesPoint[];
+  unit?: string;
+  palette: [string, string, string, string];
+}
+
+export interface HtmlCardFeatureItem {
+  label: string;
+  value: string;
+}
+
+export interface HtmlCardConfig {
+  htmlCode: string;
+  heading: string;
+  subheading: string;
+  eyebrow?: string;
+  ctaText?: string;
+  accentColor: string;
+  backgroundColor: string;
+  surfaceColor: string;
+  textColor: string;
+  items: HtmlCardFeatureItem[];
+}
 
 export interface ImageCanvasEffects {
   ambientGlow: boolean;
@@ -302,6 +437,7 @@ export interface ImageCanvasEffects {
 export interface ImageGenerationSpec {
   title: string;
   summary: string;
+  renderKind?: ImageRenderKind;
   aspectRatio: ImageGenerationAspectRatio;
   width: number;
   height: number;
@@ -309,6 +445,9 @@ export interface ImageGenerationSpec {
   svgCode: string;
   canvasEffects: ImageCanvasEffects;
   sourceCodePreview: string;
+  codeCard?: CodeCardConfig;
+  diagramChart?: DiagramChartConfig;
+  htmlCard?: HtmlCardConfig;
 }
 
 export interface MessageImageGeneration {
@@ -341,6 +480,8 @@ export interface LibraryVideoItem {
   blenderScript?: string;
   storyboardSpec?: VideoStoryboardSpec;
   imageMotionSpec?: ImageMotionSpec;
+  templateSpec?: TemplateVideoSpec;
+  codeWalkthroughSpec?: CodeWalkthroughSpec;
   mimeType?: string;
   createdAt: string;
   sessionId?: string;

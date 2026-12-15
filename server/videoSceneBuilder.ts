@@ -95,7 +95,7 @@ export function detectVideoGenerationIntent(
 
   // Do not hijack conceptual/code-only questions that happen to mention video
   if (
-    /\b(how\s+does|how\s+to\s+code|explain|what\s+is|difference\s+between|write\s+(?:only|just)\s+(?:the\s+)?code|sirf\s+code)\b/i.test(
+    /\b(how\s+does|how\s+to\s+code|explain|what\s+is|difference\s+between|write\s+(?:only|just)\s+(?:the\s+)?code|sirf\s+code|kya\s+hota|samjhao)\b/i.test(
       text
     ) &&
     !/\b(video\s+(banao|banado|bana\s+do|generate|create|make|render)|generate\s+(?:a|an)?\s*(?:\d+\s*s(?:ec)?\s*)?video|make\s+(?:a|an)?\s*(?:\d+\s*s(?:ec)?\s*)?video|create\s+(?:a|an)?\s*(?:\d+\s*s(?:ec)?\s*)?video)\b/i.test(
@@ -115,7 +115,7 @@ export function detectVideoGenerationIntent(
   }
 
   return (
-    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render)\s+(?:a|an|me)?\s*(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+|ai\s+)?video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
+    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render)\s+(?:a|an|me)?\s*(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+|ai\s+|programmatic\s+|template\s+|code\s+walkthrough\s+)?video|code\s+walkthrough\s*(?:video|reel)|json\s+to\s+video|code\s+to\s+video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
       text
     ) ||
     /(?:वीडियो\s*(?:बनाओ|बना\s*दो|जनरेट))/.test(text)

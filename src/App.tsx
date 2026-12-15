@@ -2747,6 +2747,15 @@ export default function App() {
 
   const handleUpdateMessageVideo = useCallback(
     (sessionId: string, msgId: string, patch: Partial<MessageVideoGeneration>) => {
+      const uidKey =
+        !user || user.isGuest
+          ? "guest@nexa.ai"
+          : user.uid || user.email || "guest@nexa.ai";
+
+      const targetSession = sessionsRef.current.find((s) => s.id === sessionId);
+      const targetMsg = targetSession?.messages.find((m) => m.id === msgId);
+      const existingVid = targetMsg?.videoGeneration;
+
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id !== sessionId) return s;
@@ -2754,23 +2763,6 @@ export default function App() {
             ...s,
             messages: s.messages.map((m) => {
               if (m.id === msgId && m.videoGeneration) {
-                if (patch.mimeType) {
-                  const vidId = m.videoGeneration.id;
-                  const uidKey =
-                    !user || user.isGuest
-                      ? "guest@nexa.ai"
-                      : user.uid || user.email || "guest@nexa.ai";
-                  setLibraryState((prevLib) => {
-                    const nextLib = updateLibraryVideoMimeInState(
-                      prevLib,
-                      vidId,
-                      patch.mimeType!
-                    );
-                    return nextLib === prevLib
-                      ? prevLib
-                      : saveLibraryForUser(uidKey, nextLib);
-                  });
-                }
                 return { ...m, videoGeneration: { ...m.videoGeneration, ...patch } };
               }
               return m;
@@ -2778,6 +2770,37 @@ export default function App() {
           };
         })
       );
+
+      if (
+        existingVid?.id &&
+        (patch.mimeType ||
+          patch.title ||
+          patch.templateSpec ||
+          patch.codeWalkthroughSpec ||
+          patch.storyboardSpec)
+      ) {
+        const vidId = existingVid.id;
+        setLibraryState((prevLib) => {
+          let nextLib = prevLib;
+          if (patch.mimeType) {
+            nextLib = updateLibraryVideoMimeInState(nextLib, vidId, patch.mimeType);
+          }
+          const updatedVideos = nextLib.videos.map((v) =>
+            v.id === vidId
+              ? {
+                  ...v,
+                  title: patch.title || v.title,
+                  templateSpec: patch.templateSpec ?? v.templateSpec,
+                  codeWalkthroughSpec: patch.codeWalkthroughSpec ?? v.codeWalkthroughSpec,
+                  storyboardSpec: patch.storyboardSpec ?? v.storyboardSpec,
+                  imageMotionSpec: patch.imageMotionSpec ?? v.imageMotionSpec,
+                }
+              : v
+          );
+          const merged = { ...nextLib, videos: updatedVideos };
+          return saveLibraryForUser(uidKey, merged);
+        });
+      }
     },
     [user]
   );
@@ -2809,8 +2832,8 @@ export default function App() {
       );
 
       if (patch.renderedDataUrl && existingGen?.id) {
-        const w = existingGen.spec?.width || 1024;
-        const h = existingGen.spec?.height || 1024;
+        const w = patch.spec?.width || existingGen.spec?.width || 1024;
+        const h = patch.spec?.height || existingGen.spec?.height || 1024;
         const itemId = `img-${existingGen.id}`;
         const title = patch.title || existingGen.title || "Imbris Code Image";
         const createdAt = targetMsg?.timestamp || new Date().toISOString();
@@ -2818,7 +2841,7 @@ export default function App() {
         setLibraryState((prevLib) => {
           if (prevLib.deletedImageIds.includes(itemId)) return prevLib;
           const already = prevLib.images.some(
-            (i) => i.id === itemId && i.url === patch.renderedDataUrl
+            (i) => i.id === itemId && i.url === patch.renderedDataUrl && i.name === `${title}.png`
           );
           if (already) return prevLib;
           return saveLibraryForUser(
@@ -6295,7 +6318,7 @@ export default function App() {
               <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
                 <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
                   <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                  <span>8s HD Video generation enabled</span>
+                  <span>Code-to-Video studio (Programmatic JSON, Code Walkthrough, AI Storyboard)</span>
                 </span>
                 <button
                   type="button"
@@ -6311,7 +6334,7 @@ export default function App() {
               <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
                 <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
                   <Image className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                  <span>Code to Image studio enabled (SVG + HTML5 Canvas)</span>
+                  <span>Code-to-Image studio (Code Cards, Mermaid/Charts, HTML/SVG)</span>
                 </span>
                 <button
                   type="button"
@@ -6935,9 +6958,9 @@ export default function App() {
                     : activeMode === "factcheck"
                     ? "Verify claims with Confidence Indexes..."
                     : activeMode === "video"
-                    ? "Describe the 8-second HD video scene to generate..."
+                    ? "Describe a video, paste code for a walkthrough reel, or send JSON template variables..."
                     : activeMode === "image"
-                    ? "Describe an image, illustration, poster, or diagram to generate from code..."
+                    ? "Paste code for a screenshot card, Mermaid/data for a diagram, HTML/SVG, or a visual prompt..."
                     : "Enter writing details..."
                 }
                 rows={1}
