@@ -1,5 +1,5 @@
 import { supabase } from "./supabaseClient";
-import type { MessageVideoGeneration } from "../types";
+import type { MessageImageGeneration, MessageVideoGeneration } from "../types";
 
 export async function getSupabaseBearerToken(): Promise<string | null> {
   try {
@@ -224,6 +224,7 @@ export interface ChatResponsePayload {
   researchReport?: any;
   quiz?: any;
   videoGeneration?: MessageVideoGeneration;
+  imageGeneration?: MessageImageGeneration;
   isError?: boolean;
   errorCategory?: string;
   error?: string;

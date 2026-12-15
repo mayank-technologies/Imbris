@@ -1358,6 +1358,7 @@ export function SettingsModal({
                       <option value="writing">Creative Writing Expert</option>
                       <option value="quiz">Interactive MCQ Quiz</option>
                       <option value="video">3D Video Studio (8s WebGL)</option>
+                      <option value="image">Code to Image Studio (SVG + Canvas)</option>
                     </select>
                   </div>
 

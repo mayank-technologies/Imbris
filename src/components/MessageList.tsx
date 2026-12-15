@@ -50,6 +50,7 @@ import {
   GroundingSource,
   NexaEngineId,
   MessageVideoGeneration,
+  MessageImageGeneration,
   LibraryImageItem,
 } from "../types";
 import { EngineBadge } from "./EngineBadge";
@@ -58,6 +59,7 @@ import { FactCheckWidget } from "./FactCheckWidget";
 import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
 import { VideoGenerationCard } from "./VideoGenerationCard";
+import { ImageGenerationCard } from "./ImageGenerationCard";
 import { copyToClipboard } from "../utils/storage";
 import {
   buildArtifactId,
@@ -108,6 +110,7 @@ interface MessageListProps {
   }) => void;
   onFollowUpClick?: (question: string) => void;
   onUpdateVideoState?: (msgId: string, patch: Partial<MessageVideoGeneration>) => void;
+  onUpdateImageState?: (msgId: string, patch: Partial<MessageImageGeneration>) => void;
   libraryImages?: LibraryImageItem[];
 }
 
@@ -128,6 +131,7 @@ export function MessageList({
   onOpenCanvas,
   onFollowUpClick,
   onUpdateVideoState,
+  onUpdateImageState,
   libraryImages,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
@@ -479,6 +483,14 @@ export function MessageList({
                       return undefined;
                     }}
                     onUpdateState={(patch) => onUpdateVideoState?.(msg.id, patch)}
+                  />
+                )}
+
+                {/* 5.6 Code-to-Image Generation Card */}
+                {msg.imageGeneration && (
+                  <ImageGenerationCard
+                    imageGeneration={msg.imageGeneration}
+                    onUpdateState={(patch) => onUpdateImageState?.(msg.id, patch)}
                   />
                 )}
 

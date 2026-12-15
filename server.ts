@@ -838,7 +838,9 @@ async function startServer() {
         req.body?.stream === true &&
         req.body?.mode !== "research" &&
         req.body?.mode !== "quiz" &&
-        req.body?.mode !== "factcheck";
+        req.body?.mode !== "factcheck" &&
+        req.body?.mode !== "video" &&
+        req.body?.mode !== "image";
 
       if (!wantsStream) {
         const { status, payload } = await handleChatRequest(req.body, {

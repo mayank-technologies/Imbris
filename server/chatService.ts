@@ -35,6 +35,10 @@ import {
   generateImageToVideoPlanWithAI,
   generateVideoStoryboardWithAI,
 } from "./videoStoryboardBuilder.js";
+import {
+  detectImageGenerationIntent,
+  generateCodeToImageWithAI,
+} from "./imageCodeBuilder.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "done" | "error";
@@ -905,7 +909,15 @@ ${
       !isQuizRequest &&
       !isFactCheckRequest &&
       mode !== "arena" &&
+      mode !== "image" &&
       detectVideoGenerationIntent(userPrompt, mode, hasImage);
+
+    const isImageRequest =
+      !isQuizRequest &&
+      !isFactCheckRequest &&
+      !isVideoRequest &&
+      mode !== "arena" &&
+      detectImageGenerationIntent(userPrompt, mode);
 
     let sanitizedSpaceContext:
       | {
@@ -1209,6 +1221,56 @@ ${
         options.onStreamEvent({ event: "done", data: videoPayload });
       }
       return { status: 200, payload: videoPayload };
+    }
+
+    // CASE 0.5: FREE CODE-TO-IMAGE (SVG + HTML5 CANVAS ART ENGINE)
+    if (isImageRequest) {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 800)}`)
+            .join("\n")
+        );
+      }
+
+      const spaceCtx =
+        spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+
+      const imageResult = await generateCodeToImageWithAI({
+        prompt: userPrompt,
+        spaceInstructionContext: spaceCtx,
+        signal: options?.signal,
+      });
+
+      const imagePayload = {
+        content: `**${imageResult.spec.title}** — ${imageResult.spec.summary}`,
+        engineId: "core",
+        providerUsed: imageResult.provider,
+        modelUsed: imageResult.model,
+        fallbackUsed: imageResult.fallbackUsed,
+        fallbackFrom: imageResult.fallbackFrom,
+        durationMs: imageResult.durationMs,
+        usage: imageResult.usage,
+        imageGeneration: {
+          id: `cimg-${Date.now()}`,
+          prompt: userPrompt,
+          title: imageResult.spec.title,
+          spec: imageResult.spec,
+          status: "pending" as const,
+        },
+      };
+
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "done", data: imagePayload });
+      }
+      return { status: 200, payload: imagePayload };
     }
 
     // CASE A: QUIZ GENERATOR MODE

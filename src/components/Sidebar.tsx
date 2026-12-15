@@ -44,6 +44,7 @@ import {
   Gift,
   FolderKanban,
   Images,
+  Image as ImageIcon,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import { ChatSession, ProjectSpace, UserProfile } from "../types";
@@ -905,6 +906,22 @@ export function Sidebar({
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">MCQ Quiz</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeMode("image");
+                        onCloseMobile?.();
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
+                        activeMode === "image"
+                          ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Code to Image</span>
                     </button>
                   </motion.div>
                 )}

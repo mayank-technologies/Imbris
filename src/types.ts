@@ -95,6 +95,7 @@ export interface Message {
   senderName?: string;
   senderEmail?: string;
   videoGeneration?: MessageVideoGeneration;
+  imageGeneration?: MessageImageGeneration;
 }
 
 export type VideoArchetype =
@@ -283,6 +284,44 @@ export interface MessageVideoGeneration {
   errorMessage?: string;
 }
 
+export type ImageGenerationAspectRatio = "1:1" | "16:9" | "4:3" | "3:4";
+
+export type ImageParticleStyle = "stars" | "dust" | "embers" | "bokeh" | "rain" | "none";
+
+export interface ImageCanvasEffects {
+  ambientGlow: boolean;
+  glowColor: string;
+  particles: ImageParticleStyle;
+  gridOverlay: boolean;
+  lightRays: boolean;
+  grainStrength: number; // 0 to 0.12
+  vignetteStrength: number; // 0 to 0.65
+  palette: [string, string, string];
+}
+
+export interface ImageGenerationSpec {
+  title: string;
+  summary: string;
+  aspectRatio: ImageGenerationAspectRatio;
+  width: number;
+  height: number;
+  backgroundColor: string;
+  svgCode: string;
+  canvasEffects: ImageCanvasEffects;
+  sourceCodePreview: string;
+}
+
+export interface MessageImageGeneration {
+  id: string;
+  prompt: string;
+  title: string;
+  spec: ImageGenerationSpec;
+  status?: "pending" | "rendering" | "ready" | "error";
+  renderedDataUrl?: string;
+  mimeType?: string;
+  errorMessage?: string;
+}
+
 export interface LibraryImageItem {
   id: string;
   name: string;
@@ -354,7 +393,7 @@ export interface ChatSession {
   messages: Message[];
   isPinned: boolean;
   pinOrder?: number | null;
-  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video";
+  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image";
   spaceId?: string;
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
   preferredProvider?: AIProviderPreference; // internal routing preference
@@ -416,7 +455,7 @@ export interface AppSettings {
   turboMode?: boolean;
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
-  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video";
+  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;

@@ -62,6 +62,7 @@ import {
   AdminMetrics,
   Message,
   MessageVideoGeneration,
+  MessageImageGeneration,
   NexaEngineId,
   SearchHistoryItem,
   CanvasArtifact,
@@ -138,7 +139,8 @@ function normalizeChatMode(mode?: string): ChatSession["mode"] {
     mode === "factcheck" ||
     mode === "writing" ||
     mode === "quiz" ||
-    mode === "video"
+    mode === "video" ||
+    mode === "image"
   ) {
     return mode;
   }
@@ -890,6 +892,7 @@ export default function App() {
         "writing",
         "quiz",
         "video",
+        "image",
       ];
       if (requestedMode && validModes.includes(requestedMode as ChatSession["mode"])) {
         const mode = requestedMode as ChatSession["mode"];
@@ -2779,6 +2782,62 @@ export default function App() {
     [user]
   );
 
+  const handleUpdateMessageImage = useCallback(
+    (sessionId: string, msgId: string, patch: Partial<MessageImageGeneration>) => {
+      const uidKey =
+        !user || user.isGuest
+          ? "guest@nexa.ai"
+          : user.uid || user.email || "guest@nexa.ai";
+
+      const targetSession = sessionsRef.current.find((s) => s.id === sessionId);
+      const targetMsg = targetSession?.messages.find((m) => m.id === msgId);
+      const existingGen = targetMsg?.imageGeneration;
+
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== sessionId) return s;
+          return {
+            ...s,
+            messages: s.messages.map((m) => {
+              if (m.id === msgId && m.imageGeneration) {
+                return { ...m, imageGeneration: { ...m.imageGeneration, ...patch } };
+              }
+              return m;
+            }),
+          };
+        })
+      );
+
+      if (patch.renderedDataUrl && existingGen?.id) {
+        const w = existingGen.spec?.width || 1024;
+        const h = existingGen.spec?.height || 1024;
+        const itemId = `img-${existingGen.id}`;
+        const title = patch.title || existingGen.title || "Imbris Code Image";
+        const createdAt = targetMsg?.timestamp || new Date().toISOString();
+
+        setLibraryState((prevLib) => {
+          if (prevLib.deletedImageIds.includes(itemId)) return prevLib;
+          const already = prevLib.images.some(
+            (i) => i.id === itemId && i.url === patch.renderedDataUrl
+          );
+          if (already) return prevLib;
+          return saveLibraryForUser(
+            uidKey,
+            addLibraryImageToState(prevLib, {
+              id: itemId,
+              name: `${title}.png`,
+              size: `${w}×${h}`,
+              url: patch.renderedDataUrl!,
+              createdAt,
+              sessionId,
+            })
+          );
+        });
+      }
+    },
+    [user]
+  );
+
   const handleDeleteLibraryImage = useCallback(
     (imageId: string) => {
       const uidKey =
@@ -3056,6 +3115,8 @@ export default function App() {
           ? "Drafting Workspace"
           : mode === "video"
           ? "3D Video Studio"
+          : mode === "image"
+          ? "Code to Image Studio"
           : "MCQ Quiz",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -4049,6 +4110,7 @@ export default function App() {
             researchReport: undefined,
             quiz: undefined,
             videoGeneration: undefined,
+            imageGeneration: undefined,
           };
           return {
             ...s,
@@ -4067,7 +4129,8 @@ export default function App() {
         activeMode !== "research" &&
         activeMode !== "quiz" &&
         activeMode !== "factcheck" &&
-        activeMode !== "video";
+        activeMode !== "video" &&
+        activeMode !== "image";
 
       const regenSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -4208,6 +4271,7 @@ export default function App() {
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
+        imageGeneration: data.imageGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -4534,7 +4598,8 @@ export default function App() {
         activeMode !== "research" &&
         activeMode !== "quiz" &&
         activeMode !== "factcheck" &&
-        activeMode !== "video";
+        activeMode !== "video" &&
+        activeMode !== "image";
 
       const editSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -4676,6 +4741,7 @@ export default function App() {
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
+        imageGeneration: data.imageGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -5242,7 +5308,8 @@ export default function App() {
         activeMode !== "research" &&
         activeMode !== "quiz" &&
         activeMode !== "factcheck" &&
-        activeMode !== "video";
+        activeMode !== "video" &&
+        activeMode !== "image";
 
       const chatSpaceObj = updatedParentChat.spaceId
         ? spacesRef.current.find((sp) => sp.id === updatedParentChat.spaceId)
@@ -5429,6 +5496,7 @@ export default function App() {
         researchReport: data.researchReport || undefined,
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
+        imageGeneration: data.imageGeneration || undefined,
       };
 
       setIsLoading(false);
@@ -6100,6 +6168,9 @@ export default function App() {
                     onUpdateVideoState={(msgId, patch) =>
                       handleUpdateMessageVideo(activeSession.id, msgId, patch)
                     }
+                    onUpdateImageState={(msgId, patch) =>
+                      handleUpdateMessageImage(activeSession.id, msgId, patch)
+                    }
                     libraryImages={libraryState.images}
                   />
                   {/* Scroll bottom node spacer */}
@@ -6224,7 +6295,23 @@ export default function App() {
               <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
                 <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
                   <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                  <span>8s 3D Video generation enabled</span>
+                  <span>8s HD Video generation enabled</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode("general")}
+                  className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Turn off
+                </button>
+              </div>
+            )}
+
+            {activeMode === "image" && (
+              <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
+                <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+                  <Image className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                  <span>Code to Image studio enabled (SVG + HTML5 Canvas)</span>
                 </span>
                 <button
                   type="button"
@@ -6357,8 +6444,8 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* 8s 3D Video Mode Toggle inside + Menu */}
-                    <div id="imbris-plus-video-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60">
+                    {/* 8s Video & Code-to-Image Quick Toggles inside + Menu */}
+                    <div id="imbris-plus-video-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -6373,18 +6460,48 @@ export default function App() {
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <Film className={`w-4 h-4 shrink-0 ${activeMode === "video" ? "text-[#C96A3D]" : "text-[#C96A3D]"}`} />
+                          <Film className="w-4 h-4 shrink-0 text-[#C96A3D]" />
                           <div className="min-w-0">
                             <div className="text-[11px] font-semibold truncate">
-                              8s 3D Video Mode
+                              8s HD Video Mode
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              Three.js WebGL + Blender .py
+                              AI Storyboard + Image-to-Video
                             </div>
                           </div>
                         </div>
                         <span className="text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
                           {activeMode === "video" ? "On" : "Off"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        id="imbris-plus-code-to-image-btn"
+                        onClick={() => {
+                          setActiveMode(activeMode === "image" ? "general" : "image");
+                          setShowInputMoreActions(false);
+                          setShowUploadOptions(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          activeMode === "image"
+                            ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Image className="w-4 h-4 shrink-0 text-[#C96A3D]" />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold truncate">
+                              Code to Image Mode
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              SVG + HTML5 Canvas Generator
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
+                          {activeMode === "image" ? "On" : "Off"}
                         </span>
                       </button>
                     </div>
@@ -6597,7 +6714,8 @@ export default function App() {
                                 { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                                 { id: "writing", name: "Writer Desk", icon: <Feather className="w-3.5 h-3.5 text-emerald-500" /> },
                                 { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-3.5 h-3.5 text-pink-500" /> },
-                                { id: "video", name: "8s 3D Video", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
+                                { id: "video", name: "8s HD Video", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
+                                { id: "image", name: "Code to Image", icon: <Image className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                               ].map((m) => {
                                 const isActive = activeMode === m.id;
                                 return (
@@ -6817,7 +6935,9 @@ export default function App() {
                     : activeMode === "factcheck"
                     ? "Verify claims with Confidence Indexes..."
                     : activeMode === "video"
-                    ? "Describe the 8-second 3D video scene to generate..."
+                    ? "Describe the 8-second HD video scene to generate..."
+                    : activeMode === "image"
+                    ? "Describe an image, illustration, poster, or diagram to generate from code..."
                     : "Enter writing details..."
                 }
                 rows={1}
