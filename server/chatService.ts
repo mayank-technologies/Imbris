@@ -763,6 +763,8 @@ export async function handleChatRequest(
       spaceContext: rawSpaceContext,
       imageFormatHint,
       videoFormatHint,
+      memoryItems: rawMemoryItems,
+      smartModes: rawSmartModes,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -979,6 +981,38 @@ ${
       };
     }
 
+    const sanitizedMemoryItems: Array<{ content: string; category?: string }> = [];
+    if (Array.isArray(rawMemoryItems)) {
+      let memBudget = 4000;
+      for (const item of rawMemoryItems.slice(0, 40)) {
+        if (!item || typeof item !== "object" || typeof item.content !== "string") continue;
+        if (memBudget <= 0) break;
+        const cleanMem = redactSensitiveText(item.content.trim()).slice(
+          0,
+          Math.min(320, memBudget)
+        );
+        if (!cleanMem) continue;
+        memBudget -= cleanMem.length;
+        const cleanCategory =
+          typeof item.category === "string" && item.category.trim()
+            ? item.category.trim().slice(0, 24)
+            : "rule";
+        sanitizedMemoryItems.push({
+          content: cleanMem,
+          category: cleanCategory,
+        });
+      }
+    }
+
+    const sanitizedSmartModes =
+      rawSmartModes && typeof rawSmartModes === "object"
+        ? {
+            autoTldr: Boolean(rawSmartModes.autoTldr),
+            compareTable: Boolean(rawSmartModes.compareTable),
+            visualAnswer: Boolean(rawSmartModes.visualAnswer),
+          }
+        : undefined;
+
     const systemInstruction = buildImbrisSystemInstruction({
       mode,
       engineId,
@@ -995,6 +1029,8 @@ ${
       isFactCheckRequest,
       sourceIntent: sourceIntent.intent,
       spaceContext: sanitizedSpaceContext,
+      memoryItems: sanitizedMemoryItems.length > 0 ? sanitizedMemoryItems : undefined,
+      smartModes: sanitizedSmartModes,
     });
 
     const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];

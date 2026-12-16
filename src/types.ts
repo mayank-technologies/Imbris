@@ -678,4 +678,20 @@ export interface CanvasArtifact {
   createdAt: string;
 }
 
+export type MemoryCategory = "profile" | "stack" | "preference" | "rule";
 
+export interface UserMemoryItem {
+  id: string;
+  content: string;
+  category: MemoryCategory;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  source?: "manual" | "chat";
+}
+
+export interface SmartToolbarPrefs {
+  autoTldr: boolean;
+  compareTable: boolean;
+  visualAnswer: boolean;
+}

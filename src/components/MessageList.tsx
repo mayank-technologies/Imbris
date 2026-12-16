@@ -44,6 +44,10 @@ import {
   CornerDownRight,
   Plus,
   X,
+  Brain,
+  ListCollapse,
+  Shapes,
+  Wand2,
 } from "lucide-react";
 import {
   Message,
@@ -61,6 +65,7 @@ import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
 import { VideoGenerationCard } from "./VideoGenerationCard";
 import { ImageGenerationCard } from "./ImageGenerationCard";
 import { copyToClipboard } from "../utils/storage";
+import { extractTldrAndBody } from "../utils/tldrParser";
 import {
   buildArtifactId,
   extractArtifactTitle,
@@ -89,7 +94,20 @@ interface MessageListProps {
   messages: Message[];
   activeEngine: string;
   onAction: (
-    action: "copy" | "share" | "bookmark" | "regenerate" | "translate" | "export" | "delete",
+    action:
+      | "copy"
+      | "share"
+      | "bookmark"
+      | "regenerate"
+      | "translate"
+      | "export"
+      | "delete"
+      | "remember"
+      | "visualize"
+      | "canvas_msg"
+      | "tldr"
+      | "simplify"
+      | "deepdive",
     msgId: string
   ) => void;
   onEditPrompt: (msgId: string, newContent: string) => void;
@@ -112,6 +130,7 @@ interface MessageListProps {
   onUpdateVideoState?: (msgId: string, patch: Partial<MessageVideoGeneration>) => void;
   onUpdateImageState?: (msgId: string, patch: Partial<MessageImageGeneration>) => void;
   libraryImages?: LibraryImageItem[];
+  rememberedMsgIds?: Record<string, boolean>;
 }
 
 export function MessageList({
@@ -133,6 +152,7 @@ export function MessageList({
   onUpdateVideoState,
   onUpdateImageState,
   libraryImages,
+  rememberedMsgIds,
 }: MessageListProps) {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -144,6 +164,7 @@ export function MessageList({
   const [feedbackToastId, setFeedbackToastId] = useState<string | null>(null);
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [collapsedTldrMap, setCollapsedTldrMap] = useState<Record<string, boolean>>({});
   const [activeCitation, setActiveCitation] = useState<{
     messageId: string;
     sourceIndex: number;
@@ -214,6 +235,7 @@ export function MessageList({
 
     // Clean text of markdown characters, blocks etc for flawless natural reading
     const cleanSpeechText = content
+      .replace(/\[\/?TLDR\]/gi, "")
       .replace(/\*\*|__/g, "") // Bold
       .replace(/\*|_/g, "") // Italic
       .replace(/`{3}[\s\S]*?`{3}/g, "[Code snippet omitted]") // Multi-line code
@@ -292,12 +314,16 @@ export function MessageList({
             Boolean(msg.factCheck) ||
             Boolean(msg.researchReport) ||
             Boolean(msg.videoGeneration) ||
+            Boolean(msg.imageGeneration) ||
             Boolean(msg.attachment) ||
             Boolean(msg.sources && msg.sources.length > 0);
           if (isModel && !hasVisibleModelPayload) {
             return null;
           }
           const isEditing = editingMsgId === msg.id;
+          const parsedTldr = isModel
+            ? extractTldrAndBody(msg.content || "")
+            : { tldrItems: [], body: msg.content || "", isStreamingTldr: false };
 
           return (
             <motion.div
@@ -430,31 +456,81 @@ export function MessageList({
                   />
                 )}
 
-                {/* 5. Custom parsed text body (supports bolding headers bullet checks & interactive inline citations) */}
+                {/* 5. Custom parsed text body (with Auto TL;DR strip & interactive inline citations) */}
                 {!msg.quiz && !msg.factCheck && !msg.researchReport && (
-                  <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
-                    {parseCustomMarkdown(msg.content, {
-                      messageId: msg.id,
-                      activeCanvasArtifactId,
-                      isCanvasOpen,
-                      onOpenCanvas,
-                      sources: (msg.sources || []).filter(
-                        (src) => typeof src?.uri === "string" && /^https?:\/\//i.test(src.uri)
-                      ),
-                      activeCitationSourceIndex:
-                        activeCitation?.messageId === msg.id ? activeCitation.sourceIndex : null,
-                      onToggleCitation: (sourceIndex) =>
-                        setActiveCitation((prev) =>
-                          prev && prev.messageId === msg.id && prev.sourceIndex === sourceIndex
-                            ? null
-                            : { messageId: msg.id, sourceIndex }
-                        ),
-                      onCloseCitation: () => setActiveCitation(null),
-                      onJumpToSource: (sourceIndex) =>
-                        handleJumpToSourceCard(msg.id, sourceIndex),
-                    })}
-                    {isGenerating && idx === messages.length - 1 && (
-                      <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
+                  <div className="space-y-3">
+                    {parsedTldr.tldrItems.length > 0 && (
+                      <div
+                        id={`tldr-strip-${msg.id}`}
+                        className="rounded-xl border border-[#C96A3D]/25 bg-[#C96A3D]/[0.04] dark:bg-[#C96A3D]/[0.07] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedTldrMap((prev) => ({
+                              ...prev,
+                              [msg.id]: !prev[msg.id],
+                            }))
+                          }
+                          aria-expanded={!collapsedTldrMap[msg.id]}
+                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-left cursor-pointer hover:bg-[#C96A3D]/[0.06] transition-colors select-none"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ListCollapse className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                            <span className="text-[11px] font-bold text-slate-900 dark:text-white tracking-tight whitespace-nowrap">
+                              TL;DR
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                              · {parsedTldr.tldrItems.length}{" "}
+                              {parsedTldr.tldrItems.length === 1 ? "takeaway" : "takeaways"}
+                            </span>
+                          </div>
+                          {collapsedTldrMap[msg.id] ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          ) : (
+                            <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                        </button>
+
+                        {!collapsedTldrMap[msg.id] && (
+                          <ul className="px-3.5 pb-2.5 pt-0.5 space-y-1.5 border-t border-[#C96A3D]/15 text-[12px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                            {parsedTldr.tldrItems.map((point, pIdx) => (
+                              <li key={`${msg.id}-tldr-${pIdx}`} className="flex items-start gap-2">
+                                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#C96A3D] shrink-0" />
+                                <span>{point}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
+                    {(parsedTldr.body.trim().length > 0 || (isGenerating && idx === messages.length - 1)) && (
+                      <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
+                        {parseCustomMarkdown(parsedTldr.body, {
+                          messageId: msg.id,
+                          activeCanvasArtifactId,
+                          isCanvasOpen,
+                          onOpenCanvas,
+                          sources: (msg.sources || []).filter(
+                            (src) => typeof src?.uri === "string" && /^https?:\/\//i.test(src.uri)
+                          ),
+                          activeCitationSourceIndex:
+                            activeCitation?.messageId === msg.id ? activeCitation.sourceIndex : null,
+                          onToggleCitation: (sourceIndex) =>
+                            setActiveCitation((prev) =>
+                              prev && prev.messageId === msg.id && prev.sourceIndex === sourceIndex
+                                ? null
+                                : { messageId: msg.id, sourceIndex }
+                            ),
+                          onCloseCitation: () => setActiveCitation(null),
+                          onJumpToSource: (sourceIndex) =>
+                            handleJumpToSourceCard(msg.id, sourceIndex),
+                        })}
+                        {isGenerating && idx === messages.length - 1 && (
+                          <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -857,11 +933,11 @@ export function MessageList({
 
             {/* Quick Actions Row */}
             {isModel ? (
-              <div className="flex flex-wrap items-center justify-between border-t border-slate-150/10 dark:border-slate-805/35 pt-3 mt-4 text-slate-400 select-none text-[11px]">
-                {/* NEXA MESSAGE ACTIONS (only Copy, React & More Action) */}
-                <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-y-2 gap-x-3 border-t border-slate-150/10 dark:border-slate-805/35 pt-3 mt-4 text-slate-400 select-none text-[11px]">
+                {/* NEXA MESSAGE ACTIONS (Copy, Audio, Feedback & More) */}
+                <div className="flex items-center gap-3.5">
                   <button
-                    onClick={() => handleCopy(msg.id, msg.content)}
+                    onClick={() => handleCopy(msg.id, parsedTldr.body || msg.content)}
                     className="flex items-center hover:text-[#C96A3D] cursor-pointer"
                     title="Copy to Clipboard"
                   >
@@ -990,7 +1066,7 @@ export function MessageList({
                       id={`more-actions-btn-${msg.id}`}
                     >
                       <MoreVertical className="w-4 h-4 text-slate-400 group-hover:text-[#C96A3D]" />
-                      <span className="font-medium">more action</span>
+                      <span className="font-medium whitespace-nowrap">more action</span>
                     </button>
 
                     <AnimatePresence>
@@ -1005,9 +1081,21 @@ export function MessageList({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 10 }}
                             transition={{ duration: 0.15, ease: "easeOut" }}
-                            className="absolute bottom-7 left-0 z-50 min-w-[130px] flex flex-col gap-1 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl text-left"
+                            className="absolute bottom-7 left-0 z-50 min-w-[148px] flex flex-col gap-1 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl text-left"
                             id={`more-actions-menu-${msg.id}`}
                           >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onAction("deepdive", msg.id);
+                                setShowMoreActionsId(null);
+                              }}
+                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Deep Dive</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => {
@@ -1086,6 +1174,93 @@ export function MessageList({
                     </AnimatePresence>
                   </div>
                 </div>
+
+                {/* One-Click Smart Answer Action Buttons */}
+                {!(isGenerating && idx === messages.length - 1) &&
+                  !isLoading &&
+                  msg.content &&
+                  msg.content.trim().length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {parsedTldr.tldrItems.length === 0 && msg.content.trim().length > 140 && (
+                        <button
+                          type="button"
+                          onClick={() => onAction("tldr", msg.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          title="Generate concise 3-bullet TL;DR summary"
+                        >
+                          <ListCollapse className="w-3 h-3" />
+                          <span>TL;DR</span>
+                        </button>
+                      )}
+
+                      {!msg.imageGeneration && !msg.videoGeneration && msg.content.trim().length > 40 && (
+                        <button
+                          type="button"
+                          onClick={() => onAction("visualize", msg.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          title="Turn this answer or table into a visual diagram/chart"
+                        >
+                          <Shapes className="w-3 h-3" />
+                          <span>Visualize</span>
+                        </button>
+                      )}
+
+                      {onOpenCanvas && !msg.quiz && !msg.factCheck && !msg.researchReport && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const blocks = parseMarkdownCodeBlocks(msg.content).filter(
+                              (b) => b.language !== null && b.code.trim().length > 0
+                            );
+                            if (blocks.length > 0) {
+                              const latest = blocks[blocks.length - 1];
+                              onOpenCanvas({
+                                messageId: msg.id,
+                                blockIndex: latest.blockIndex,
+                                code: latest.code,
+                                lang: latest.rawLanguage || latest.language!,
+                              });
+                            } else {
+                              onAction("canvas_msg", msg.id);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          title="Open and edit this answer in Canvas"
+                        >
+                          <PanelRightOpen className="w-3 h-3" />
+                          <span>Canvas</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onAction("remember", msg.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          rememberedMsgIds?.[msg.id]
+                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold"
+                            : "border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-slate-600 dark:text-slate-300 hover:text-[#C96A3D]"
+                        }`}
+                        title="Save key takeaway to persistent Cross-Chat Memory"
+                      >
+                        {rememberedMsgIds?.[msg.id] ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Brain className="w-3 h-3" />
+                        )}
+                        <span>{rememberedMsgIds?.[msg.id] ? "Saved" : "Remember"}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onAction("simplify", msg.id)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        title="Simplify this answer into plain, easy language"
+                      >
+                        <Wand2 className="w-3 h-3" />
+                        <span>Simplify</span>
+                      </button>
+                    </div>
+                  )}
               </div>
             ) : (
               // USER MESSAGE ACTIONS (completely outside of user message box/bubble)

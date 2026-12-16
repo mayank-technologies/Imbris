@@ -72,6 +72,9 @@ import {
   LibraryVideoItem,
   ImageFormatHint,
   VideoFormatHint,
+  MemoryCategory,
+  UserMemoryItem,
+  SmartToolbarPrefs,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -102,6 +105,8 @@ import { LibraryView } from "./components/LibraryView";
 import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { SpaceModal } from "./components/SpaceModal";
+import { SmartChatToolbar } from "./components/SmartChatToolbar";
+import { MemoryManagerModal } from "./components/MemoryManagerModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
@@ -114,6 +119,15 @@ import {
   saveChatSpaceBindings,
   buildSpaceContextPayload,
 } from "./utils/spaceStorage";
+import {
+  loadMemoriesForUser,
+  saveMemoriesForUser,
+  loadSmartToolbarPrefs,
+  saveSmartToolbarPrefs,
+  buildMemoryPayloadItems,
+  inferMemoryCategory,
+  extractMemoryDraftFromMessage,
+} from "./utils/memoryStorage";
 import {
   createEmptyLibraryState,
   loadLibraryForUser,
@@ -131,6 +145,7 @@ import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
 import {
   buildArtifactId,
   extractArtifactsFromMessages,
+  extractArtifactTitle,
   isAutoOpenableArtifact,
 } from "./utils/canvasArtifacts";
 
@@ -494,6 +509,21 @@ export default function App() {
   const [isSpaceModalOpen, setIsSpaceModalOpen] = useState(false);
   const [editingSpace, setEditingSpace] = useState<ProjectSpace | null>(null);
   const [showPlusSpacePicker, setShowPlusSpacePicker] = useState(false);
+  const [memories, setMemories] = useState<UserMemoryItem[]>([]);
+  const memoriesRef = useRef<UserMemoryItem[]>([]);
+  const [smartToolbarPrefs, setSmartToolbarPrefs] = useState<SmartToolbarPrefs>({
+    autoTldr: false,
+    compareTable: false,
+    visualAnswer: false,
+  });
+  const smartToolbarPrefsRef = useRef<SmartToolbarPrefs>({
+    autoTldr: false,
+    compareTable: false,
+    visualAnswer: false,
+  });
+  const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
+  const [rememberedMsgIds, setRememberedMsgIds] = useState<Record<string, boolean>>({});
+  const [customCanvasArtifacts, setCustomCanvasArtifacts] = useState<CanvasArtifact[]>([]);
   const [unlockedBadgesToast, setUnlockedBadgesToast] = useState<{ id: string; title: string; description: string; pointsAwarded: number } | null>(null);
 
   // Secure hardware & assets permissions state
@@ -1589,6 +1619,12 @@ export default function App() {
       spacesRef.current = loadedSpaces;
       const loadedBindings = loadChatSpaceBindings(currentUid);
       spaceBindingsRef.current = loadedBindings;
+      const loadedMemories = loadMemoriesForUser(currentUid);
+      setMemories(loadedMemories);
+      memoriesRef.current = loadedMemories;
+      const loadedSmartPrefs = loadSmartToolbarPrefs(currentUid);
+      setSmartToolbarPrefs(loadedSmartPrefs);
+      smartToolbarPrefsRef.current = loadedSmartPrefs;
 
       // Hydrate deleted chats from local storage so Recycle Bin is immediately populated
       const cachedDeleted = safeStorage.getItem(`nexa_deleted_sessions_${currentUid}`) || safeStorage.getItem("nexa_deleted_sessions_guest");
@@ -1953,6 +1989,12 @@ export default function App() {
       spacesRef.current = loadedGuestSpaces;
       const loadedGuestBindings = loadChatSpaceBindings("guest@nexa.ai");
       spaceBindingsRef.current = loadedGuestBindings;
+      const loadedGuestMemories = loadMemoriesForUser("guest@nexa.ai");
+      setMemories(loadedGuestMemories);
+      memoriesRef.current = loadedGuestMemories;
+      const loadedGuestSmartPrefs = loadSmartToolbarPrefs("guest@nexa.ai");
+      setSmartToolbarPrefs(loadedGuestSmartPrefs);
+      smartToolbarPrefsRef.current = loadedGuestSmartPrefs;
       
       // Load guest sessions
       let loadedSessions: ChatSession[] = [];
@@ -2407,15 +2449,26 @@ export default function App() {
   const prevBusyForCanvasRef = useRef(false);
   const autoOpenedMsgIdsRef = useRef<Set<string>>(new Set());
 
-  const canvasArtifacts = useMemo(
-    () =>
-      extractArtifactsFromMessages(
-        activeSession.id,
-        activeSession.messages || [],
-        canvasDrafts
-      ),
-    [activeSession.id, activeSession.messages, canvasDrafts]
-  );
+  const canvasArtifacts = useMemo(() => {
+    const extracted = extractArtifactsFromMessages(
+      activeSession.id,
+      activeSession.messages || [],
+      canvasDrafts
+    );
+    const extras = customCanvasArtifacts
+      .filter((a) => a.sessionId === activeSession.id)
+      .map((a) => ({
+        ...a,
+        code: typeof canvasDrafts[a.id] === "string" ? canvasDrafts[a.id] : a.code,
+      }));
+    const merged = [...extracted];
+    for (const extra of extras) {
+      if (!merged.some((item) => item.id === extra.id)) {
+        merged.push(extra);
+      }
+    }
+    return merged;
+  }, [activeSession.id, activeSession.messages, canvasDrafts, customCanvasArtifacts]);
 
   const activeCanvasArtifact = useMemo(() => {
     if (canvasArtifacts.length === 0) return null;
@@ -2508,6 +2561,143 @@ export default function App() {
       setIsCanvasOpen(true);
     }
   }, [isCanvasOpen, canvasArtifacts, activeCanvasArtifactId]);
+
+  const getMemoryStorageUid = useCallback(() => {
+    return user && !user.isGuest && user.uid ? user.uid : "guest@nexa.ai";
+  }, [user]);
+
+  const handleAddMemory = useCallback(
+    (content: string, category: MemoryCategory, source: "manual" | "chat" = "manual") => {
+      const trimmed = content.trim();
+      if (!trimmed) return;
+      const nowIso = new Date().toISOString();
+      const uid = getMemoryStorageUid();
+      const newItem: UserMemoryItem = {
+        id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        content: trimmed.slice(0, 320),
+        category,
+        enabled: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        source,
+      };
+      setMemories((prev) => {
+        if (prev.some((m) => m.content.toLowerCase() === newItem.content.toLowerCase())) {
+          return prev;
+        }
+        const next = [newItem, ...prev];
+        memoriesRef.current = next;
+        saveMemoriesForUser(uid, next);
+        return next;
+      });
+    },
+    [getMemoryStorageUid]
+  );
+
+  const handleUpdateMemory = useCallback(
+    (id: string, patch: Partial<UserMemoryItem>) => {
+      const uid = getMemoryStorageUid();
+      setMemories((prev) => {
+        const next = prev.map((m) => (m.id === id ? { ...m, ...patch } : m));
+        memoriesRef.current = next;
+        saveMemoriesForUser(uid, next);
+        return next;
+      });
+    },
+    [getMemoryStorageUid]
+  );
+
+  const handleDeleteMemory = useCallback(
+    (id: string) => {
+      const uid = getMemoryStorageUid();
+      setMemories((prev) => {
+        const next = prev.filter((m) => m.id !== id);
+        memoriesRef.current = next;
+        saveMemoriesForUser(uid, next);
+        return next;
+      });
+    },
+    [getMemoryStorageUid]
+  );
+
+  const handleToggleSmartPref = useCallback(
+    (key: keyof SmartToolbarPrefs) => {
+      const uid = getMemoryStorageUid();
+      setSmartToolbarPrefs((prev) => {
+        const next = { ...prev, [key]: !prev[key] };
+        smartToolbarPrefsRef.current = next;
+        saveSmartToolbarPrefs(uid, next);
+        return next;
+      });
+    },
+    [getMemoryStorageUid]
+  );
+
+  const handleOpenMessageInCanvas = useCallback(
+    (msg: Message) => {
+      const cleanBody = (msg.content || "").replace(/\[\/?TLDR\]/gi, "").trim();
+      if (!cleanBody) return;
+      const artifactId = `msg-canvas-${msg.id}`;
+      const title = extractArtifactTitle(cleanBody, "markdown", 1);
+      const artifact: CanvasArtifact = {
+        id: artifactId,
+        sessionId: activeSession.id,
+        messageId: msg.id,
+        blockIndex: 0,
+        version: canvasArtifacts.length + 1,
+        title: title === "Markdown Preview 1" ? "Imbris Answer Workspace" : title,
+        language: "markdown",
+        rawLanguage: "markdown",
+        originalCode: cleanBody,
+        code: cleanBody,
+        createdAt: msg.timestamp || new Date().toISOString(),
+      };
+      setCustomCanvasArtifacts((prev) => {
+        const filtered = prev.filter((item) => item.id !== artifactId);
+        return [...filtered, artifact];
+      });
+      setActiveCanvasArtifactId(artifactId);
+      setIsCanvasOpen(true);
+    },
+    [activeSession.id, canvasArtifacts.length]
+  );
+
+  const handleQuickToolbarCanvas = useCallback(() => {
+    if (isCanvasOpen) {
+      setIsCanvasOpen(false);
+      setIsCanvasExpanded(false);
+      return;
+    }
+    if (canvasArtifacts.length > 0) {
+      const targetId =
+        activeCanvasArtifactId && canvasArtifacts.some((a) => a.id === activeCanvasArtifactId)
+          ? activeCanvasArtifactId
+          : canvasArtifacts[canvasArtifacts.length - 1].id;
+      setActiveCanvasArtifactId(targetId);
+      setIsCanvasOpen(true);
+      return;
+    }
+    const latestAssistant = [...(activeSession.messages || [])]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.content?.trim());
+    if (latestAssistant) {
+      handleOpenMessageInCanvas(latestAssistant);
+      return;
+    }
+    handleToggleSmartPref("visualAnswer");
+    setCustomToast({
+      title: "Visual & Canvas Ready",
+      message: "Visual Answer mode enabled — describe any UI, chart, or diagram to open live Canvas.",
+      type: "info",
+    });
+  }, [
+    isCanvasOpen,
+    canvasArtifacts,
+    activeCanvasArtifactId,
+    activeSession.messages,
+    handleOpenMessageInCanvas,
+    handleToggleSmartPref,
+  ]);
 
   // Auto-repair activeSessionId if out of sync with sessions list
   useEffect(() => {
@@ -4180,6 +4370,8 @@ export default function App() {
         spaceContext: spaceContextPayload,
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
+        memoryItems: buildMemoryPayloadItems(memoriesRef.current),
+        smartModes: smartToolbarPrefsRef.current,
       };
 
       const chatHeaders1 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -4538,6 +4730,49 @@ export default function App() {
           updatedAt: new Date().toISOString()
         });
       }
+    } else if (action === "remember") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg || !targetMsg.content) return;
+      const draft = extractMemoryDraftFromMessage(targetMsg.content);
+      if (!draft) return;
+      handleAddMemory(draft, inferMemoryCategory(draft), "chat");
+      setRememberedMsgIds((prev) => ({ ...prev, [msgId]: true }));
+      setUndoToast({
+        message: "Saved takeaway to Cross-Chat Memory.",
+        actionLabel: "Manage",
+        action: () => setIsMemoryModalOpen(true),
+      });
+    } else if (action === "canvas_msg") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg) return;
+      handleOpenMessageInCanvas(targetMsg);
+    } else if (action === "visualize") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg || !targetMsg.content) return;
+      const cleanBody = targetMsg.content.replace(/\[\/?TLDR\]/gi, "").trim().slice(0, 1800);
+      const visualPrompt = `Convert this answer into a clean visual diagram, flowchart, or chart:\n\n${cleanBody}`;
+      handleChatSubmit(visualPrompt, undefined, "image", "diagram_chart");
+    } else if (action === "tldr") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg || !targetMsg.content) return;
+      const snippet = targetMsg.content.replace(/\[\/?TLDR\]/gi, "").trim().slice(0, 2400);
+      handleChatSubmit(
+        `Give me a crisp [TLDR] 3-bullet summary (wrapped in [TLDR]...[/TLDR] tags) followed by the next practical action step for this response:\n\n${snippet}`
+      );
+    } else if (action === "simplify") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg || !targetMsg.content) return;
+      const snippet = targetMsg.content.replace(/\[\/?TLDR\]/gi, "").trim().slice(0, 2400);
+      handleChatSubmit(
+        `Simplify this response into plain, beginner-friendly language with one concrete everyday example:\n\n${snippet}`
+      );
+    } else if (action === "deepdive") {
+      const targetMsg = activeSession.messages.find((m) => m.id === msgId);
+      if (!targetMsg || !targetMsg.content) return;
+      const snippet = targetMsg.content.replace(/\[\/?TLDR\]/gi, "").trim().slice(0, 2400);
+      handleChatSubmit(
+        `Provide a deeper technical and practical breakdown of this response, covering edge cases, trade-offs, and implementation details:\n\n${snippet}`
+      );
     }
   };
 
@@ -4651,6 +4886,8 @@ export default function App() {
         spaceContext: spaceContextPayload,
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
+        memoryItems: buildMemoryPayloadItems(memoriesRef.current),
+        smartModes: smartToolbarPrefsRef.current,
       };
 
       const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -5188,10 +5425,17 @@ export default function App() {
   };
 
   // Submit Main Chat Trigger
-  const handleChatSubmit = async (customPrompt?: string, customAttachment?: any) => {
+  const handleChatSubmit = async (
+    customPrompt?: string,
+    customAttachment?: any,
+    modeOverride?: ChatSession["mode"],
+    imageHintOverride?: ImageFormatHint
+  ) => {
     if (isLoadingRef.current || isGeneratingRef.current) return;
     const tClick = performance.now(); // 1. CLICK
 
+    const effectiveMode = modeOverride || activeMode;
+    const effectiveImageHint = imageHintOverride || imageFormatHint;
     const promptToSend = customPrompt || inputPrompt;
     if (!promptToSend.trim() && !customAttachment) return;
 
@@ -5232,7 +5476,7 @@ export default function App() {
         updatedAt: timestamp,
         messages: [newUserMsg],
         isPinned: false,
-        mode: activeMode || "general",
+        mode: effectiveMode || "general",
         spaceId: fallbackSpaceId,
         userEmail: user && !user.isGuest ? user.email || "" : undefined,
       };
@@ -5336,11 +5580,11 @@ export default function App() {
       const otherSessionsPayload = buildOtherSessionsContext(sessions, targetChatId, user);
 
       const wantsStream =
-        activeMode !== "research" &&
-        activeMode !== "quiz" &&
-        activeMode !== "factcheck" &&
-        activeMode !== "video" &&
-        activeMode !== "image";
+        effectiveMode !== "research" &&
+        effectiveMode !== "quiz" &&
+        effectiveMode !== "factcheck" &&
+        effectiveMode !== "video" &&
+        effectiveMode !== "image";
 
       const chatSpaceObj = updatedParentChat.spaceId
         ? spacesRef.current.find((sp) => sp.id === updatedParentChat.spaceId)
@@ -5349,20 +5593,22 @@ export default function App() {
 
       const payload = {
         messages: feedMessages,
-        mode: activeMode,
+        mode: effectiveMode,
         selectedEngineId: currentSession?.selectedEngineId || undefined,
         requestedProvider: "auto",
         stream: wantsStream,
         explainLikeIm10: explainLikeIm10,
         writingStyle: writingStyle,
-        quizTopic: activeMode === "quiz" ? quizTopic : "",
+        quizTopic: effectiveMode === "quiz" ? quizTopic : "",
         quizDifficulty: quizDifficulty,
         personalizationContext: settings.personalizationNotes,
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
-        imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
-        videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
+        imageFormatHint: effectiveMode === "image" ? effectiveImageHint : undefined,
+        videoFormatHint: effectiveMode === "video" ? videoFormatHint : undefined,
+        memoryItems: buildMemoryPayloadItems(memoriesRef.current),
+        smartModes: smartToolbarPrefsRef.current,
       };
 
       // 3. IMMEDIATELY start AI API request without waiting for database operations
@@ -6205,6 +6451,7 @@ export default function App() {
                       handleUpdateMessageImage(activeSession.id, msgId, patch)
                     }
                     libraryImages={libraryState.images}
+                    rememberedMsgIds={rememberedMsgIds}
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />
@@ -6455,6 +6702,18 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            <SmartChatToolbar
+              prefs={smartToolbarPrefs}
+              onTogglePref={handleToggleSmartPref}
+              activeMemoryCount={memories.filter((m) => m.enabled).length}
+              totalMemoryCount={memories.length}
+              onOpenMemoryModal={() => setIsMemoryModalOpen(true)}
+              canvasArtifactCount={canvasArtifacts.length}
+              isCanvasOpen={isCanvasOpen}
+              onQuickCanvas={handleQuickToolbarCanvas}
+              disabled={isSharedSession && sharedRole === "viewer"}
+            />
 
             {/* Text input controller box */}
             <form
@@ -7293,6 +7552,30 @@ export default function App() {
         }}
         onSave={handleSaveSpace}
         onDelete={handleDeleteSpace}
+      />
+
+      <MemoryManagerModal
+        isOpen={isMemoryModalOpen}
+        onClose={() => setIsMemoryModalOpen(false)}
+        memories={memories}
+        onAddMemory={handleAddMemory}
+        onUpdateMemory={handleUpdateMemory}
+        onDeleteMemory={handleDeleteMemory}
+        legacyPersonalizationNotes={settings.personalizationNotes}
+        onImportLegacyNotes={() => {
+          if (settings.personalizationNotes?.trim()) {
+            handleAddMemory(
+              settings.personalizationNotes.trim(),
+              inferMemoryCategory(settings.personalizationNotes),
+              "manual"
+            );
+            setCustomToast({
+              title: "Notes Imported",
+              message: "Your settings notes are now saved in Cross-Chat Memory.",
+              type: "success",
+            });
+          }
+        }}
       />
 
       {/* Premium Waitlist Modal */}

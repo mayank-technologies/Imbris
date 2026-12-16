@@ -27,6 +27,15 @@ export interface BuildInstructionOptions {
       content: string;
     }>;
   };
+  memoryItems?: Array<{
+    content: string;
+    category?: string;
+  }>;
+  smartModes?: {
+    autoTldr?: boolean;
+    compareTable?: boolean;
+    visualAnswer?: boolean;
+  };
 }
 
 /**
@@ -71,7 +80,7 @@ REASONING, CRITICAL THINKING & ACCURACY:
 
 CONTEXT, MEMORY & ATTACHMENTS:
 - Use active conversation history accurately across follow-up turns; never ask the user to repeat information already provided in earlier turns or attachments.
-- Respect context boundaries and never claim permanent cross-session memory beyond explicit preferences or provided conversation context.
+- Respect context boundaries and never claim permanent cross-session memory beyond the Active Cross-Chat User Memory, explicit preferences, or provided conversation context.
 - Inspect provided images, PDFs, text files, and server-fetched URL content faithfully. Never pretend to have read an attachment or link that failed to process, is unreadable/binary, or was not provided—state what could not be read and how the user can share it (e.g., paste text or upload PDF/TXT).
 
 CODING & TECHNICAL CRAFT:
@@ -229,8 +238,61 @@ CODING & TECHNICAL CRAFT:
     sections.push(spaceParts.join("\n\n"));
   }
 
+  if (opts.memoryItems && opts.memoryItems.length > 0) {
+    const formattedMemories = opts.memoryItems
+      .filter((m) => m && typeof m.content === "string" && m.content.trim().length > 0)
+      .map((m) => `- [${(m.category || "rule").toUpperCase()}] ${m.content.trim()}`)
+      .join("\n");
+    if (formattedMemories) {
+      sections.push(
+        `ACTIVE CROSS-CHAT USER MEMORY (apply seamlessly whenever relevant without repeatedly announcing you remembered):\n${formattedMemories}`
+      );
+    }
+  }
+
   if (opts.personalizationContext && opts.personalizationContext.trim()) {
     sections.push(`USER PREFERENCES:\n${opts.personalizationContext.trim()}`);
+  }
+
+  const isStandardProseMode =
+    !opts.isQuizRequest &&
+    !opts.isFactCheckRequest &&
+    opts.mode !== "research" &&
+    opts.mode !== "image" &&
+    opts.mode !== "video";
+
+  if (isStandardProseMode && opts.smartModes) {
+    const smartRules: string[] = [];
+
+    if (opts.smartModes.autoTldr) {
+      smartRules.push(
+        `AUTO TL;DR SUMMARY (ENABLED):
+- Always start your response with an exact [TLDR] ... [/TLDR] block on the very first lines, containing 2 to 3 crisp, scannable bullet points (- ...) summarizing the direct answer, verdict, or key action items in the user's language.
+- Place [/TLDR] cleanly on its own line, then write the full structured explanation below it without repeating the exact same sentences verbatim.`
+      );
+    }
+
+    if (opts.smartModes.compareTable) {
+      smartRules.push(
+        `STRUCTURED COMPARISON TABLES (ENABLED):
+- Prioritize clear, well-aligned Markdown comparison tables (| Feature / Criterion | Option A | Option B | ... |) whenever evaluating choices, tools, workflows, pros vs. cons, plans, metrics, or multi-step trade-offs.
+- Populate cells with concrete, scannable facts or concise verdicts rather than vague single-word checkmarks, and end with a concise "Best Fit / Recommendation" takeaway.`
+      );
+    }
+
+    if (opts.smartModes.visualAnswer) {
+      smartRules.push(
+        `VISUAL ANSWER & CANVAS MODE (ENABLED):
+- Enhance your explanation with a clean, self-contained visual artifact block whenever the topic involves architecture, workflows, step-by-step logic, timelines, concepts, or UI:
+  • Use a \`\`\`mermaid block (flowchart, sequenceDiagram, mindmap, pie, or timeline) with clean node labels for processes, systems, or mental models; OR
+  • Use a crisp \`\`\`svg diagram/infographic or self-contained \`\`\`html interactive visual card when presenting UI, comparisons, or data cards.
+- Keep the surrounding text concise so the visual diagram and live Canvas preview carry the clarity.`
+      );
+    }
+
+    if (smartRules.length > 0) {
+      sections.push(smartRules.join("\n\n"));
+    }
   }
 
   if (opts.otherSessions && opts.otherSessions.length > 0) {
