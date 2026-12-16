@@ -17,6 +17,7 @@ import type {
   ImageCanvasEffects,
   ImageGenerationAspectRatio,
   ImageGenerationSpec,
+  ImageFormatHint,
   ImageParticleStyle,
   ImageRenderKind,
 } from "../src/types.js";
@@ -100,9 +101,9 @@ export function detectImageGenerationIntent(prompt: string, explicitMode?: strin
     return false;
   }
 
-  // Explicit code-to-image modes in general chat
+  // Explicit code-to-image & text-to-image conversion prompts in general chat
   if (
-    /\b(code to image|code-to-image|text to image|text-to-image|ray\.so|codesnap|carbon\s+(?:code|snippet|style)|code\s+(?:screenshot|card)|html\s+to\s+image|render\s+(?:this\s+)?(?:svg|html|mermaid)|mermaid\s+diagram)\b/i.test(
+    /\b(code to image|code-to-image|text to image|text-to-image|text\s*(?:se|ko)\s*(?:code\s*(?:and|&|me|to)?\s*)?image|convert\s+(?:this\s+)?text\s+(?:into|to)\s+(?:code\s*(?:and|&)?\s*)?(?:an?\s+)?(?:image|diagram|flowchart|chart|card|svg)|ray\.so|codesnap|carbon\s+(?:code|snippet|style)|code\s+(?:screenshot|card)|html\s+to\s+image|render\s+(?:this\s+)?(?:svg|html|mermaid)|mermaid\s+diagram)\b/i.test(
       lower
     )
   ) {
@@ -160,7 +161,19 @@ export function isRawSvgInput(text: string): boolean {
   return /```svg\b/i.test(clean) || /^\s*<svg[\s>]/i.test(clean);
 }
 
-export function classifyImageRenderKind(prompt: string): ImageRenderKind {
+export function classifyImageRenderKind(
+  prompt: string,
+  imageFormatHint?: ImageFormatHint
+): ImageRenderKind {
+  if (
+    imageFormatHint === "code_card" ||
+    imageFormatHint === "diagram_chart" ||
+    imageFormatHint === "html_card" ||
+    imageFormatHint === "svg_art"
+  ) {
+    return imageFormatHint;
+  }
+
   const clean = (prompt || "").trim();
   const lower = clean.toLowerCase();
 
@@ -882,11 +895,12 @@ export function sanitizeImageGenerationSpec(
 
 export async function generateCodeToImageWithAI(params: {
   prompt: string;
+  imageFormatHint?: ImageFormatHint;
   spaceInstructionContext?: string;
   signal?: AbortSignal;
 }) {
   const prompt = (params.prompt || "").trim();
-  const kind = classifyImageRenderKind(prompt);
+  const kind = classifyImageRenderKind(prompt, params.imageFormatHint);
 
   // Fast direct path when user pasted raw SVG markup
   if (isRawSvgInput(prompt)) {
@@ -1292,26 +1306,38 @@ export async function generateCodeToImageWithAI(params: {
             }))
           : fb.htmlCard!.items;
 
-      const htmlCode = `<section class="ui-card">
-  <span>${typeof parsed.eyebrow === "string" ? parsed.eyebrow : "UI Showcase"}</span>
+      const accentColor = sanitizeHexColor(parsed.accentColor, fb.htmlCard!.accentColor);
+      const backgroundColor = sanitizeHexColor(parsed.backgroundColor, fb.htmlCard!.backgroundColor);
+      const surfaceColor = sanitizeHexColor(parsed.surfaceColor, fb.htmlCard!.surfaceColor);
+      const textColor = sanitizeHexColor(parsed.textColor, fb.htmlCard!.textColor);
+      const eyebrow = typeof parsed.eyebrow === "string" ? parsed.eyebrow.slice(0, 36) : fb.htmlCard!.eyebrow || "UI Showcase";
+      const ctaText = typeof parsed.ctaText === "string" ? parsed.ctaText.slice(0, 28) : fb.htmlCard!.ctaText || "Get Started";
+
+      const htmlCode = `<style>
+  .ui-card { background: ${surfaceColor}; color: ${textColor}; border-radius: 24px; padding: 40px; }
+  .ui-card .eyebrow { color: ${accentColor}; font-weight: 600; font-size: 14px; }
+  .ui-card button { background: ${accentColor}; color: #ffffff; border-radius: 12px; padding: 12px 24px; }
+</style>
+<section class="ui-card" data-bg="${backgroundColor}">
+  <span class="eyebrow">${eyebrow}</span>
   <h1>${heading}</h1>
   <p>${subheading}</p>
   <ul>
     ${items.map((it) => `<li><strong>${it.label}:</strong> ${it.value}</li>`).join("\n    ")}
   </ul>
-  <button>${typeof parsed.ctaText === "string" ? parsed.ctaText : "Get Started"}</button>
+  <button>${ctaText}</button>
 </section>`;
 
       const htmlCard: HtmlCardConfig = {
         htmlCode,
         heading,
         subheading,
-        eyebrow: typeof parsed.eyebrow === "string" ? parsed.eyebrow.slice(0, 36) : fb.htmlCard!.eyebrow,
-        ctaText: typeof parsed.ctaText === "string" ? parsed.ctaText.slice(0, 28) : fb.htmlCard!.ctaText,
-        accentColor: sanitizeHexColor(parsed.accentColor, fb.htmlCard!.accentColor),
-        backgroundColor: sanitizeHexColor(parsed.backgroundColor, fb.htmlCard!.backgroundColor),
-        surfaceColor: sanitizeHexColor(parsed.surfaceColor, fb.htmlCard!.surfaceColor),
-        textColor: sanitizeHexColor(parsed.textColor, fb.htmlCard!.textColor),
+        eyebrow,
+        ctaText,
+        accentColor,
+        backgroundColor,
+        surfaceColor,
+        textColor,
         items,
       };
 

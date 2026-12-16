@@ -309,6 +309,7 @@ export interface VideoStoryboardSpec {
   atmosphere: VideoAtmosphereFx;
   colorGrade: "warm_cinema" | "moonlit_teal" | "neon_dusk" | "golden_hour" | "vivid_anime";
   beats: StoryboardBeat[];
+  programmaticCode?: string;
 }
 
 export interface ImageMotionKeyframe {
@@ -358,6 +359,10 @@ export type ImageGenerationAspectRatio = "1:1" | "16:9" | "4:3" | "3:4";
 export type ImageParticleStyle = "stars" | "dust" | "embers" | "bokeh" | "rain" | "none";
 
 export type ImageRenderKind = "code_card" | "diagram_chart" | "html_card" | "svg_art";
+
+export type ImageFormatHint = "auto" | ImageRenderKind;
+
+export type VideoFormatHint = "auto" | "code_walkthrough" | "template_motion" | "storyboard";
 
 export type CodeCardTheme = "sunset" | "midnight" | "ocean" | "forest" | "mono";
 

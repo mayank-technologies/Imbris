@@ -11,9 +11,12 @@ import {
 } from "../server/programmaticVideoBuilder.js";
 import {
   classifyImageRenderKind,
+  detectImageGenerationIntent,
   parseMermaidFlowchart,
   sanitizeHtmlMarkup,
 } from "../server/imageCodeBuilder.js";
+import { detectVideoGenerationIntent } from "../server/videoSceneBuilder.js";
+import { sanitizeStoryboardSpec } from "../server/videoStoryboardBuilder.js";
 import { handleChatRequest } from "../server/chatService.js";
 import { createEmptyLibraryState, hydrateLibraryFromSessions } from "../src/utils/libraryStorage.js";
 import type { ChatSession } from "../src/types.js";
@@ -36,7 +39,25 @@ assert.equal(
   classifyVideoSubMode("Two cats fighting under moonlight", false),
   "storyboard"
 );
-console.log("✅ [PASS] classifyVideoSubMode routes all 4 video engines accurately");
+assert.equal(
+  classifyVideoSubMode("Plain text topic", false, "code_walkthrough"),
+  "code_walkthrough"
+);
+assert.equal(
+  classifyVideoSubMode("Plain text topic", false, "template_motion"),
+  "template_motion"
+);
+assert.equal(
+  detectVideoGenerationIntent("text se video banao for binary search", "general", false),
+  true
+);
+assert.equal(
+  detectImageGenerationIntent("text ko code me convert karke image banao", "general"),
+  true
+);
+const sbSpec = sanitizeStoryboardSpec({}, "Futuristic rover exploring neon city");
+assert.ok(typeof sbSpec.programmaticCode === "string" && sbSpec.programmaticCode.includes("export const StoryboardConfig"));
+console.log("✅ [PASS] classifyVideoSubMode, format hints, intent routing & storyboard code work");
 
 // 2. Programmatic Video Spec Sanitizers
 const tplSpec = sanitizeTemplateVideoSpec(
@@ -98,7 +119,15 @@ assert.equal(parsedMermaid.edges[0].label, "HTTPS");
 const cleanHtml = sanitizeHtmlMarkup('<div onclick="evil()"><h1>Hi</h1><script>alert(1)</script></div>');
 assert.ok(!cleanHtml.includes("<script"));
 assert.ok(!cleanHtml.includes("onclick"));
-console.log("✅ [PASS] Image multi-engine routing, Mermaid parser & HTML sanitizer work");
+assert.equal(
+  classifyImageRenderKind("Plain text topic", "html_card"),
+  "html_card"
+);
+assert.equal(
+  classifyImageRenderKind("Plain text topic", "diagram_chart"),
+  "diagram_chart"
+);
+console.log("✅ [PASS] Image multi-engine routing, format hints, Mermaid parser & HTML sanitizer work");
 
 // 4. End-to-end chatService dispatch for code_card & template_motion
 const codeCardRes = await handleChatRequest({

@@ -70,6 +70,8 @@ import {
   MediaLibraryState,
   LibraryImageItem,
   LibraryVideoItem,
+  ImageFormatHint,
+  VideoFormatHint,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -366,6 +368,8 @@ export default function App() {
   }, [showSplash]);
 
   const [activeMode, setActiveMode] = useState<ChatSession["mode"]>("general");
+  const [imageFormatHint, setImageFormatHint] = useState<ImageFormatHint>("auto");
+  const [videoFormatHint, setVideoFormatHint] = useState<VideoFormatHint>("auto");
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
@@ -4174,6 +4178,8 @@ export default function App() {
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
+        imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
+        videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
       };
 
       const chatHeaders1 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -4643,6 +4649,8 @@ export default function App() {
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
+        imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
+        videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
       };
 
       const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
@@ -5353,6 +5361,8 @@ export default function App() {
         turboMode: settings.turboMode !== false,
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
+        imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
+        videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
       };
 
       // 3. IMMEDIATELY start AI API request without waiting for database operations
@@ -6315,34 +6325,134 @@ export default function App() {
             <MobilePWAInstallBanner />
 
             {activeMode === "video" && (
-              <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
-                <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
-                  <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                  <span>Code-to-Video studio (Programmatic JSON, Code Walkthrough, AI Storyboard)</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveMode("general")}
-                  className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Turn off
-                </button>
+              <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      Text to Code to Video
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                      Converts text into scene code &amp; renders 8s HD MP4
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("general")}
+                    className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Turn off
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(
+                      [
+                        { id: "auto", label: "Auto" },
+                        { id: "code_walkthrough", label: "Code Walkthrough" },
+                        { id: "template_motion", label: "Motion Template" },
+                        { id: "storyboard", label: "Scene / Storyboard" },
+                      ] as Array<{ id: VideoFormatHint; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setVideoFormatHint(opt.id)}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          videoFormatHint === opt.id
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: "Python Fibonacci Reel", text: "Convert this topic into Python code and animate a walkthrough video: Fibonacci sequence" },
+                      { label: "SaaS Stats Video", text: "Create a kinetic stats product launch video for Imbris AI Studio showing 3x Faster and 100% Free" },
+                      { label: "Neon Rover Scene", text: "Create an 8s animated video of a futuristic rover exploring a neon city at night" },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setInputPrompt(preset.text)}
+                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
             {activeMode === "image" && (
-              <div className="mb-2 px-3 py-1.5 rounded-xl border border-[#C96A3D]/30 bg-[#C96A3D]/8 flex items-center justify-between gap-2 text-[11px]">
-                <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
-                  <Image className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
-                  <span>Code-to-Image studio (Code Cards, Mermaid/Charts, HTML/SVG)</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveMode("general")}
-                  className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Turn off
-                </button>
+              <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Image className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      Text to Code to Image
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                      Converts text into code &amp; exports PNG, JPEG &amp; SVG
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("general")}
+                    className="text-[11px] font-semibold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Turn off
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(
+                      [
+                        { id: "auto", label: "Auto" },
+                        { id: "code_card", label: "Code Card" },
+                        { id: "diagram_chart", label: "Diagram / Chart" },
+                        { id: "html_card", label: "HTML / UI Card" },
+                        { id: "svg_art", label: "SVG Vector Art" },
+                      ] as Array<{ id: ImageFormatHint; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setImageFormatHint(opt.id)}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          imageFormatHint === opt.id
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: "Auth Flowchart", text: "Turn this text into a Mermaid flowchart: User Login -> JWT Check -> Session -> Dashboard" },
+                      { label: "Sales Bar Chart", text: "Create a bar chart of Q1-Q4 growth: Q1 140, Q2 215, Q3 290, Q4 385" },
+                      { label: "Pricing UI Card", text: "Design an HTML pricing UI card for Imbris Pro at $19/month with 3 features" },
+                      { label: "Code Snippet Card", text: "Write a clean TypeScript debounce function and turn it into a sunset code snippet card" },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setInputPrompt(preset.text)}
+                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 

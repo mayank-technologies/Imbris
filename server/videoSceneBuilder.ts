@@ -115,7 +115,7 @@ export function detectVideoGenerationIntent(
   }
 
   return (
-    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render)\s+(?:a|an|me)?\s*(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+|ai\s+|programmatic\s+|template\s+|code\s+walkthrough\s+)?video|code\s+walkthrough\s*(?:video|reel)|json\s+to\s+video|code\s+to\s+video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
+    /\b(video\s*(?:banao|banado|bana\s*do|bana\s*de|create|generate|make|render)|(?:ek|a|an|me|8\s*sec(?:ond)?)\s*(?:3d\s+)?video\s*(?:banao|banado|bana\s*do|of|for|about|showing)?|(?:generate|create|make|render|convert|turn)\s+(?:a|an|me|this\s+text(?:\s+into|\s+to)?\s+)?(?:\d+\s*s(?:ec(?:ond)?)?\s+)?(?:3d\s+|animated\s+|ai\s+|programmatic\s+|template\s+|code\s+walkthrough\s+)?video|text\s*(?:to|se)\s*(?:code\s*(?:and|&|to|se)\s*)?video|code\s+walkthrough\s*(?:video|reel)|json\s+to\s+video|code\s+to\s+video|ki\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|ka\s+(?:[\w]+\s+)?video\s*(?:banao|banado|bana\s*do)?|8\s*(?:sec|second)s?\s*(?:ka|ki)?\s*video)\b/i.test(
       text
     ) ||
     /(?:वीडियो\s*(?:बनाओ|बना\s*दो|जनरेट))/.test(text)

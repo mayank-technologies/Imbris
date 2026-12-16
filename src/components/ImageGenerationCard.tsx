@@ -27,6 +27,7 @@ import {
   downloadGeneratedImageAsset,
   renderCodeToImageAssets,
 } from "../utils/imageCodeRenderer";
+import { CODE_THEMES, tokenizeCodeLine } from "../utils/codeSyntaxHighlighter";
 import { copyToClipboard } from "../utils/storage";
 
 const renderedImageCache = new Map<
@@ -134,6 +135,9 @@ export function ImageGenerationCard({
   const [draftDiagramKind, setDraftDiagramKind] = useState<DiagramChartKind>(
     imageGeneration.spec.diagramChart?.kind || "flowchart"
   );
+  const [draftDiagramTitle, setDraftDiagramTitle] = useState<string>(
+    imageGeneration.spec.diagramChart?.title || imageGeneration.spec.title || ""
+  );
   const [draftDiagramSource, setDraftDiagramSource] = useState<string>(
     imageGeneration.spec.diagramChart?.mermaidSource ||
       JSON.stringify(imageGeneration.spec.diagramChart?.dataPoints || [], null, 2)
@@ -146,6 +150,9 @@ export function ImageGenerationCard({
   );
   const [draftHtmlAccent, setDraftHtmlAccent] = useState<string>(
     imageGeneration.spec.htmlCard?.accentColor || "#C96A3D"
+  );
+  const [draftHtmlCode, setDraftHtmlCode] = useState<string>(
+    imageGeneration.spec.htmlCard?.htmlCode || ""
   );
   const [draftSvgSource, setDraftSvgSource] = useState<string>(
     imageGeneration.spec.svgCode || ""
@@ -251,12 +258,15 @@ export function ImageGenerationCard({
     } else if (kind === "diagram_chart" && activeSpec.diagramChart) {
       if (draftDiagramKind === "flowchart") {
         const parsed = parseSimpleMermaidClient(draftDiagramSource);
+        const nextTitle = draftDiagramTitle.trim() || activeSpec.diagramChart.title;
         nextSpec = {
           ...activeSpec,
+          title: nextTitle,
           sourceCodePreview: draftDiagramSource,
           diagramChart: {
             ...activeSpec.diagramChart,
             kind: "flowchart",
+            title: nextTitle,
             direction: parsed.direction,
             mermaidSource: draftDiagramSource,
             nodes: parsed.nodes.length > 0 ? parsed.nodes : activeSpec.diagramChart.nodes,
@@ -273,27 +283,94 @@ export function ImageGenerationCard({
         } catch {
           // keep existing points if text isn't valid JSON array
         }
+        const nextTitle = draftDiagramTitle.trim() || activeSpec.diagramChart.title;
         nextSpec = {
           ...activeSpec,
+          title: nextTitle,
           sourceCodePreview: draftDiagramSource,
           diagramChart: {
             ...activeSpec.diagramChart,
             kind: draftDiagramKind,
+            title: nextTitle,
             dataPoints: nextPoints,
           },
         };
       }
     } else if (kind === "html_card" && activeSpec.htmlCard) {
+      const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      const markup = draftHtmlCode.trim();
+      const htmlChanged = markup && markup !== (activeSpec.htmlCard.htmlCode || "").trim();
+
+      let nextHeading = draftHtmlHeading.trim() || activeSpec.htmlCard.heading;
+      let nextSubheading = draftHtmlSubheading.trim() || activeSpec.htmlCard.subheading;
+      let nextCta = activeSpec.htmlCard.ctaText;
+      let nextItems = activeSpec.htmlCard.items;
+      const nextAccent = /^#[0-9a-f]{6}$/i.test(draftHtmlAccent.trim())
+        ? draftHtmlAccent.trim()
+        : activeSpec.htmlCard.accentColor;
+
+      if (htmlChanged) {
+        const h1Match = markup.match(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/i);
+        const pMatch = markup.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        const btnMatch = markup.match(/<(?:button|a)[^>]*>([\s\S]*?)<\/(?:button|a)>/i);
+        const liMatches = Array.from(markup.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi));
+        if (h1Match) {
+          nextHeading = stripTags(h1Match[1]).slice(0, 72) || nextHeading;
+          setDraftHtmlHeading(nextHeading);
+        }
+        if (pMatch) {
+          nextSubheading = stripTags(pMatch[1]).slice(0, 150) || nextSubheading;
+          setDraftHtmlSubheading(nextSubheading);
+        }
+        if (btnMatch) {
+          nextCta = stripTags(btnMatch[1]).slice(0, 28) || nextCta;
+        }
+        if (liMatches.length > 0) {
+          nextItems = liMatches.slice(0, 4).map((m, idx) => {
+            const txt = stripTags(m[1]);
+            const colonIdx = txt.indexOf(":");
+            if (colonIdx > 0 && colonIdx < 24) {
+              return {
+                label: txt.slice(0, colonIdx).trim(),
+                value: txt.slice(colonIdx + 1).trim().slice(0, 64),
+              };
+            }
+            return { label: `0${idx + 1}`, value: txt.slice(0, 64) };
+          });
+        }
+      }
+
+      const syncedHtml = htmlChanged
+        ? markup
+        : `<style>
+  .ui-card { background: ${activeSpec.htmlCard.surfaceColor}; color: ${activeSpec.htmlCard.textColor}; border-radius: 24px; padding: 40px; }
+  .ui-card .eyebrow { color: ${nextAccent}; font-weight: 600; font-size: 14px; }
+  .ui-card button { background: ${nextAccent}; color: #ffffff; border-radius: 12px; padding: 12px 24px; }
+</style>
+<section class="ui-card" data-bg="${activeSpec.htmlCard.backgroundColor}">
+  <span class="eyebrow">${activeSpec.htmlCard.eyebrow || "UI Showcase"}</span>
+  <h1>${nextHeading}</h1>
+  <p>${nextSubheading}</p>
+  <ul>
+    ${nextItems.map((it) => `<li><strong>${it.label}:</strong> ${it.value}</li>`).join("\n    ")}
+  </ul>
+  <button>${nextCta || "Get Started"}</button>
+</section>`;
+
+      setDraftHtmlCode(syncedHtml);
+
       nextSpec = {
         ...activeSpec,
-        title: draftHtmlHeading.trim() || activeSpec.title,
+        title: nextHeading,
+        sourceCodePreview: syncedHtml,
         htmlCard: {
           ...activeSpec.htmlCard,
-          heading: draftHtmlHeading.trim() || activeSpec.htmlCard.heading,
-          subheading: draftHtmlSubheading.trim() || activeSpec.htmlCard.subheading,
-          accentColor: /^#[0-9a-f]{6}$/i.test(draftHtmlAccent.trim())
-            ? draftHtmlAccent.trim()
-            : activeSpec.htmlCard.accentColor,
+          htmlCode: syncedHtml,
+          heading: nextHeading,
+          subheading: nextSubheading,
+          ctaText: nextCta,
+          items: nextItems,
+          accentColor: nextAccent,
         },
       };
     } else {
@@ -411,9 +488,37 @@ export function ImageGenerationCard({
           <div className="flex items-center flex-wrap sm:flex-nowrap gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowDrawer((v) => !v)}
+              onClick={() => {
+                if (showDrawer && drawerTab === "source") {
+                  setShowDrawer(false);
+                } else {
+                  setDrawerTab("source");
+                  setShowDrawer(true);
+                }
+              }}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                showDrawer
+                showDrawer && drawerTab === "source"
+                  ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+              }`}
+              title="Inspect the generated code created from your text"
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>View Code</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (showDrawer && drawerTab === "editor") {
+                  setShowDrawer(false);
+                } else {
+                  setDrawerTab("editor");
+                  setShowDrawer(true);
+                }
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                showDrawer && drawerTab === "editor"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
@@ -596,6 +701,17 @@ export function ImageGenerationCard({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="space-y-1">
                         <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Diagram Title
+                        </span>
+                        <input
+                          type="text"
+                          value={draftDiagramTitle}
+                          onChange={(e) => setDraftDiagramTitle(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                           Diagram / Chart Type
                         </span>
                         <select
@@ -620,38 +736,51 @@ export function ImageGenerationCard({
                 )}
 
                 {activeSpec.renderKind === "html_card" && activeSpec.htmlCard && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <label className="space-y-1 sm:col-span-2">
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Card Heading
+                        </span>
+                        <input
+                          type="text"
+                          value={draftHtmlHeading}
+                          onChange={(e) => setDraftHtmlHeading(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Subheading
+                        </span>
+                        <input
+                          type="text"
+                          value={draftHtmlSubheading}
+                          onChange={(e) => setDraftHtmlSubheading(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Accent Hex Color
+                        </span>
+                        <input
+                          type="text"
+                          value={draftHtmlAccent}
+                          onChange={(e) => setDraftHtmlAccent(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                        />
+                      </label>
+                    </div>
+                    <label className="space-y-1 block">
                       <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                        Card Heading
+                        HTML / CSS Markup
                       </span>
-                      <input
-                        type="text"
-                        value={draftHtmlHeading}
-                        onChange={(e) => setDraftHtmlHeading(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                        Subheading
-                      </span>
-                      <input
-                        type="text"
-                        value={draftHtmlSubheading}
-                        onChange={(e) => setDraftHtmlSubheading(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                        Accent Hex Color
-                      </span>
-                      <input
-                        type="text"
-                        value={draftHtmlAccent}
-                        onChange={(e) => setDraftHtmlAccent(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                      <textarea
+                        rows={6}
+                        value={draftHtmlCode}
+                        onChange={(e) => setDraftHtmlCode(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
                       />
                     </label>
                   </div>
@@ -686,9 +815,25 @@ export function ImageGenerationCard({
                 )}
               </div>
             ) : (
-              <pre className="text-[11px] leading-relaxed font-mono text-slate-700 dark:text-slate-300 max-h-56 overflow-auto p-2.5 rounded-xl bg-white dark:bg-[#050811] border border-slate-200/80 dark:border-slate-800">
-                <code>{displaySource}</code>
-              </pre>
+              <div className="rounded-xl bg-[#050811] border border-slate-800 p-3 max-h-64 overflow-auto font-mono text-[11px] leading-relaxed">
+                {displaySource.split(/\r?\n/).map((line, idx) => {
+                  const tokens = tokenizeCodeLine(line, CODE_THEMES.midnight);
+                  return (
+                    <div key={idx} className="flex gap-3 whitespace-pre">
+                      <span className="w-6 text-right text-slate-600 select-none tabular-nums shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span>
+                        {tokens.length === 0 ? " " : tokens.map((tok, tIdx) => (
+                          <span key={tIdx} style={{ color: tok.color }}>
+                            {tok.text}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}

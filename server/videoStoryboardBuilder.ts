@@ -492,11 +492,41 @@ export function buildFallbackStoryboardSpec(prompt: string): VideoStoryboardSpec
   };
 }
 
+export function buildStoryboardProgrammaticCode(
+  spec: Pick<VideoStoryboardSpec, "title" | "atmosphere" | "colorGrade" | "beats">
+): string {
+  const beatSummaries = spec.beats.map((b) => ({
+    id: b.id,
+    tStart: b.tStart,
+    tEnd: b.tEnd,
+    cameraMotion: b.cameraMotion,
+    transition: b.transition,
+    layers: ["backgroundSvg", "midgroundSvg", "subjectSvg", ...(b.fxSvg ? ["fxSvg"] : [])],
+  }));
+
+  return `// Imbris Declarative Storyboard Composition (1280x720 · 30fps · 8s)
+export const StoryboardConfig = {
+  title: ${JSON.stringify(spec.title)},
+  durationSec: 8,
+  atmosphere: ${JSON.stringify(spec.atmosphere)},
+  colorGrade: ${JSON.stringify(spec.colorGrade)},
+};
+
+export const beats = ${JSON.stringify(beatSummaries, null, 2)};
+
+export function getActiveBeat(tSec: number) {
+  return beats.find((b) => tSec >= b.tStart && tSec <= b.tEnd) || beats[beats.length - 1];
+}`;
+}
+
 export function sanitizeStoryboardSpec(
   raw: unknown,
   prompt: string
 ): VideoStoryboardSpec {
   const fallback = buildFallbackStoryboardSpec(prompt);
+  if (!fallback.programmaticCode) {
+    fallback.programmaticCode = buildStoryboardProgrammaticCode(fallback);
+  }
   if (!raw || typeof raw !== "object") return fallback;
   const src = raw as Record<string, any>;
 
@@ -543,7 +573,7 @@ export function sanitizeStoryboardSpec(
     };
   });
 
-  return {
+  const sanitized: VideoStoryboardSpec = {
     title:
       typeof src.title === "string" && src.title.trim()
         ? src.title.trim().slice(0, 80)
@@ -557,6 +587,8 @@ export function sanitizeStoryboardSpec(
     colorGrade: ALLOWED_COLOR_GRADES.has(src.colorGrade) ? src.colorGrade : fallback.colorGrade,
     beats,
   };
+  sanitized.programmaticCode = buildStoryboardProgrammaticCode(sanitized);
+  return sanitized;
 }
 
 export function buildFallbackImageMotionSpec(

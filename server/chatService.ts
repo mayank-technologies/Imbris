@@ -761,6 +761,8 @@ export async function handleChatRequest(
       requestedModel,
       allowFallback,
       spaceContext: rawSpaceContext,
+      imageFormatHint,
+      videoFormatHint,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -1154,9 +1156,17 @@ ${
         spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
 
       const inlineImage = hasImage ? resolveAttachmentInlineData(attachment) : null;
+      const safeVideoHint =
+        videoFormatHint === "code_walkthrough" ||
+        videoFormatHint === "template_motion" ||
+        videoFormatHint === "storyboard" ||
+        videoFormatHint === "auto"
+          ? videoFormatHint
+          : undefined;
       const videoSubMode = classifyVideoSubMode(
         userPrompt,
-        Boolean(inlineImage && inlineImage.mimeType.startsWith("image/"))
+        Boolean(inlineImage && inlineImage.mimeType.startsWith("image/")),
+        safeVideoHint
       );
 
       if (videoSubMode === "image_to_video" && inlineImage && inlineImage.mimeType.startsWith("image/")) {
@@ -1320,8 +1330,18 @@ ${
       const spaceCtx =
         spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
 
+      const safeImageHint =
+        imageFormatHint === "code_card" ||
+        imageFormatHint === "diagram_chart" ||
+        imageFormatHint === "html_card" ||
+        imageFormatHint === "svg_art" ||
+        imageFormatHint === "auto"
+          ? imageFormatHint
+          : undefined;
+
       const imageResult = await generateCodeToImageWithAI({
         prompt: userPrompt,
+        imageFormatHint: safeImageHint,
         spaceInstructionContext: spaceCtx,
         signal: options?.signal,
       });

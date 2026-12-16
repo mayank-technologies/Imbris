@@ -11,6 +11,7 @@ import type {
   TemplateVideoMetric,
   TemplateVideoSlide,
   TemplateVideoSpec,
+  VideoFormatHint,
 } from "../src/types.js";
 import { extractJsonFromText, generateUnifiedContent } from "./aiProvider.js";
 
@@ -94,8 +95,21 @@ export function inferLanguageFromCode(code: string): string {
   return "typescript";
 }
 
-export function classifyVideoSubMode(prompt: string, hasImage: boolean): VideoSubMode {
+export function classifyVideoSubMode(
+  prompt: string,
+  hasImage: boolean,
+  videoFormatHint?: VideoFormatHint
+): VideoSubMode {
   if (hasImage) return "image_to_video";
+
+  if (
+    videoFormatHint === "code_walkthrough" ||
+    videoFormatHint === "template_motion" ||
+    videoFormatHint === "storyboard"
+  ) {
+    return videoFormatHint;
+  }
+
   const text = (prompt || "").trim();
   const lower = text.toLowerCase();
 
@@ -104,7 +118,7 @@ export function classifyVideoSubMode(prompt: string, hasImage: boolean): VideoSu
   }
 
   if (
-    /\b(code\s*walkthrough|coding\s*walkthrough|code\s*to\s*video|code\s*animation|animate\s+(?:this\s+)?code|terminal\s+reel|typing\s+code|syntax\s+video|code\s+reel|walkthrough\s+video|manim|remotion|code\s+se\s+video|coding\s+video)\b/i.test(
+    /\b(code\s*walkthrough|coding\s*walkthrough|code\s*to\s*video|code\s*animation|animate\s+(?:this\s+)?code|terminal\s+reel|typing\s+code|syntax\s+video|code\s+reel|walkthrough\s+video|manim|remotion|code\s+se\s+video|coding\s+video|code\s+likh\s*(?:kar|ke)\s*video|text\s*(?:to|ko)\s*code\s*(?:and|&|to|me)?\s*video)\b/i.test(
       lower
     )
   ) {
@@ -112,7 +126,7 @@ export function classifyVideoSubMode(prompt: string, hasImage: boolean): VideoSu
   }
 
   if (
-    /\b(template|json\s*(?:to|se)\s*video|kinetic\s*(?:text|typography|stats)|kpi\s*video|metrics\s*video|stats\s*video|data\s*chart\s*video|bar\s*chart\s*video|product\s*launch\s*video|release\s*notes|changelog\s*video|explainer\s*slides|infographic\s*video|data\s*driven\s*video|promo\s*template)\b/i.test(
+    /\b(template|json\s*(?:to|se)\s*video|kinetic\s*(?:text|typography|stats)|kpi\s*video|metrics\s*video|stats\s*video|data\s*chart\s*video|bar\s*chart\s*video|product\s*launch\s*video|release\s*notes|changelog\s*video|explainer\s*slides|infographic\s*video|data\s*driven\s*video|promo\s*template|slides\s*video)\b/i.test(
       lower
     )
   ) {

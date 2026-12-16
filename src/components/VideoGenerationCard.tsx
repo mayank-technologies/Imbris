@@ -29,6 +29,7 @@ import {
 } from "../utils/threeVideoRenderer";
 import { renderStoryboardOrImageTo8sVideo } from "../utils/storyboardVideoRenderer";
 import { renderProgrammaticVideoTo8sMp4 } from "../utils/programmaticVideoRenderer";
+import { CODE_THEMES, tokenizeCodeLine } from "../utils/codeSyntaxHighlighter";
 import { copyToClipboard } from "../utils/storage";
 
 // Keep rendered blob URLs alive in-memory across React remounts during the active session
@@ -446,6 +447,7 @@ export function VideoGenerationCard({
   const programmaticCode =
     videoGeneration.templateSpec?.programmaticCode ||
     videoGeneration.codeWalkthroughSpec?.programmaticCode ||
+    videoGeneration.storyboardSpec?.programmaticCode ||
     videoGeneration.blenderScript ||
     JSON.stringify(
       videoGeneration.storyboardSpec || videoGeneration.imageMotionSpec || {},
@@ -532,12 +534,40 @@ export function VideoGenerationCard({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setIsDrawerOpen((v) => !v)}
+              onClick={() => {
+                if (isDrawerOpen && drawerTab === "code") {
+                  setIsDrawerOpen(false);
+                } else {
+                  setDrawerTab("code");
+                  setIsDrawerOpen(true);
+                }
+              }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isDrawerOpen
+                isDrawerOpen && drawerTab === "code"
+                  ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+              }`}
+              title="View generated programmatic video code"
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>View Code</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isDrawerOpen && drawerTab !== "code") {
+                  setIsDrawerOpen(false);
+                } else {
+                  setDrawerTab("variables");
+                  setIsDrawerOpen(true);
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isDrawerOpen && drawerTab !== "code"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
@@ -755,9 +785,27 @@ export function VideoGenerationCard({
           )}
 
           {drawerTab === "code" && (
-            <pre className="text-[11px] leading-relaxed font-mono text-slate-700 dark:text-slate-300 max-h-60 overflow-auto p-3 rounded-xl bg-white dark:bg-[#050811] border border-slate-200 dark:border-slate-800">
-              <code>{programmaticCode}</code>
-            </pre>
+            <div className="rounded-xl bg-[#050811] border border-slate-800 p-3 max-h-64 overflow-auto font-mono text-[11px] leading-relaxed">
+              {programmaticCode.split(/\r?\n/).map((line, idx) => {
+                const tokens = tokenizeCodeLine(line, CODE_THEMES.midnight);
+                return (
+                  <div key={idx} className="flex gap-3 whitespace-pre">
+                    <span className="w-6 text-right text-slate-600 select-none tabular-nums shrink-0">
+                      {idx + 1}
+                    </span>
+                    <span>
+                      {tokens.length === 0
+                        ? " "
+                        : tokens.map((tok, tIdx) => (
+                            <span key={tIdx} style={{ color: tok.color }}>
+                              {tok.text}
+                            </span>
+                          ))}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           {drawerTab === "json" && (
