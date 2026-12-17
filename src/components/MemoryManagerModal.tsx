@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Brain,
@@ -67,6 +67,24 @@ export function MemoryManagerModal({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [editCategory, setEditCategory] = useState<MemoryCategory>("rule");
+  const quickAddInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    const focusTimer = window.setTimeout(() => {
+      quickAddInputRef.current?.focus();
+    }, 60);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.clearTimeout(focusTimer);
+    };
+  }, [isOpen, onClose]);
 
   const activeCount = useMemo(
     () => memories.filter((m) => m.enabled).length,
@@ -155,6 +173,7 @@ export function MemoryManagerModal({
             >
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
+                  ref={quickAddInputRef}
                   type="text"
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}

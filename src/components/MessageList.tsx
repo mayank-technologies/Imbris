@@ -170,6 +170,25 @@ export function MessageList({
     sourceIndex: number;
   } | null>(null);
   const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null);
+  const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteMsgId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteMsgId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteMsgId]);
+
+  useEffect(() => {
+    if (!showMoreActionsId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowMoreActionsId(null);
+        setConfirmDeleteMsgId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showMoreActionsId]);
 
   useEffect(() => {
     if (!activeCitation) return;
@@ -1158,15 +1177,22 @@ export function MessageList({
                             <button
                               type="button"
                               onClick={() => {
-                                if (confirm("Kyu aap is message ko remove karna chahte hain?")) {
+                                if (confirmDeleteMsgId === msg.id) {
                                   onAction("delete", msg.id);
+                                  setConfirmDeleteMsgId(null);
+                                  setShowMoreActionsId(null);
+                                } else {
+                                  setConfirmDeleteMsgId(msg.id);
                                 }
-                                setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-xl text-rose-600 dark:text-rose-450 hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer text-left font-medium transition-colors"
+                              className={`flex items-center gap-2 px-2.5 py-1.5 w-full rounded-xl cursor-pointer text-left font-medium transition-colors whitespace-nowrap ${
+                                confirmDeleteMsgId === msg.id
+                                  ? "bg-rose-600 text-white hover:bg-rose-700"
+                                  : "hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:text-rose-700"
+                              }`}
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                              <span>Remove</span>
+                              <Trash2 className={`w-3.5 h-3.5 ${confirmDeleteMsgId === msg.id ? "text-white" : "text-rose-500"}`} />
+                              <span>{confirmDeleteMsgId === msg.id ? "Confirm Remove?" : "Remove"}</span>
                             </button>
                           </motion.div>
                         </>
@@ -1303,16 +1329,24 @@ export function MessageList({
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
-                      if (confirm("Kya aap is prompt ko remove karna chahte hain?")) {
+                      if (confirmDeleteMsgId === msg.id) {
                         onAction("delete", msg.id);
+                        setConfirmDeleteMsgId(null);
+                      } else {
+                        setConfirmDeleteMsgId(msg.id);
                       }
                     }}
-                    className="flex items-center gap-1 hover:text-rose-500 text-slate-400 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 font-bold"
-                    title="Remove Message"
+                    className={`flex items-center gap-1 cursor-pointer transition-colors px-2 py-1 rounded-lg font-bold whitespace-nowrap ${
+                      confirmDeleteMsgId === msg.id
+                        ? "bg-rose-600 text-white hover:bg-rose-700"
+                        : "hover:text-rose-500 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                    }`}
+                    title={confirmDeleteMsgId === msg.id ? "Click again to permanently remove" : "Remove Message"}
                   >
-                    <Trash2 className="w-3 h-3 text-rose-500/80" />
-                    <span>Remove</span>
+                    <Trash2 className={`w-3 h-3 ${confirmDeleteMsgId === msg.id ? "text-white" : "text-rose-500/80"}`} />
+                    <span>{confirmDeleteMsgId === msg.id ? "Confirm?" : "Remove"}</span>
                   </button>
                 </div>
               )

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import {
   safeFetchJson,
@@ -58,6 +58,8 @@ import {
   Table2,
   Shapes,
   PanelRightOpen,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   ChatSession,
@@ -785,6 +787,12 @@ export default function App() {
         setShowUploadOptions(false);
         setShowInputMoreActions(false);
         setShowPlusSpacePicker(false);
+        setIsComposerExpanded((prev) => {
+          if (prev) {
+            setTimeout(() => inlineTextareaRef.current?.focus(), 40);
+          }
+          return false;
+        });
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -1160,6 +1168,84 @@ export default function App() {
 
   // Controls Chat thread inputs
   const [inputPrompt, setInputPrompt] = useState("");
+  const [isComposerExpanded, setIsComposerExpanded] = useState(false);
+  const [isComposerMultiLine, setIsComposerMultiLine] = useState(false);
+  const [showComposerExpandBtn, setShowComposerExpandBtn] = useState(false);
+  const inlineTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const expandedTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const wrapLockLenRef = useRef<number | null>(null);
+
+  const syncInlineTextareaMetrics = useCallback(() => {
+    const el = inlineTextareaRef.current;
+    if (!el) return;
+
+    if (!inputPrompt) {
+      el.style.height = "auto";
+      el.style.overflowY = "hidden";
+      wrapLockLenRef.current = null;
+      setIsComposerMultiLine(false);
+      setShowComposerExpandBtn(false);
+      return;
+    }
+
+    el.style.height = "auto";
+    const sh = el.scrollHeight;
+    const maxInlineHeight = 184;
+    el.style.height = `${Math.min(sh, maxInlineHeight)}px`;
+    el.style.overflowY = sh > maxInlineHeight ? "auto" : "hidden";
+
+    const lineBreaks = (inputPrompt.match(/\n/g) || []).length;
+    const hasNewline = lineBreaks > 0;
+
+    setIsComposerMultiLine((prevMulti) => {
+      if (hasNewline || sh > 42) {
+        if (!prevMulti && !hasNewline && wrapLockLenRef.current === null) {
+          wrapLockLenRef.current = inputPrompt.length;
+        }
+        return true;
+      }
+      const lockLen = wrapLockLenRef.current;
+      if (prevMulti && lockLen !== null && inputPrompt.length >= lockLen - 10) {
+        return true;
+      }
+      wrapLockLenRef.current = null;
+      return false;
+    });
+
+    // Show top-right Expand toggle only when prompt reaches 3+ lines or tall
+    setShowComposerExpandBtn(lineBreaks >= 2 || sh >= 68);
+  }, [inputPrompt]);
+
+  useLayoutEffect(() => {
+    if (!isComposerExpanded) {
+      syncInlineTextareaMetrics();
+    }
+  }, [inputPrompt, isComposerExpanded, syncInlineTextareaMetrics]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (!isComposerExpanded) {
+        syncInlineTextareaMetrics();
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [isComposerExpanded, syncInlineTextareaMetrics]);
+
+  useEffect(() => {
+    if (isComposerExpanded) {
+      const timer = setTimeout(() => {
+        const el = expandedTextareaRef.current;
+        if (el) {
+          el.focus();
+          const len = el.value.length;
+          el.setSelectionRange(len, len);
+        }
+      }, 40);
+      return () => clearTimeout(timer);
+    }
+  }, [isComposerExpanded]);
+
   const [isLoading, setIsLoadingState] = useState(false);
   const [isGenerating, setIsGeneratingState] = useState(false);
 
@@ -5539,6 +5625,10 @@ export default function App() {
 
     // Immediately update UI inputs and loading indicator
     setInputPrompt("");
+    setIsComposerExpanded(false);
+    setIsComposerMultiLine(false);
+    setShowComposerExpandBtn(false);
+    wrapLockLenRef.current = null;
     setAttachment(null);
     setIsLoading(true);
 
@@ -6726,44 +6816,69 @@ export default function App() {
                   processUploadedFile(e.dataTransfer.files[0]);
                 }
               }}
-              className={`flex items-center gap-3 p-2 bg-white dark:bg-[#11192e] border rounded-2xl shadow-sm transition-all ${
+              className={`bg-white dark:bg-[#11192e] border rounded-2xl shadow-sm transition-all ${
+                isComposerMultiLine
+                  ? "flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pt-2.5 pb-2"
+                  : "flex items-center gap-2 sm:gap-3 p-2"
+              } ${
                 dragActive 
                   ? "border-2 border-dashed border-[#C96A3D] bg-[#C96A3D]/5" 
                   : "border-slate-200 dark:border-slate-800 focus-within:border-[#C96A3D] dark:focus-within:border-[#C96A3D]"
               }`}
             >
-              <div className="relative shrink-0" ref={uploadOptionsRef}>
-                <button
-                  id="nexa-plus-button"
-                  type="button"
-                  disabled={isSharedSession && sharedRole === 'viewer'}
-                  onClick={() => {
-                    setShowUploadOptions((prev) => {
-                      if (prev) {
-                        setShowInputMoreActions(false);
-                        setShowPlusSpacePicker(false);
-                      }
-                      return !prev;
-                    });
-                  }}
-                  className={`p-2 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed ${
-                    smartToolbarPrefs.autoTldr ||
-                    smartToolbarPrefs.compareTable ||
-                    smartToolbarPrefs.visualAnswer
-                      ? "text-[#C96A3D]"
-                      : "text-slate-400"
-                  }`}
-                  title="Attach File, Smart Modes, Memory & Canvas (+)"
-                >
-                  <Plus className={`w-5 h-5 transition-transform duration-200 ${showUploadOptions ? "rotate-45 text-[#C96A3D]" : ""}`} />
-                </button>
+              <div
+                className={`relative shrink-0 ${
+                  isComposerMultiLine ? "order-2 mr-auto" : "order-1"
+                }`}
+                ref={uploadOptionsRef}
+              >
+                {(() => {
+                  const activeSmartLabels = [
+                    smartToolbarPrefs.autoTldr ? "Auto TL;DR" : null,
+                    smartToolbarPrefs.compareTable ? "Compare" : null,
+                    smartToolbarPrefs.visualAnswer ? "Visual" : null,
+                  ].filter(Boolean);
+                  const plusTooltip =
+                    activeSmartLabels.length > 0
+                      ? `Add files, Smart Modes (${activeSmartLabels.join(", ")}), Memory & Canvas`
+                      : "Attach File, Smart Modes, Memory & Canvas (+)";
+                  return (
+                    <button
+                      id="nexa-plus-button"
+                      type="button"
+                      aria-expanded={showUploadOptions}
+                      aria-haspopup="menu"
+                      disabled={isSharedSession && sharedRole === "viewer"}
+                      onClick={() => {
+                        setShowUploadOptions((prev) => {
+                          if (prev) {
+                            setShowInputMoreActions(false);
+                            setShowPlusSpacePicker(false);
+                          }
+                          return !prev;
+                        });
+                      }}
+                      className={`p-2 min-w-[40px] min-h-[40px] hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+                        activeSmartLabels.length > 0 ? "text-[#C96A3D]" : "text-slate-400"
+                      }`}
+                      title={plusTooltip}
+                      aria-label={plusTooltip}
+                    >
+                      <Plus className={`w-5 h-5 transition-transform duration-200 ${showUploadOptions ? "rotate-45 text-[#C96A3D]" : ""}`} />
+                    </button>
+                  );
+                })()}
 
                 {showUploadOptions && (
-                  <div className="absolute bottom-full left-0 mb-3 w-[21rem] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto scrollbar-thin bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-4">
+                  <div
+                    role="menu"
+                    aria-label="Composer tools and smart modes"
+                    className="absolute bottom-full left-0 mb-3 w-[21rem] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto scrollbar-thin bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-4"
+                  >
                     {/* Category A: Capture & Upload */}
                     <div id="nexa-tour-files">
-                      <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2">
-                        Files & Capture
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
+                        Files &amp; Capture
                       </div>
                       <div className="grid grid-cols-4 gap-2">
                         {/* Document Upload Option */}
@@ -6828,18 +6943,18 @@ export default function App() {
                           title="More Actions"
                         >
                           <MoreVertical className={`w-5 h-5 mb-1 transition-transform ${showInputMoreActions ? "rotate-90 text-[#C96A3D]" : "text-slate-400"}`} />
-                          <span className="text-[9px] font-bold leading-tight">more action</span>
+                          <span className="text-[9px] font-bold leading-tight">More modes</span>
                         </button>
                       </div>
                     </div>
 
                     {/* Smart Answers, Cross-Chat Memory & Canvas inside + Menu */}
-                    <div id="imbris-plus-smart-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    <div id="imbris-plus-smart-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           Smart Answers &amp; Workspace
                         </span>
-                        <span className="text-[10px] text-slate-400 tabular-nums whitespace-nowrap">
+                        <span className="text-[10.5px] text-slate-400 tabular-nums whitespace-nowrap">
                           {memories.filter((m) => m.enabled).length} memories
                         </span>
                       </div>
@@ -6850,7 +6965,7 @@ export default function App() {
                           id="plus-menu-tldr-btn"
                           aria-pressed={smartToolbarPrefs.autoTldr}
                           onClick={() => handleToggleSmartPref("autoTldr")}
-                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             smartToolbarPrefs.autoTldr
                               ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                               : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
@@ -6873,7 +6988,7 @@ export default function App() {
                           id="plus-menu-compare-btn"
                           aria-pressed={smartToolbarPrefs.compareTable}
                           onClick={() => handleToggleSmartPref("compareTable")}
-                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             smartToolbarPrefs.compareTable
                               ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                               : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
@@ -6896,7 +7011,7 @@ export default function App() {
                           id="plus-menu-visual-btn"
                           aria-pressed={smartToolbarPrefs.visualAnswer}
                           onClick={() => handleToggleSmartPref("visualAnswer")}
-                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             smartToolbarPrefs.visualAnswer
                               ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                               : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
@@ -6924,7 +7039,7 @@ export default function App() {
                             setShowInputMoreActions(false);
                             setIsMemoryModalOpen(true);
                           }}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`flex items-center justify-between gap-2 min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             memories.some((m) => m.enabled)
                               ? "border-[#C96A3D]/45 bg-[#C96A3D]/8 text-slate-900 dark:text-white"
                               : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
@@ -6949,7 +7064,7 @@ export default function App() {
                             setShowInputMoreActions(false);
                             handleQuickToolbarCanvas();
                           }}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`flex items-center justify-between gap-2 min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             isCanvasOpen
                               ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
                               : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
@@ -7342,7 +7457,9 @@ export default function App() {
                   id="nexa-voice-button"
                   type="button"
                   onClick={toggleListening}
-                  className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 w-11 h-11 outline-none cursor-pointer group active:scale-95 ${
+                  className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 w-10 h-10 outline-none cursor-pointer group active:scale-95 ${
+                    isComposerMultiLine ? "order-3" : "order-2"
+                  } ${
                     voiceState === "listening"
                       ? "bg-rose-500/10 border border-rose-500/20 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
                       : voiceState === "processing"
@@ -7439,71 +7556,233 @@ export default function App() {
                 </button>
               )}
 
-              <textarea
-                id="nexa-chat-input"
-                value={inputPrompt}
-                onChange={(e) => {
-                  setInputPrompt(e.target.value);
-                  handleUserTyping();
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleChatSubmit();
+              <div
+                className={`relative flex items-start ${
+                  isComposerMultiLine
+                    ? "order-1 basis-full w-full"
+                    : "order-3 flex-1 min-w-0 items-center"
+                }`}
+              >
+                <textarea
+                  ref={inlineTextareaRef}
+                  id="nexa-chat-input"
+                  value={inputPrompt}
+                  onChange={(e) => {
+                    setInputPrompt(e.target.value);
+                    handleUserTyping();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleChatSubmit();
+                    }
+                  }}
+                  disabled={isSharedSession && sharedRole === "viewer"}
+                  placeholder={
+                    isSharedSession && sharedRole === "viewer"
+                      ? "You have View Only access to this shared conversation."
+                      : activeMode === "general"
+                      ? "Ask Imbris anything..."
+                      : activeMode === "research"
+                      ? "Specify search topic for Deep Research reports..."
+                      : activeMode === "factcheck"
+                      ? "Verify claims with Confidence Indexes..."
+                      : activeMode === "video"
+                      ? "Describe a video, paste code for a walkthrough reel, or send JSON template variables..."
+                      : activeMode === "image"
+                      ? "Paste code for a screenshot card, Mermaid/data for a diagram, HTML/SVG, or a visual prompt..."
+                      : "Enter writing details..."
                   }
-                }}
-                disabled={isSharedSession && sharedRole === 'viewer'}
-                placeholder={
-                  isSharedSession && sharedRole === 'viewer'
-                    ? "You have View Only access to this shared conversation."
-                    : activeMode === "general"
-                    ? "Ask Imbris anything..."
-                    : activeMode === "research"
-                    ? "Specify search topic for Deep Research reports..."
-                    : activeMode === "factcheck"
-                    ? "Verify claims with Confidence Indexes..."
-                    : activeMode === "video"
-                    ? "Describe a video, paste code for a walkthrough reel, or send JSON template variables..."
-                    : activeMode === "image"
-                    ? "Paste code for a screenshot card, Mermaid/data for a diagram, HTML/SVG, or a visual prompt..."
-                    : "Enter writing details..."
-                }
-                rows={1}
-                className="flex-1 text-xs py-2 px-3 bg-transparent outline-none max-h-36 resize-none text-[#14213D] dark:text-white placeholder:text-slate-400 font-normal m-0 disabled:opacity-60 disabled:cursor-not-allowed"
-              />
+                  rows={1}
+                  className={`w-full text-[13px] leading-[1.45] py-2 bg-transparent outline-none max-h-[184px] resize-none text-[#14213D] dark:text-white placeholder:text-slate-400 font-normal m-0 scrollbar-thin disabled:opacity-60 disabled:cursor-not-allowed ${
+                    isComposerMultiLine ? "px-1.5" : "px-2 sm:px-3"
+                  } ${showComposerExpandBtn ? "pr-10" : ""}`}
+                />
 
-              <AnimatePresence mode="wait">
-                {isLoading || isGenerating ? (
-                  <motion.button
-                    key="stop-btn"
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    transition={{ duration: 0.15 }}
+                {showComposerExpandBtn && !isComposerExpanded && (
+                  <button
+                    id="imbris-composer-expand-btn"
                     type="button"
-                    onClick={handleStopGenerating}
-                    className="p-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all shadow-[0_0_15px_rgba(239,68,68,0.5)] border border-red-500/40 flex items-center justify-center shrink-0 cursor-pointer"
-                    title="Stop Generating"
+                    onClick={() => {
+                      setShowUploadOptions(false);
+                      setShowInputMoreActions(false);
+                      setShowPlusSpacePicker(false);
+                      setIsComposerExpanded(true);
+                    }}
+                    className="absolute top-0 right-0 p-1.5 min-w-[36px] min-h-[36px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                    title="Expand composer"
+                    aria-label="Expand composer"
                   >
-                    <Square className="w-4 h-4 shrink-0 fill-current text-white" />
-                  </motion.button>
-                ) : (
-                  <motion.button
-                    key="send-btn"
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    transition={{ duration: 0.15 }}
-                    type="submit"
-                    disabled={(!inputPrompt.trim() && !attachment) || (isSharedSession && sharedRole === 'viewer')}
-                    className="p-2.5 bg-[#14213D] hover:bg-[#C96A3D] dark:bg-slate-100 dark:hover:bg-[#C96A3D] dark:hover:text-white dark:text-[#14213D] text-white rounded-xl transition-all hover:scale-105 shrink-0 disabled:opacity-40 disabled:hover:scale-100 cursor-pointer flex items-center justify-center"
-                    title="Send Message"
-                  >
-                    <Send className="w-4 h-4 shrink-0" />
-                  </motion.button>
+                    <Maximize2 className="w-4 h-4" />
+                  </button>
                 )}
-              </AnimatePresence>
+              </div>
+
+              <div className="order-4 shrink-0 flex items-center">
+                <AnimatePresence mode="wait">
+                  {isLoading || isGenerating ? (
+                    <motion.button
+                      key="stop-btn"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={{ duration: 0.15 }}
+                      type="button"
+                      onClick={handleStopGenerating}
+                      className="p-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all shadow-[0_0_15px_rgba(239,68,68,0.5)] border border-red-500/40 flex items-center justify-center shrink-0 cursor-pointer"
+                      title="Stop Generating"
+                    >
+                      <Square className="w-4 h-4 shrink-0 fill-current text-white" />
+                    </motion.button>
+                  ) : (
+                    <motion.button
+                      key="send-btn"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={{ duration: 0.15 }}
+                      type="submit"
+                      disabled={(!inputPrompt.trim() && !attachment) || (isSharedSession && sharedRole === "viewer")}
+                      className="p-2.5 bg-[#14213D] hover:bg-[#C96A3D] dark:bg-slate-100 dark:hover:bg-[#C96A3D] dark:hover:text-white dark:text-[#14213D] text-white rounded-xl transition-all hover:scale-105 shrink-0 disabled:opacity-40 disabled:hover:scale-100 cursor-pointer flex items-center justify-center"
+                      title="Send Message"
+                    >
+                      <Send className="w-4 h-4 shrink-0" />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
             </form>
+
+            {/* Expanded Composer Overlay (~60% viewport height) */}
+            <AnimatePresence>
+              {isComposerExpanded && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  onClick={() => {
+                    setIsComposerExpanded(false);
+                    setTimeout(() => inlineTextareaRef.current?.focus(), 40);
+                  }}
+                  className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/50 backdrop-blur-[2px]"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Expanded chat composer"
+                >
+                  <motion.form
+                    initial={{ opacity: 0, scale: 0.98, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98, y: 10 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleChatSubmit();
+                    }}
+                    className="w-full max-w-3xl h-[60vh] min-h-[340px] max-h-[680px] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 sm:p-4"
+                  >
+                    <div className="flex-1 min-h-0 relative flex flex-col">
+                      <button
+                        id="imbris-composer-collapse-btn"
+                        type="button"
+                        onClick={() => {
+                          setIsComposerExpanded(false);
+                          setTimeout(() => inlineTextareaRef.current?.focus(), 40);
+                        }}
+                        className="absolute top-0 right-0 z-10 p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                        title="Collapse composer (Esc)"
+                        aria-label="Collapse composer"
+                      >
+                        <Minimize2 className="w-4 h-4" />
+                      </button>
+
+                      <textarea
+                        ref={expandedTextareaRef}
+                        id="imbris-expanded-chat-input"
+                        value={inputPrompt}
+                        onChange={(e) => {
+                          setInputPrompt(e.target.value);
+                          handleUserTyping();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            handleChatSubmit();
+                          }
+                        }}
+                        disabled={isSharedSession && sharedRole === "viewer"}
+                        placeholder="Write or paste your detailed prompt..."
+                        className="flex-1 w-full h-full bg-transparent outline-none resize-none pr-12 pt-1 text-[14px] leading-relaxed text-[#14213D] dark:text-white placeholder:text-slate-400 scrollbar-thin disabled:opacity-60 disabled:cursor-not-allowed"
+                      />
+                    </div>
+
+                    <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsComposerExpanded(false);
+                            setTimeout(() => setShowUploadOptions(true), 50);
+                          }}
+                          className="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-center cursor-pointer"
+                          title="Open tools & attachments"
+                          aria-label="Open tools and attachments"
+                        >
+                          <Plus className="w-5 h-5" />
+                        </button>
+                        <div className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                          <span>{inputPrompt.length} chars</span>
+                          <span className="mx-1.5" aria-hidden="true">·</span>
+                          <span className="hidden sm:inline">Shift+Enter for new line · Esc to collapse</span>
+                          <span className="sm:hidden">Esc to collapse</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {speechSupported && (
+                          <button
+                            type="button"
+                            onClick={toggleListening}
+                            className={`p-2 min-w-[40px] min-h-[40px] rounded-xl transition-colors flex items-center justify-center cursor-pointer ${
+                              voiceState === "listening"
+                                ? "bg-rose-500/15 text-rose-500"
+                                : "text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                            }`}
+                            title="Voice input"
+                            aria-label="Voice input"
+                          >
+                            <Mic className="w-4 h-4" />
+                          </button>
+                        )}
+
+                        {isLoading || isGenerating ? (
+                          <button
+                            type="button"
+                            onClick={handleStopGenerating}
+                            className="p-2.5 min-w-[40px] min-h-[40px] bg-red-600 hover:bg-red-700 text-white rounded-xl transition-colors flex items-center justify-center cursor-pointer"
+                            title="Stop Generating"
+                            aria-label="Stop Generating"
+                          >
+                            <Square className="w-4 h-4 fill-current text-white" />
+                          </button>
+                        ) : (
+                          <button
+                            type="submit"
+                            disabled={(!inputPrompt.trim() && !attachment) || (isSharedSession && sharedRole === "viewer")}
+                            className="p-2.5 min-w-[40px] min-h-[40px] bg-[#14213D] hover:bg-[#C96A3D] dark:bg-slate-100 dark:hover:bg-[#C96A3D] dark:hover:text-white dark:text-[#14213D] text-white rounded-xl transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center"
+                            title="Send Message"
+                            aria-label="Send Message"
+                          >
+                            <Send className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </motion.form>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             </div>
           </div>
