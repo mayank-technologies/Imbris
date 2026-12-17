@@ -54,6 +54,10 @@ import {
   Sliders,
   Check,
   Film,
+  ListCollapse,
+  Table2,
+  Shapes,
+  PanelRightOpen,
 } from "lucide-react";
 import {
   ChatSession,
@@ -105,7 +109,6 @@ import { LibraryView } from "./components/LibraryView";
 import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { SpaceModal } from "./components/SpaceModal";
-import { SmartChatToolbar } from "./components/SmartChatToolbar";
 import { MemoryManagerModal } from "./components/MemoryManagerModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
@@ -6703,18 +6706,6 @@ export default function App() {
               </div>
             )}
 
-            <SmartChatToolbar
-              prefs={smartToolbarPrefs}
-              onTogglePref={handleToggleSmartPref}
-              activeMemoryCount={memories.filter((m) => m.enabled).length}
-              totalMemoryCount={memories.length}
-              onOpenMemoryModal={() => setIsMemoryModalOpen(true)}
-              canvasArtifactCount={canvasArtifacts.length}
-              isCanvasOpen={isCanvasOpen}
-              onQuickCanvas={handleQuickToolbarCanvas}
-              disabled={isSharedSession && sharedRole === "viewer"}
-            />
-
             {/* Text input controller box */}
             <form
               onSubmit={(e) => {
@@ -6755,8 +6746,14 @@ export default function App() {
                       return !prev;
                     });
                   }}
-                  className="p-2 text-slate-400 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
-                  title="Attach File & Workspace Actions (+)"
+                  className={`p-2 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed ${
+                    smartToolbarPrefs.autoTldr ||
+                    smartToolbarPrefs.compareTable ||
+                    smartToolbarPrefs.visualAnswer
+                      ? "text-[#C96A3D]"
+                      : "text-slate-400"
+                  }`}
+                  title="Attach File, Smart Modes, Memory & Canvas (+)"
                 >
                   <Plus className={`w-5 h-5 transition-transform duration-200 ${showUploadOptions ? "rotate-45 text-[#C96A3D]" : ""}`} />
                 </button>
@@ -6832,6 +6829,145 @@ export default function App() {
                         >
                           <MoreVertical className={`w-5 h-5 mb-1 transition-transform ${showInputMoreActions ? "rotate-90 text-[#C96A3D]" : "text-slate-400"}`} />
                           <span className="text-[9px] font-bold leading-tight">more action</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Smart Answers, Cross-Chat Memory & Canvas inside + Menu */}
+                    <div id="imbris-plus-smart-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          Smart Answers &amp; Workspace
+                        </span>
+                        <span className="text-[10px] text-slate-400 tabular-nums whitespace-nowrap">
+                          {memories.filter((m) => m.enabled).length} memories
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          id="plus-menu-tldr-btn"
+                          aria-pressed={smartToolbarPrefs.autoTldr}
+                          onClick={() => handleToggleSmartPref("autoTldr")}
+                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            smartToolbarPrefs.autoTldr
+                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                          }`}
+                          title="Start replies with a 3-bullet TL;DR summary"
+                        >
+                          <div className="w-full flex items-center justify-between gap-1">
+                            <ListCollapse className="w-3.5 h-3.5 shrink-0" />
+                            <span className="text-[10px] font-semibold">
+                              {smartToolbarPrefs.autoTldr ? "On" : "Off"}
+                            </span>
+                          </div>
+                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
+                            Auto TL;DR
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          id="plus-menu-compare-btn"
+                          aria-pressed={smartToolbarPrefs.compareTable}
+                          onClick={() => handleToggleSmartPref("compareTable")}
+                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            smartToolbarPrefs.compareTable
+                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                          }`}
+                          title="Format comparisons as sortable tables"
+                        >
+                          <div className="w-full flex items-center justify-between gap-1">
+                            <Table2 className="w-3.5 h-3.5 shrink-0" />
+                            <span className="text-[10px] font-semibold">
+                              {smartToolbarPrefs.compareTable ? "On" : "Off"}
+                            </span>
+                          </div>
+                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
+                            Compare
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          id="plus-menu-visual-btn"
+                          aria-pressed={smartToolbarPrefs.visualAnswer}
+                          onClick={() => handleToggleSmartPref("visualAnswer")}
+                          className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            smartToolbarPrefs.visualAnswer
+                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                          }`}
+                          title="Include diagrams, flowcharts, or visual Canvas cards"
+                        >
+                          <div className="w-full flex items-center justify-between gap-1">
+                            <Shapes className="w-3.5 h-3.5 shrink-0" />
+                            <span className="text-[10px] font-semibold">
+                              {smartToolbarPrefs.visualAnswer ? "On" : "Off"}
+                            </span>
+                          </div>
+                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
+                            Visual
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          id="plus-menu-memory-btn"
+                          onClick={() => {
+                            setShowUploadOptions(false);
+                            setShowInputMoreActions(false);
+                            setIsMemoryModalOpen(true);
+                          }}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            memories.some((m) => m.enabled)
+                              ? "border-[#C96A3D]/45 bg-[#C96A3D]/8 text-slate-900 dark:text-white"
+                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Brain className="w-4 h-4 shrink-0 text-[#C96A3D]" />
+                            <span className="text-[11px] font-semibold truncate">
+                              Memory
+                            </span>
+                          </div>
+                          <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                            {memories.filter((m) => m.enabled).length}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          id="plus-menu-canvas-btn"
+                          onClick={() => {
+                            setShowUploadOptions(false);
+                            setShowInputMoreActions(false);
+                            handleQuickToolbarCanvas();
+                          }}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            isCanvasOpen
+                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
+                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <PanelRightOpen className="w-4 h-4 shrink-0 text-[#C96A3D]" />
+                            <span className="text-[11px] font-semibold truncate">
+                              Canvas
+                            </span>
+                          </div>
+                          <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                            {isCanvasOpen
+                              ? "Viewing"
+                              : canvasArtifacts.length > 0
+                              ? canvasArtifacts.length
+                              : "Open"}
+                          </span>
                         </button>
                       </div>
                     </div>
