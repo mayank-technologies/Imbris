@@ -11,7 +11,7 @@ import { isPremiumUser } from "../utils/premium";
 interface NavbarProps {
   user: UserProfile;
   activeSession: ChatSession;
-  currentView: "chat" | "recently_deleted" | "archive" | "library";
+  currentView: "chat" | "recently_deleted" | "archive" | "library" | "developer_api";
   isSharedSession: boolean;
   sharedRole: "owner" | "editor" | "viewer" | null;
   sharedParticipants: Array<{ email: string; name: string; role: string; isTyping?: boolean }>;
@@ -64,6 +64,8 @@ export function Navbar({
       ? "Archived Chats"
       : currentView === "library"
       ? "Library"
+      : currentView === "developer_api"
+      ? "Developer API"
       : activeSession?.title || "New Chat";
 
   const showConversationControls = currentView === "chat" && Boolean(activeSession);

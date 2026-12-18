@@ -695,3 +695,32 @@ export interface SmartToolbarPrefs {
   compareTable: boolean;
   visualAnswer: boolean;
 }
+
+export interface DeveloperApiKeySummary {
+  id: string;
+  ownerEmail: string;
+  name: string;
+  keyPrefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  requestCount: number;
+  status: "active" | "revoked";
+  rateLimitRpm: number;
+}
+
+export interface DeveloperApiModelInfo {
+  id: "imbris-auto" | "imbris-core" | "imbris-reasoning" | "imbris-vision" | "imbris-language";
+  object: "model";
+  created: number;
+  owned_by: "imbris";
+  engine: "auto" | "core" | "reasoning" | "vision" | "language";
+  title: string;
+  description: string;
+  capabilities: {
+    streaming: boolean;
+    vision: boolean;
+    reasoning: boolean;
+    smartModes: boolean;
+  };
+}
+

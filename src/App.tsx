@@ -108,6 +108,7 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { LibraryView } from "./components/LibraryView";
+import { DeveloperApiView } from "./components/DeveloperApiView";
 import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { SpaceModal } from "./components/SpaceModal";
@@ -804,7 +805,7 @@ export default function App() {
   }, []);
 
   const [deletedSessions, setDeletedSessions] = useState<ChatSession[]>([]);
-  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive" | "library">("chat");
+  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive" | "library" | "developer_api">("chat");
   const [libraryState, setLibraryState] = useState<MediaLibraryState>(() => createEmptyLibraryState());
   const libraryHydratedUidRef = useRef<string | null>(null);
   const [isDeletedLoading, setIsDeletedLoading] = useState(false);
@@ -6181,6 +6182,8 @@ export default function App() {
             onSelectLibrary={() => setCurrentView("library")}
             isLibraryActive={currentView === "library"}
             libraryCount={libraryState.images.length + libraryState.videos.length}
+            onSelectDeveloperApi={() => setCurrentView("developer_api")}
+            isDeveloperApiActive={currentView === "developer_api"}
           />
         </div>
 
@@ -6295,6 +6298,11 @@ export default function App() {
                   }}
                   isLibraryActive={currentView === "library"}
                   libraryCount={libraryState.images.length + libraryState.videos.length}
+                  onSelectDeveloperApi={() => {
+                    setCurrentView("developer_api");
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  isDeveloperApiActive={currentView === "developer_api"}
                 />
               </motion.div>
             </>
@@ -6403,6 +6411,12 @@ export default function App() {
               onUpdateVideoMime={handleUpdateLibraryVideoMime}
               onAnimateImage={handleAnimateLibraryImage}
               onClose={() => setCurrentView("chat")}
+            />
+          ) : currentView === "developer_api" ? (
+            <DeveloperApiView
+              user={user}
+              onOpenAuth={() => setShowAuth(true)}
+              onBackToChat={() => setCurrentView("chat")}
             />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
