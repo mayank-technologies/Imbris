@@ -362,6 +362,37 @@ export type ImageRenderKind = "code_card" | "diagram_chart" | "html_card" | "svg
 
 export type ImageFormatHint = "auto" | ImageRenderKind;
 
+export type ImageQualityTier = "standard" | "high" | "hd";
+
+export type ImageEnginePreference = "auto" | "neural" | "code";
+
+export type ImageSourceEngine = "flux-free" | "ai-horde" | "cf-sdxl" | "code-studio";
+
+export interface ImageGenerationOptions {
+  aspectRatio: ImageGenerationAspectRatio;
+  quality: ImageQualityTier;
+  transparent: boolean;
+  enginePreference: ImageEnginePreference;
+  seed?: number;
+}
+
+export interface NeuralImageSpec {
+  enhancedPrompt: string;
+  negativePrompt: string;
+  layoutPlan: string;
+  backdropHint?: string;
+  quality: ImageQualityTier;
+  transparentRequested: boolean;
+  transparentApplied?: boolean;
+  seed: number;
+  sourceEngine: Exclude<ImageSourceEngine, "code-studio">;
+  bgTolerance?: number;
+  bgDespill?: boolean;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+  generationMs?: number;
+}
+
 export type VideoFormatHint = "auto" | "code_walkthrough" | "template_motion" | "storyboard";
 
 export type CodeCardTheme = "sunset" | "midnight" | "ocean" | "forest" | "mono";
@@ -459,8 +490,12 @@ export interface MessageImageGeneration {
   id: string;
   prompt: string;
   title: string;
+  engineType?: "neural" | "code";
   spec: ImageGenerationSpec;
+  neuralSpec?: NeuralImageSpec;
   status?: "pending" | "rendering" | "ready" | "error";
+  generationStage?: string;
+  originalDataUrl?: string;
   renderedDataUrl?: string;
   mimeType?: string;
   errorMessage?: string;
@@ -695,32 +730,3 @@ export interface SmartToolbarPrefs {
   compareTable: boolean;
   visualAnswer: boolean;
 }
-
-export interface DeveloperApiKeySummary {
-  id: string;
-  ownerEmail: string;
-  name: string;
-  keyPrefix: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  requestCount: number;
-  status: "active" | "revoked";
-  rateLimitRpm: number;
-}
-
-export interface DeveloperApiModelInfo {
-  id: "imbris-auto" | "imbris-core" | "imbris-reasoning" | "imbris-vision" | "imbris-language";
-  object: "model";
-  created: number;
-  owned_by: "imbris";
-  engine: "auto" | "core" | "reasoning" | "vision" | "language";
-  title: string;
-  description: string;
-  capabilities: {
-    streaming: boolean;
-    vision: boolean;
-    reasoning: boolean;
-    smartModes: boolean;
-  };
-}
-

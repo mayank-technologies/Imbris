@@ -235,6 +235,13 @@ export async function consumeChatResponse(
   callbacks?: {
     onMeta?: (meta: Partial<ChatResponsePayload>) => void;
     onDelta?: (deltaText: string, accumulatedText: string) => void;
+    onProgress?: (progress: {
+      stage?: string;
+      message?: string;
+      queuePosition?: number;
+      waitSeconds?: number;
+      engine?: string;
+    }) => void;
   }
 ): Promise<{ streamed: boolean; data: ChatResponsePayload }> {
   const contentType = (response.headers.get("content-type") || "").toLowerCase();
@@ -276,6 +283,8 @@ export async function consumeChatResponse(
     if (eventType === "meta") {
       metaPayload = { ...metaPayload, ...parsed };
       callbacks?.onMeta?.(parsed);
+    } else if (eventType === "progress") {
+      callbacks?.onProgress?.(parsed);
     } else if (eventType === "delta") {
       const delta = typeof parsed?.text === "string" ? parsed.text : "";
       if (delta) {

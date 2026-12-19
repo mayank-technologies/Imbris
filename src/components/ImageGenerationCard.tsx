@@ -29,6 +29,7 @@ import {
 } from "../utils/imageCodeRenderer";
 import { CODE_THEMES, tokenizeCodeLine } from "../utils/codeSyntaxHighlighter";
 import { copyToClipboard } from "../utils/storage";
+import { NeuralImageStudioCard } from "./NeuralImageStudioCard";
 
 const renderedImageCache = new Map<
   string,
@@ -95,7 +96,19 @@ function parseSimpleMermaidClient(source: string) {
   return { direction, nodes: Array.from(nodeMap.values()), edges };
 }
 
-export function ImageGenerationCard({
+export function ImageGenerationCard(props: ImageGenerationCardProps) {
+  if (props.imageGeneration.engineType === "neural") {
+    return (
+      <NeuralImageStudioCard
+        imageGeneration={props.imageGeneration}
+        onUpdateState={props.onUpdateState}
+      />
+    );
+  }
+  return <CodeImageGenerationCard {...props} />;
+}
+
+function CodeImageGenerationCard({
   imageGeneration,
   onUpdateState,
 }: ImageGenerationCardProps) {

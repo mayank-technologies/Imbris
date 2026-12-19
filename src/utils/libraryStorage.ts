@@ -146,7 +146,7 @@ export function hydrateLibraryFromSessions(
         if (!deletedImgSet.has(genImgId) && !imageMap.has(genImgId)) {
           imageMap.set(genImgId, {
             id: genImgId,
-            name: `${ig.title || "Imbris Code Image"}.png`,
+            name: `${ig.title || (ig.engineType === "neural" ? "Imbris AI Image" : "Imbris Code Image")}.png`,
             size: `${ig.spec?.width || 1024}×${ig.spec?.height || 1024}`,
             url: ig.renderedDataUrl,
             createdAt: msg.timestamp || session.updatedAt || new Date().toISOString(),

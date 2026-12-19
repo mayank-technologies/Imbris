@@ -45,7 +45,6 @@ import {
   FolderKanban,
   Images,
   Image as ImageIcon,
-  Code2,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import { ChatSession, ProjectSpace, UserProfile } from "../types";
@@ -95,8 +94,6 @@ interface SidebarProps {
   onSelectLibrary?: () => void;
   isLibraryActive?: boolean;
   libraryCount?: number;
-  onSelectDeveloperApi?: () => void;
-  isDeveloperApiActive?: boolean;
 }
 
 export function Sidebar({
@@ -134,8 +131,6 @@ export function Sidebar({
   onSelectLibrary,
   isLibraryActive = false,
   libraryCount = 0,
-  onSelectDeveloperApi,
-  isDeveloperApiActive = false,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -189,9 +184,8 @@ export function Sidebar({
   const [isMoreModesExpanded, setIsMoreModesExpanded] = useState(false);
   const [showAssignSpaceMenu, setShowAssignSpaceMenu] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const spacesSectionRef = useRef<HTMLDivElement | null>(null);
   const recentChatsSectionRef = useRef<HTMLDivElement | null>(null);
-  const [pendingScrollTarget, setPendingScrollTarget] = useState<"pinned" | "recent" | "spaces" | null>(null);
+  const [pendingScrollTarget, setPendingScrollTarget] = useState<"pinned" | "recent" | null>(null);
   const [railTooltip, setRailTooltip] = useState<{
     label: string;
     sublabel?: string;
@@ -365,8 +359,6 @@ export function Sidebar({
       const timer = setTimeout(() => {
         if (pendingScrollTarget === "pinned") {
           scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-        } else if (pendingScrollTarget === "spaces") {
-          spacesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (pendingScrollTarget === "recent") {
           recentChatsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
@@ -839,28 +831,6 @@ export function Sidebar({
                 </button>
               )}
 
-              {onSelectDeveloperApi && (
-                <button
-                  type="button"
-                  id="imbris-sidebar-dev-api-btn"
-                  onClick={() => {
-                    onSelectDeveloperApi();
-                    onCloseMobile?.();
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left ${
-                    isDeveloperApiActive
-                      ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Code2 className={`w-4 h-4 shrink-0 ${isDeveloperApiActive ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
-                    <span className="truncate">Developer API</span>
-                  </span>
-                  <span className="font-mono text-[10.5px] opacity-70 shrink-0">/v1</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={() => setIsMoreModesExpanded((prev) => !prev)}
@@ -956,7 +926,7 @@ export function Sidebar({
             </div>
 
             {/* Project Spaces Section */}
-            <div ref={spacesSectionRef} className="space-y-1 w-full pt-1" id="imbris-sidebar-spaces">
+            <div className="space-y-1 w-full pt-1" id="imbris-sidebar-spaces">
               <div className="flex items-center justify-between px-2.5 py-1">
                 <button
                   type="button"
@@ -1329,42 +1299,7 @@ export function Sidebar({
               <GraduationCap className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
 
-            {/* 6. Project Spaces */}
-            <button
-              type="button"
-              onClick={() => {
-                setRailTooltip(null);
-                setIsSpacesExpanded(true);
-                setPendingScrollTarget("spaces");
-                onToggleCollapse?.();
-              }}
-              onMouseEnter={(e) =>
-                showRailTooltip(
-                  e,
-                  "Project Spaces",
-                  spaces.length > 0 ? `${spaces.length} workspace${spaces.length === 1 ? "" : "s"}` : "Create workspace"
-                )
-              }
-              onMouseLeave={hideRailTooltip}
-              onFocus={(e) =>
-                showRailTooltip(
-                  e,
-                  "Project Spaces",
-                  spaces.length > 0 ? `${spaces.length} workspace${spaces.length === 1 ? "" : "s"}` : "Create workspace"
-                )
-              }
-              onBlur={hideRailTooltip}
-              aria-label="Project Spaces"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
-                activeSpaceFilterId
-                  ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
-              }`}
-            >
-              <FolderKanban className="w-[18px] h-[18px] stroke-[1.9]" />
-            </button>
-
-            {/* 7. Media Library */}
+            {/* 6. Media Library */}
             {onSelectLibrary && (
               <button
                 type="button"
@@ -1396,33 +1331,6 @@ export function Sidebar({
                 }`}
               >
                 <Images className="w-[18px] h-[18px] stroke-[1.9]" />
-              </button>
-            )}
-
-            {/* 8. Developer API */}
-            {onSelectDeveloperApi && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRailTooltip(null);
-                  onSelectDeveloperApi();
-                }}
-                onMouseEnter={(e) =>
-                  showRailTooltip(e, "Developer API", "API keys, /v1 docs & playground")
-                }
-                onMouseLeave={hideRailTooltip}
-                onFocus={(e) =>
-                  showRailTooltip(e, "Developer API", "API keys, /v1 docs & playground")
-                }
-                onBlur={hideRailTooltip}
-                aria-label="Developer API"
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
-                  isDeveloperApiActive
-                    ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
-                }`}
-              >
-                <Code2 className="w-[18px] h-[18px] stroke-[1.9]" />
               </button>
             )}
           </div>

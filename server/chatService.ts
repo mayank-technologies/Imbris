@@ -40,13 +40,17 @@ import {
   generateCodeToImageWithAI,
 } from "./imageCodeBuilder.js";
 import {
+  generateImbrisNeuralImage,
+  shouldUseNeuralImageEngine,
+} from "./imbrisImageEngine.js";
+import {
   classifyVideoSubMode,
   generateCodeWalkthroughVideoWithAI,
   generateTemplateVideoWithAI,
 } from "./programmaticVideoBuilder.js";
 
 export interface ChatStreamEvent {
-  event: "meta" | "delta" | "done" | "error";
+  event: "meta" | "delta" | "progress" | "done" | "error";
   data: Record<string, any>;
 }
 
@@ -762,6 +766,7 @@ export async function handleChatRequest(
       allowFallback,
       spaceContext: rawSpaceContext,
       imageFormatHint,
+      imageOptions,
       videoFormatHint,
       memoryItems: rawMemoryItems,
       smartModes: rawSmartModes,
@@ -1375,6 +1380,54 @@ ${
           ? imageFormatHint
           : undefined;
 
+      const useNeural = shouldUseNeuralImageEngine({
+        prompt: userPrompt,
+        imageFormatHint: safeImageHint,
+        enginePreference:
+          imageOptions?.enginePreference === "neural" ||
+          imageOptions?.enginePreference === "code" ||
+          imageOptions?.enginePreference === "auto"
+            ? imageOptions.enginePreference
+            : "auto",
+      });
+
+      if (useNeural) {
+        const neuralResult = await generateImbrisNeuralImage({
+          prompt: userPrompt,
+          options: imageOptions,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+        });
+
+        const neuralPayload = {
+          content: neuralResult.content,
+          engineId: "vision",
+          providerUsed: "gemini",
+          modelUsed: neuralResult.model,
+          fallbackUsed: neuralResult.fallbackUsed,
+          fallbackFrom: neuralResult.fallbackFrom
+            ? {
+                provider: "gemini",
+                model: neuralResult.fallbackFrom.model,
+                reason: neuralResult.fallbackFrom.reason,
+              }
+            : undefined,
+          durationMs: neuralResult.durationMs,
+          imageGeneration: neuralResult.imageGeneration,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: neuralPayload });
+        }
+        return { status: 200, payload: neuralPayload };
+      }
+
       const imageResult = await generateCodeToImageWithAI({
         prompt: userPrompt,
         imageFormatHint: safeImageHint,
@@ -1395,6 +1448,7 @@ ${
           id: `cimg-${Date.now()}`,
           prompt: userPrompt,
           title: imageResult.spec.title,
+          engineType: "code" as const,
           spec: imageResult.spec,
           status: "pending" as const,
         },

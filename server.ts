@@ -15,6 +15,7 @@ import { getProviderAvailability } from "./server/aiProvider.js";
 import { providerRegistry } from "./server/providerRegistry.js";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
 import { generateImageToVideoPlanWithAI } from "./server/videoStoryboardBuilder.js";
+import { generateImbrisNeuralImage } from "./server/imbrisImageEngine.js";
 import {
   applyApiCorsAndOriginGuard,
   applySecurityHeadersMiddleware,
@@ -38,18 +39,8 @@ import {
   verifyAdminPasscode,
   verifyPasswordScrypt,
   verifyRequestAuth,
-  extractBearerToken,
 } from "./server/security.js";
 import { createRateLimiter, getClientIp } from "./server/rateLimit.js";
-import {
-  IMBRIS_API_MODELS,
-  authenticateDeveloperApiKey,
-  checkDeveloperKeyRateLimit,
-  createDeveloperKeyForUser,
-  handleOpenAIChatCompletions,
-  listDeveloperKeysForUser,
-  revokeDeveloperKeyForUser,
-} from "./server/developerApi.js";
 
 dotenv.config();
 const initialProviders = getProviderAvailability();
@@ -115,7 +106,6 @@ async function startServer() {
       cleanPath === "/users_db.json" ||
       cleanPath === "/feedback_db.json" ||
       cleanPath === "/shared_chats_db.json" ||
-      cleanPath === "/dev_api_keys_db.json" ||
       cleanPath.startsWith("/.env") ||
       cleanPath.startsWith("/.git")
     ) {
@@ -129,12 +119,9 @@ async function startServer() {
 
   // Strict CORS and cross-origin CSRF guard on all API routes
   app.use("/api", applyApiCorsAndOriginGuard);
-  app.use("/v1", applyApiCorsAndOriginGuard);
 
   // Scoped payload size limits (12MB only for AI chat / screenshot feedback; 2MB default elsewhere)
   app.use("/api/chat", express.json({ limit: "12mb" }));
-  app.use("/api/dev-playground", express.json({ limit: "12mb" }));
-  app.use("/v1", express.json({ limit: "12mb" }));
   app.use("/api/video", express.json({ limit: "12mb" }));
   app.use("/api/feedback", express.json({ limit: "12mb" }));
   app.use(express.json({ limit: "2mb" }));
@@ -853,8 +840,7 @@ async function startServer() {
         req.body?.mode !== "research" &&
         req.body?.mode !== "quiz" &&
         req.body?.mode !== "factcheck" &&
-        req.body?.mode !== "video" &&
-        req.body?.mode !== "image";
+        req.body?.mode !== "video";
 
       if (!wantsStream) {
         const { status, payload } = await handleChatRequest(req.body, {
@@ -927,158 +913,49 @@ async function startServer() {
     }
   });
 
-  // --- Imbris Developer API Key Portal & OpenAI-Compatible /v1 Gateway ---
-  app.get("/api/dev-keys", async (req, res) => {
-    const authUser = await verifyRequestAuth(req, getSupabaseServer());
-    if (!authUser) {
-      return res.status(401).json({
-        success: false,
-        error: "Please sign in to view and manage your Imbris Developer API keys.",
+  // Imbris Free AI Image Regeneration & Edit Endpoint
+  app.post("/api/image/regenerate", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const { prompt, options } = req.body || {};
+      const cleanPrompt = typeof prompt === "string" ? prompt.trim().slice(0, 1000) : "";
+      if (!cleanPrompt) {
+        return res.status(400).json({
+          error: "A prompt is required to regenerate an image.",
+        });
+      }
+
+      const result = await generateImbrisNeuralImage({
+        prompt: cleanPrompt,
+        options,
+        signal: abortController.signal,
+      });
+
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+
+      return res.status(200).json({
+        imageGeneration: result.imageGeneration,
+        modelUsed: result.model,
+        fallbackUsed: result.fallbackUsed,
+        durationMs: result.durationMs,
+      });
+    } catch (err: any) {
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      console.error("[Imbris Image Regenerate Error]", redactSensitiveText(err?.message || err));
+      return res.status(502).json({
+        error: err?.message || "Free image engine is temporarily busy. Please try again.",
       });
     }
-    const keys = listDeveloperKeysForUser(authUser.email);
-    return res.status(200).json({
-      success: true,
-      keys,
-      models: IMBRIS_API_MODELS,
-    });
-  });
-
-  app.post("/api/dev-keys", authLimiter, async (req, res) => {
-    const authUser = await verifyRequestAuth(req, getSupabaseServer());
-    if (!authUser) {
-      return res.status(401).json({
-        success: false,
-        error: "Please sign in to create an Imbris Developer API key.",
-      });
-    }
-    const result = createDeveloperKeyForUser({
-      ownerEmail: authUser.email,
-      ownerUid: authUser.uid,
-      name: req.body?.name,
-    });
-    if (!result.ok) {
-      return res.status(result.status).json({
-        success: false,
-        error: result.error,
-      });
-    }
-    return res.status(201).json({
-      success: true,
-      key: result.key,
-      rawKey: result.rawKey,
-    });
-  });
-
-  app.delete("/api/dev-keys/:id", async (req, res) => {
-    const authUser = await verifyRequestAuth(req, getSupabaseServer());
-    if (!authUser) {
-      return res.status(401).json({
-        success: false,
-        error: "Please sign in to revoke an API key.",
-      });
-    }
-    const result = revokeDeveloperKeyForUser({
-      ownerEmail: authUser.email,
-      keyId: req.params.id,
-    });
-    if (!result.ok) {
-      return res.status(result.status).json({
-        success: false,
-        error: result.error,
-      });
-    }
-    return res.status(200).json({
-      success: true,
-      key: result.key,
-    });
-  });
-
-  // Authenticated in-app Playground proxy so logged-in users can test /v1 format safely
-  app.post("/api/dev-playground/chat", chatLimiter, async (req, res) => {
-    const authUser = await verifyRequestAuth(req, getSupabaseServer());
-    if (!authUser) {
-      return res.status(401).json({
-        error: {
-          message: "Please sign in to use the Imbris Live API Playground.",
-          type: "authentication_error",
-          param: null,
-          code: "unauthorized",
-        },
-      });
-    }
-    return handleOpenAIChatCompletions(req, res);
-  });
-
-  function requireDeveloperApiKey(req: any, res: any, next: any) {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) {
-      return res.status(401).json({
-        error: {
-          message: "Missing Authorization header. Expected 'Authorization: Bearer imb_live_...'.",
-          type: "authentication_error",
-          param: null,
-          code: "missing_api_key",
-        },
-      });
-    }
-
-    const auth = authenticateDeveloperApiKey(token);
-    if (!auth.ok || !("record" in auth)) {
-      return res.status(401).json({
-        error: {
-          message: "error" in auth ? auth.error : "Incorrect or revoked API key provided.",
-          type: "authentication_error",
-          param: null,
-          code: "invalid_api_key",
-        },
-      });
-    }
-
-    const rateCheck = checkDeveloperKeyRateLimit(auth.record.id, auth.record.rateLimitRpm);
-    res.setHeader("X-RateLimit-Limit", String(auth.record.rateLimitRpm));
-    res.setHeader("X-RateLimit-Remaining", String(rateCheck.remaining));
-    if (!rateCheck.allowed) {
-      res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
-      return res.status(429).json({
-        error: {
-          message: `Rate limit exceeded (${auth.record.rateLimitRpm} req/min). Retry after ${rateCheck.retryAfterSeconds}s.`,
-          type: "rate_limit_error",
-          param: null,
-          code: "rate_limit_exceeded",
-        },
-      });
-    }
-
-    req.developerApiKey = auth.record;
-    return next();
-  }
-
-  app.get("/v1/models", requireDeveloperApiKey, (_req, res) => {
-    return res.status(200).json({
-      object: "list",
-      data: IMBRIS_API_MODELS,
-    });
-  });
-
-  app.get("/v1/models/:modelId", requireDeveloperApiKey, (req, res) => {
-    const modelId = String(req.params.modelId || "").trim().toLowerCase();
-    const found = IMBRIS_API_MODELS.find((m) => m.id === modelId);
-    if (!found) {
-      return res.status(404).json({
-        error: {
-          message: `The model '${modelId}' does not exist.`,
-          type: "invalid_request_error",
-          param: "model",
-          code: "model_not_found",
-        },
-      });
-    }
-    return res.status(200).json(found);
-  });
-
-  app.post("/v1/chat/completions", requireDeveloperApiKey, (req, res) => {
-    return handleOpenAIChatCompletions(req, res);
   });
 
   // Free Image-to-Video Motion Plan Generator (accepts chat or Library image dataUrl/base64)

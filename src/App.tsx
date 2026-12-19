@@ -60,6 +60,7 @@ import {
   PanelRightOpen,
   Maximize2,
   Minimize2,
+  Loader2,
 } from "lucide-react";
 import {
   ChatSession,
@@ -77,6 +78,10 @@ import {
   LibraryImageItem,
   LibraryVideoItem,
   ImageFormatHint,
+  ImageGenerationAspectRatio,
+  ImageGenerationOptions,
+  ImageQualityTier,
+  ImageEnginePreference,
   VideoFormatHint,
   MemoryCategory,
   UserMemoryItem,
@@ -108,7 +113,6 @@ import { ShareModal } from "./components/ShareModal";
 import { JoinModal } from "./components/JoinModal";
 import { ArchiveView } from "./components/ArchiveView";
 import { LibraryView } from "./components/LibraryView";
-import { DeveloperApiView } from "./components/DeveloperApiView";
 import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { ChatSearchModal } from "./components/ChatSearchModal";
 import { SpaceModal } from "./components/SpaceModal";
@@ -390,7 +394,53 @@ export default function App() {
 
   const [activeMode, setActiveMode] = useState<ChatSession["mode"]>("general");
   const [imageFormatHint, setImageFormatHint] = useState<ImageFormatHint>("auto");
+  const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>(() => {
+    try {
+      const saved = safeStorage.getItem("imbris-image-options");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          aspectRatio:
+            parsed.aspectRatio === "16:9" ||
+            parsed.aspectRatio === "4:3" ||
+            parsed.aspectRatio === "3:4" ||
+            parsed.aspectRatio === "1:1"
+              ? parsed.aspectRatio
+              : "1:1",
+          quality:
+            parsed.quality === "standard" ||
+            parsed.quality === "high" ||
+            parsed.quality === "hd"
+              ? parsed.quality
+              : "high",
+          transparent: Boolean(parsed.transparent),
+          enginePreference:
+            parsed.enginePreference === "neural" ||
+            parsed.enginePreference === "code" ||
+            parsed.enginePreference === "auto"
+              ? parsed.enginePreference
+              : "auto",
+        };
+      }
+    } catch {}
+    return {
+      aspectRatio: "1:1",
+      quality: "high",
+      transparent: false,
+      enginePreference: "auto",
+    };
+  });
+  const [imageGenProgress, setImageGenProgress] = useState<{
+    stage?: string;
+    message?: string;
+  } | null>(null);
   const [videoFormatHint, setVideoFormatHint] = useState<VideoFormatHint>("auto");
+
+  useEffect(() => {
+    try {
+      safeStorage.setItem("imbris-image-options", JSON.stringify(imageOptions));
+    } catch {}
+  }, [imageOptions]);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
@@ -805,7 +855,7 @@ export default function App() {
   }, []);
 
   const [deletedSessions, setDeletedSessions] = useState<ChatSession[]>([]);
-  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive" | "library" | "developer_api">("chat");
+  const [currentView, setCurrentView] = useState<"chat" | "recently_deleted" | "archive" | "library">("chat");
   const [libraryState, setLibraryState] = useState<MediaLibraryState>(() => createEmptyLibraryState());
   const libraryHydratedUidRef = useRef<string | null>(null);
   const [isDeletedLoading, setIsDeletedLoading] = useState(false);
@@ -4459,6 +4509,7 @@ export default function App() {
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
+        imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
@@ -4975,6 +5026,7 @@ export default function App() {
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
+        imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
@@ -5700,6 +5752,7 @@ export default function App() {
         otherSessions: otherSessionsPayload,
         spaceContext: spaceContextPayload,
         imageFormatHint: effectiveMode === "image" ? effectiveImageHint : undefined,
+        imageOptions: imageOptions,
         videoFormatHint: effectiveMode === "video" ? videoFormatHint : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
@@ -5756,6 +5809,11 @@ export default function App() {
         onMeta: (meta) => {
           latestStreamMeta = meta;
         },
+        onProgress: (prog) => {
+          if (prog?.message) {
+            setImageGenProgress({ stage: prog.stage, message: prog.message });
+          }
+        },
         onDelta: (_delta, accumulated) => {
           if (!accumulated || accumulated.length === 0) return;
           if (!firstTokenRecorded) {
@@ -5772,6 +5830,7 @@ export default function App() {
           }
         },
       });
+      setImageGenProgress(null);
 
       chatSyncEpochRef.current += 1;
 
@@ -5795,7 +5854,7 @@ export default function App() {
       );
 
       if (!firstTokenRecorded) {
-        if (data.content?.includes("![") || data.engineId === "vision") {
+        if (data.content?.includes("![") || data.engineId === "vision" || data.imageGeneration) {
           try { playUiSound("image_generated"); } catch (_) {}
         } else {
           try { playUiSound("ai_response_start"); } catch (_) {}
@@ -5803,7 +5862,14 @@ export default function App() {
       }
 
       const resolvedSubmitContent = (data?.content || "").trim();
-      if (!resolvedSubmitContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
+      if (
+        !resolvedSubmitContent &&
+        !data?.quiz &&
+        !data?.factCheck &&
+        !data?.researchReport &&
+        !data?.videoGeneration &&
+        !data?.imageGeneration
+      ) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -6081,6 +6147,7 @@ export default function App() {
       }
     } finally {
       setIsLoading(false);
+      setImageGenProgress(null);
     }
   };
 
@@ -6182,8 +6249,6 @@ export default function App() {
             onSelectLibrary={() => setCurrentView("library")}
             isLibraryActive={currentView === "library"}
             libraryCount={libraryState.images.length + libraryState.videos.length}
-            onSelectDeveloperApi={() => setCurrentView("developer_api")}
-            isDeveloperApiActive={currentView === "developer_api"}
           />
         </div>
 
@@ -6298,11 +6363,6 @@ export default function App() {
                   }}
                   isLibraryActive={currentView === "library"}
                   libraryCount={libraryState.images.length + libraryState.videos.length}
-                  onSelectDeveloperApi={() => {
-                    setCurrentView("developer_api");
-                    setIsMobileSidebarOpen(false);
-                  }}
-                  isDeveloperApiActive={currentView === "developer_api"}
                 />
               </motion.div>
             </>
@@ -6411,12 +6471,6 @@ export default function App() {
               onUpdateVideoMime={handleUpdateLibraryVideoMime}
               onAnimateImage={handleAnimateLibraryImage}
               onClose={() => setCurrentView("chat")}
-            />
-          ) : currentView === "developer_api" ? (
-            <DeveloperApiView
-              user={user}
-              onOpenAuth={() => setShowAuth(true)}
-              onBackToChat={() => setCurrentView("chat")}
             />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
@@ -6743,17 +6797,31 @@ export default function App() {
               </div>
             )}
 
+            {imageGenProgress?.message && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/25 bg-white dark:bg-[#11192e] flex items-center gap-2.5 text-[12px] text-slate-700 dark:text-slate-200"
+              >
+                <Loader2 className="w-3.5 h-3.5 text-[#C96A3D] animate-spin shrink-0" />
+                <span className="truncate">{imageGenProgress.message}</span>
+              </div>
+            )}
+
             {activeMode === "image" && (
-              <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+              <div
+                id="imbris-image-studio-toolbar"
+                className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Image className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                     <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                      Text to Code to Image
+                      Imbris Image Studio
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
                     <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
-                      Converts text into code &amp; exports PNG, JPEG &amp; SVG
+                      Free AI Photos &amp; Code Diagrams
                     </span>
                   </div>
                   <button
@@ -6764,49 +6832,130 @@ export default function App() {
                     Turn off
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                    {(
-                      [
-                        { id: "auto", label: "Auto" },
-                        { id: "code_card", label: "Code Card" },
-                        { id: "diagram_chart", label: "Diagram / Chart" },
-                        { id: "html_card", label: "HTML / UI Card" },
-                        { id: "svg_art", label: "SVG Vector Art" },
-                      ] as Array<{ id: ImageFormatHint; label: string }>
-                    ).map((opt) => (
+
+                {/* Primary clean controls: Aspect Ratio · Quality · Transparent · Engine */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Aspect Ratio */}
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(["1:1", "16:9", "4:3", "3:4"] as ImageGenerationAspectRatio[]).map((ratio) => (
                       <button
-                        key={opt.id}
+                        key={ratio}
                         type="button"
-                        onClick={() => setImageFormatHint(opt.id)}
-                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                          imageFormatHint === opt.id
+                        onClick={() =>
+                          setImageOptions((prev) => ({ ...prev, aspectRatio: ratio }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[10.5px] font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          imageOptions.aspectRatio === ratio
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
-                        {opt.label}
+                        {ratio}
                       </button>
                     ))}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { label: "Auth Flowchart", text: "Turn this text into a Mermaid flowchart: User Login -> JWT Check -> Session -> Dashboard" },
-                      { label: "Sales Bar Chart", text: "Create a bar chart of Q1-Q4 growth: Q1 140, Q2 215, Q3 290, Q4 385" },
-                      { label: "Pricing UI Card", text: "Design an HTML pricing UI card for Imbris Pro at $19/month with 3 features" },
-                      { label: "Code Snippet Card", text: "Write a clean TypeScript debounce function and turn it into a sunset code snippet card" },
-                    ].map((preset) => (
+
+                  {/* Quality Tier */}
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(
+                      [
+                        { id: "standard", label: "Standard" },
+                        { id: "high", label: "High" },
+                        { id: "hd", label: "HD" },
+                      ] as Array<{ id: ImageQualityTier; label: string }>
+                    ).map((q) => (
                       <button
-                        key={preset.label}
+                        key={q.id}
                         type="button"
-                        onClick={() => setInputPrompt(preset.text)}
-                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        onClick={() =>
+                          setImageOptions((prev) => ({ ...prev, quality: q.id }))
+                        }
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          imageOptions.quality === q.id
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
                       >
-                        {preset.label}
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Transparent Toggle */}
+                  <button
+                    type="button"
+                    id="imbris-image-transparent-toggle"
+                    onClick={() =>
+                      setImageOptions((prev) => ({ ...prev, transparent: !prev.transparent }))
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      imageOptions.transparent
+                        ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D] font-semibold"
+                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/50"
+                    }`}
+                  >
+                    <span>Transparent</span>
+                    <span className="text-[10px] opacity-80">
+                      {imageOptions.transparent ? "On" : "Off"}
+                    </span>
+                  </button>
+
+                  {/* Engine Selector: Auto / AI Photo / Code Card */}
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ml-auto">
+                    {(
+                      [
+                        { id: "auto", label: "Auto" },
+                        { id: "neural", label: "AI Photo" },
+                        { id: "code", label: "Code Card" },
+                      ] as Array<{ id: ImageEnginePreference; label: string }>
+                    ).map((eng) => (
+                      <button
+                        key={eng.id}
+                        type="button"
+                        onClick={() =>
+                          setImageOptions((prev) => ({ ...prev, enginePreference: eng.id }))
+                        }
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          imageOptions.enginePreference === eng.id
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {eng.label}
                       </button>
                     ))}
                   </div>
                 </div>
+
+                {/* Code-to-Image sub-format selector shown cleanly only when Code Card mode is picked */}
+                {imageOptions.enginePreference === "code" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                      {(
+                        [
+                          { id: "auto", label: "Auto" },
+                          { id: "code_card", label: "Code Snippet" },
+                          { id: "diagram_chart", label: "Diagram / Chart" },
+                          { id: "html_card", label: "HTML / UI Card" },
+                          { id: "svg_art", label: "SVG Vector" },
+                        ] as Array<{ id: ImageFormatHint; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setImageFormatHint(opt.id)}
+                          className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            imageFormatHint === opt.id
+                              ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -7150,10 +7299,10 @@ export default function App() {
                           <Image className="w-4 h-4 shrink-0 text-[#C96A3D]" />
                           <div className="min-w-0">
                             <div className="text-[11px] font-semibold truncate">
-                              Code to Image Mode
+                              Image Studio
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              SVG + HTML5 Canvas Generator
+                              Free AI Photos + Code Diagrams
                             </div>
                           </div>
                         </div>
@@ -7604,7 +7753,9 @@ export default function App() {
                       : activeMode === "video"
                       ? "Describe a video, paste code for a walkthrough reel, or send JSON template variables..."
                       : activeMode === "image"
-                      ? "Paste code for a screenshot card, Mermaid/data for a diagram, HTML/SVG, or a visual prompt..."
+                      ? imageOptions.enginePreference === "code"
+                        ? "Paste code for a card, Mermaid/data for a diagram, or HTML/SVG..."
+                        : "Describe a photo, scene, logo, or art (English or Hinglish)..."
                       : "Enter writing details..."
                   }
                   rows={1}
