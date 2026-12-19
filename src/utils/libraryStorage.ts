@@ -76,7 +76,8 @@ export function saveLibraryForUser(
     deletedVideoIds: state.deletedVideoIds.slice(-300),
   };
 
-  // Attempt localStorage write, trimming oldest images if browser storage quota is exceeded
+  // Attempt localStorage write, trimming oldest images/heavy inline frames if quota is exceeded
+  let strippedCinematicFrames = false;
   for (let attempt = 0; attempt < 25; attempt++) {
     try {
       if (typeof localStorage !== "undefined") {
@@ -86,7 +87,23 @@ export function saveLibraryForUser(
       }
       return working;
     } catch {
-      if (working.images.length > 0) {
+      if (!strippedCinematicFrames) {
+        strippedCinematicFrames = true;
+        working.videos = working.videos.map((v) => {
+          if (!v.cinematicSpec) return v;
+          return {
+            ...v,
+            cinematicSpec: {
+              ...v.cinematicSpec,
+              beats: v.cinematicSpec.beats.map((b) =>
+                b.imageDataUrl?.startsWith("data:")
+                  ? { ...b, imageDataUrl: undefined }
+                  : b
+              ),
+            },
+          };
+        });
+      } else if (working.images.length > 0) {
         working.images.pop();
       } else if (working.videos.length > 1) {
         working.videos.pop();
@@ -159,7 +176,8 @@ export function hydrateLibraryFromSessions(
       if (
         vg &&
         vg.id &&
-        (vg.storyboardSpec ||
+        (vg.cinematicSpec ||
+          vg.storyboardSpec ||
           vg.imageMotionSpec ||
           vg.sceneSpec ||
           vg.templateSpec ||
@@ -169,7 +187,9 @@ export function hydrateLibraryFromSessions(
           const existing = videoMap.get(vg.id);
           const inferredMode =
             vg.engineMode ||
-            (vg.templateSpec
+            (vg.cinematicSpec
+              ? "cinematic_ai"
+              : vg.templateSpec
               ? "template_motion"
               : vg.codeWalkthroughSpec
               ? "code_walkthrough"
@@ -183,8 +203,9 @@ export function hydrateLibraryFromSessions(
               id: vg.id,
               title: vg.title || "AI Animated Video",
               prompt: vg.prompt || "",
-              durationSec: vg.durationSec || 8,
+              durationSec: vg.cinematicSpec?.durationSec || vg.durationSec || 8,
               engineMode: inferredMode,
+              cinematicSpec: vg.cinematicSpec,
               storyboardSpec: vg.storyboardSpec,
               imageMotionSpec: vg.imageMotionSpec,
               sceneSpec: vg.sceneSpec,
@@ -198,13 +219,16 @@ export function hydrateLibraryFromSessions(
           } else if (
             (vg.mimeType && existing.mimeType !== vg.mimeType) ||
             existing.title !== vg.title ||
+            existing.cinematicSpec !== vg.cinematicSpec ||
             existing.templateSpec !== vg.templateSpec ||
             existing.codeWalkthroughSpec !== vg.codeWalkthroughSpec
           ) {
             videoMap.set(vg.id, {
               ...existing,
               title: vg.title || existing.title,
+              durationSec: vg.cinematicSpec?.durationSec || vg.durationSec || existing.durationSec,
               mimeType: vg.mimeType || existing.mimeType,
+              cinematicSpec: vg.cinematicSpec ?? existing.cinematicSpec,
               templateSpec: vg.templateSpec ?? existing.templateSpec,
               codeWalkthroughSpec: vg.codeWalkthroughSpec ?? existing.codeWalkthroughSpec,
               storyboardSpec: vg.storyboardSpec ?? existing.storyboardSpec,

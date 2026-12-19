@@ -36,6 +36,7 @@ import {
 } from "../utils/threeVideoRenderer";
 import { renderStoryboardOrImageTo8sVideo } from "../utils/storyboardVideoRenderer";
 import { renderProgrammaticVideoTo8sMp4 } from "../utils/programmaticVideoRenderer";
+import { renderCinematicVideoToBlob } from "../utils/cinematicVideoRenderer";
 
 interface LibraryViewProps {
   images: LibraryImageItem[];
@@ -181,7 +182,9 @@ export function LibraryView({
     try {
       const mode =
         item.engineMode ||
-        (item.templateSpec
+        (item.cinematicSpec
+          ? "cinematic_ai"
+          : item.templateSpec
           ? "template_motion"
           : item.codeWalkthroughSpec
           ? "code_walkthrough"
@@ -191,35 +194,48 @@ export function LibraryView({
           ? "image_to_video"
           : "three_3d");
 
-      const rendered =
-        (mode === "template_motion" && item.templateSpec) ||
-        (mode === "code_walkthrough" && item.codeWalkthroughSpec)
-          ? await renderProgrammaticVideoTo8sMp4({
-              engineMode: mode as "template_motion" | "code_walkthrough",
-              templateSpec: item.templateSpec,
-              codeWalkthroughSpec: item.codeWalkthroughSpec,
-              signal: controller.signal,
-              onProgress: (pct) => setDownloadProgressPct(pct),
-            })
-          : mode === "storyboard" ||
-            mode === "image_to_video" ||
-            item.storyboardSpec ||
-            item.imageMotionSpec
-          ? await renderStoryboardOrImageTo8sVideo({
-              engineMode: mode,
-              storyboardSpec: item.storyboardSpec,
-              imageMotionSpec: item.imageMotionSpec,
-              sourceImageUrl: resolveVideoSourceImageUrl(item),
-              signal: controller.signal,
-              onProgress: (pct) => setDownloadProgressPct(pct),
-            })
-          : item.sceneSpec
-          ? await renderThreeSceneTo8sVideo({
-              sceneSpec: item.sceneSpec,
-              signal: controller.signal,
-              onProgress: (pct) => setDownloadProgressPct(pct),
-            })
-          : null;
+      let rendered: { videoUrl: string; mimeType: string } | null = null;
+      if (mode === "cinematic_ai" && item.cinematicSpec) {
+        const res = await renderCinematicVideoToBlob({
+          spec: item.cinematicSpec,
+          signal: controller.signal,
+          onProgress: (pct) => setDownloadProgressPct(pct),
+        });
+        rendered = {
+          videoUrl: URL.createObjectURL(res.blob),
+          mimeType: res.mimeType,
+        };
+      } else {
+        rendered =
+          (mode === "template_motion" && item.templateSpec) ||
+          (mode === "code_walkthrough" && item.codeWalkthroughSpec)
+            ? await renderProgrammaticVideoTo8sMp4({
+                engineMode: mode as "template_motion" | "code_walkthrough",
+                templateSpec: item.templateSpec,
+                codeWalkthroughSpec: item.codeWalkthroughSpec,
+                signal: controller.signal,
+                onProgress: (pct) => setDownloadProgressPct(pct),
+              })
+            : mode === "storyboard" ||
+              mode === "image_to_video" ||
+              item.storyboardSpec ||
+              item.imageMotionSpec
+            ? await renderStoryboardOrImageTo8sVideo({
+                engineMode: mode,
+                storyboardSpec: item.storyboardSpec,
+                imageMotionSpec: item.imageMotionSpec,
+                sourceImageUrl: resolveVideoSourceImageUrl(item),
+                signal: controller.signal,
+                onProgress: (pct) => setDownloadProgressPct(pct),
+              })
+            : item.sceneSpec
+            ? await renderThreeSceneTo8sVideo({
+                sceneSpec: item.sceneSpec,
+                signal: controller.signal,
+                onProgress: (pct) => setDownloadProgressPct(pct),
+              })
+            : null;
+      }
 
       if (!rendered || controller.signal.aborted) return;
 
@@ -246,7 +262,9 @@ export function LibraryView({
     const cached = getCachedRenderedVideo(item.id);
     const mode =
       item.engineMode ||
-      (item.templateSpec
+      (item.cinematicSpec
+        ? "cinematic_ai"
+        : item.templateSpec
         ? "template_motion"
         : item.codeWalkthroughSpec
         ? "code_walkthrough"
@@ -259,8 +277,9 @@ export function LibraryView({
       id: item.id,
       title: item.title,
       prompt: item.prompt,
-      durationSec: item.durationSec || 8,
+      durationSec: item.cinematicSpec?.durationSec || item.durationSec || 8,
       engineMode: mode,
+      cinematicSpec: item.cinematicSpec,
       templateSpec: item.templateSpec,
       codeWalkthroughSpec: item.codeWalkthroughSpec,
       storyboardSpec: item.storyboardSpec,
@@ -487,7 +506,9 @@ export function LibraryView({
               const cached = getCachedRenderedVideo(item.id);
               const isRenderingDownload = downloadingVideoId === item.id;
               const isMp4 = (cached?.mimeType || item.mimeType || "video/mp4").includes("mp4");
-              const sourceImg = resolveVideoSourceImageUrl(item);
+              const cinematicThumb =
+                item.cinematicSpec?.beats?.find((b) => b.status === "ready" && b.imageDataUrl)?.imageDataUrl;
+              const sourceImg = resolveVideoSourceImageUrl(item) || cinematicThumb;
               const firstBeat = item.storyboardSpec?.beats?.[0];
               const beatBgUri = firstBeat ? svgToDataUri(firstBeat.backgroundSvg) : "";
               const beatSubjectUri = firstBeat ? svgToDataUri(firstBeat.subjectSvg) : "";
@@ -581,12 +602,13 @@ export function LibraryView({
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
                         {item.prompt ||
+                          item.cinematicSpec?.summary ||
                           item.templateSpec?.summary ||
                           item.codeWalkthroughSpec?.summary ||
                           item.storyboardSpec?.summary ||
                           item.imageMotionSpec?.summary ||
                           item.sceneSpec?.summary ||
-                          "8-second HD animated video"}
+                          "HD animated video"}
                       </p>
                       <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums mt-1">
                         {formatLibraryDate(item.createdAt)}

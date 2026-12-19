@@ -196,11 +196,103 @@ export interface VideoSceneSpec {
 }
 
 export type VideoGenerationMode =
+  | "cinematic_ai"
   | "storyboard"
   | "image_to_video"
   | "three_3d"
   | "template_motion"
   | "code_walkthrough";
+
+export type CinematicVideoAspectRatio = "16:9" | "9:16" | "1:1";
+export type CinematicVideoDuration = 6 | 10 | 15;
+export type CinematicVideoQuality = "720p24" | "1080p30";
+export type CinematicCameraMove =
+  | "push_in"
+  | "dolly_out"
+  | "pan_left"
+  | "pan_right"
+  | "crane_up"
+  | "drift";
+export type CinematicTransitionType = "crossfade" | "dip_black" | "zoom_blur";
+export type CinematicAtmosphereType =
+  | "none"
+  | "mist"
+  | "rain"
+  | "embers"
+  | "dust"
+  | "sunbeams";
+export type CinematicAudioMood =
+  | "mountain_wind"
+  | "soft_rain"
+  | "night_city"
+  | "ocean_waves"
+  | "golden_pad"
+  | "forest_breeze"
+  | "silence";
+export type CinematicSfxType = "whoosh" | "swell" | "soft_chime" | "thunder_soft";
+
+export interface CinematicVideoOptions {
+  aspectRatio: CinematicVideoAspectRatio;
+  durationSec: CinematicVideoDuration;
+  quality: CinematicVideoQuality;
+  audioEnabled: boolean;
+}
+
+export interface CinematicVisualBible {
+  styleLock: string;
+  subjectAnchor: string;
+  lightingMood: string;
+  colorGrade: "warm_cinema" | "moonlit_teal" | "neon_dusk" | "golden_hour" | "natural_film";
+}
+
+export interface CinematicVideoAudioCue {
+  tSec: number;
+  type: CinematicSfxType;
+  intensity: number; // 0.1 to 1.0
+}
+
+export interface CinematicVideoAudioPlan {
+  enabled: boolean;
+  mood: CinematicAudioMood;
+  volume: number; // 0 to 1
+  cues: CinematicVideoAudioCue[];
+}
+
+export interface CinematicVideoBeat {
+  id: string;
+  index: number;
+  tStart: number;
+  tEnd: number;
+  title: string;
+  prompt: string;
+  caption?: string;
+  cameraMove: CinematicCameraMove;
+  transition: CinematicTransitionType;
+  atmosphere: CinematicAtmosphereType;
+  imageDataUrl?: string;
+  mimeType?: string;
+  seed?: number;
+  sourceEngine?: string;
+  status: "ready" | "error";
+  errorMessage?: string;
+  isStartingFrame?: boolean;
+}
+
+export interface CinematicVideoSpec {
+  title: string;
+  summary: string;
+  aspectRatio: CinematicVideoAspectRatio;
+  width: number;
+  height: number;
+  fps: number;
+  durationSec: number;
+  quality: CinematicVideoQuality;
+  captionsEnabled: boolean;
+  startingImageUsed: boolean;
+  visualBible: CinematicVisualBible;
+  audioPlan: CinematicVideoAudioPlan;
+  beats: CinematicVideoBeat[];
+}
 
 export type TemplateVideoLayout =
   | "product_launch"
@@ -347,6 +439,7 @@ export interface MessageVideoGeneration {
   imageMotionSpec?: ImageMotionSpec;
   templateSpec?: TemplateVideoSpec;
   codeWalkthroughSpec?: CodeWalkthroughSpec;
+  cinematicSpec?: CinematicVideoSpec;
   status?: "pending" | "rendering" | "ready" | "error";
   progressPct?: number;
   videoUrl?: string;
@@ -393,7 +486,12 @@ export interface NeuralImageSpec {
   generationMs?: number;
 }
 
-export type VideoFormatHint = "auto" | "code_walkthrough" | "template_motion" | "storyboard";
+export type VideoFormatHint =
+  | "auto"
+  | "cinematic_ai"
+  | "code_walkthrough"
+  | "template_motion"
+  | "storyboard";
 
 export type CodeCardTheme = "sunset" | "midnight" | "ocean" | "forest" | "mono";
 
@@ -522,6 +620,7 @@ export interface LibraryVideoItem {
   imageMotionSpec?: ImageMotionSpec;
   templateSpec?: TemplateVideoSpec;
   codeWalkthroughSpec?: CodeWalkthroughSpec;
+  cinematicSpec?: CinematicVideoSpec;
   mimeType?: string;
   createdAt: string;
   sessionId?: string;

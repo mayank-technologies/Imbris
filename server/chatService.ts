@@ -44,6 +44,10 @@ import {
   shouldUseNeuralImageEngine,
 } from "./imbrisImageEngine.js";
 import {
+  generateImbrisCinematicVideo,
+  shouldUseCinematicVideoEngine,
+} from "./imbrisVideoEngine.js";
+import {
   classifyVideoSubMode,
   generateCodeWalkthroughVideoWithAI,
   generateTemplateVideoWithAI,
@@ -768,6 +772,7 @@ export async function handleChatRequest(
       imageFormatHint,
       imageOptions,
       videoFormatHint,
+      videoOptions,
       memoryItems: rawMemoryItems,
       smartModes: rawSmartModes,
     } = body || {};
@@ -1198,16 +1203,64 @@ ${
 
       const inlineImage = hasImage ? resolveAttachmentInlineData(attachment) : null;
       const safeVideoHint =
+        videoFormatHint === "cinematic_ai" ||
         videoFormatHint === "code_walkthrough" ||
         videoFormatHint === "template_motion" ||
         videoFormatHint === "storyboard" ||
         videoFormatHint === "auto"
           ? videoFormatHint
           : undefined;
+      const hasValidStartingImage = Boolean(
+        inlineImage && inlineImage.mimeType.startsWith("image/")
+      );
+
+      if (
+        shouldUseCinematicVideoEngine({
+          prompt: userPrompt,
+          videoFormatHint: safeVideoHint,
+          hasStartingImage: hasValidStartingImage,
+        })
+      ) {
+        const startingDataUrl =
+          hasValidStartingImage && inlineImage
+            ? `data:${inlineImage.mimeType};base64,${inlineImage.data}`
+            : undefined;
+
+        const cineRes = await generateImbrisCinematicVideo({
+          prompt: userPrompt,
+          options: videoOptions,
+          startingImageDataUrl: startingDataUrl,
+          startingImageMimeType: inlineImage?.mimeType,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+        });
+
+        const cinePayload = {
+          content: cineRes.content,
+          engineId: "vision",
+          providerUsed: "gemini",
+          modelUsed: cineRes.model,
+          fallbackUsed: cineRes.fallbackUsed,
+          durationMs: cineRes.durationMs,
+          videoGeneration: cineRes.videoGeneration,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: cinePayload });
+        }
+        return { status: 200, payload: cinePayload };
+      }
+
       const videoSubMode = classifyVideoSubMode(
         userPrompt,
-        Boolean(inlineImage && inlineImage.mimeType.startsWith("image/")),
-        safeVideoHint
+        hasValidStartingImage,
+        safeVideoHint === "cinematic_ai" ? "auto" : safeVideoHint
       );
 
       if (videoSubMode === "image_to_video" && inlineImage && inlineImage.mimeType.startsWith("image/")) {

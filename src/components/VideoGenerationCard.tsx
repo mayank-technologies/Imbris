@@ -31,6 +31,7 @@ import { renderStoryboardOrImageTo8sVideo } from "../utils/storyboardVideoRender
 import { renderProgrammaticVideoTo8sMp4 } from "../utils/programmaticVideoRenderer";
 import { CODE_THEMES, tokenizeCodeLine } from "../utils/codeSyntaxHighlighter";
 import { copyToClipboard } from "../utils/storage";
+import { CinematicVideoCard } from "./CinematicVideoCard";
 
 // Keep rendered blob URLs alive in-memory across React remounts during the active session
 const renderedVideoCache = new Map<
@@ -72,7 +73,19 @@ interface VideoGenerationCardProps {
 
 type VideoDrawerTab = "variables" | "code" | "json";
 
-export function VideoGenerationCard({
+export function VideoGenerationCard(props: VideoGenerationCardProps) {
+  if (props.videoGeneration.engineMode === "cinematic_ai" && props.videoGeneration.cinematicSpec) {
+    return (
+      <CinematicVideoCard
+        videoGeneration={props.videoGeneration}
+        onUpdateState={props.onUpdateState}
+      />
+    );
+  }
+  return <LegacyVideoGenerationCard {...props} />;
+}
+
+function LegacyVideoGenerationCard({
   videoGeneration,
   libraryImages,
   resolveSourceImageUrl,

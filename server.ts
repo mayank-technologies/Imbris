@@ -16,6 +16,7 @@ import { providerRegistry } from "./server/providerRegistry.js";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
 import { generateImageToVideoPlanWithAI } from "./server/videoStoryboardBuilder.js";
 import { generateImbrisNeuralImage } from "./server/imbrisImageEngine.js";
+import { regenerateCinematicBeat } from "./server/imbrisVideoEngine.js";
 import {
   applyApiCorsAndOriginGuard,
   applySecurityHeadersMiddleware,
@@ -839,8 +840,7 @@ async function startServer() {
         req.body?.stream === true &&
         req.body?.mode !== "research" &&
         req.body?.mode !== "quiz" &&
-        req.body?.mode !== "factcheck" &&
-        req.body?.mode !== "video";
+        req.body?.mode !== "factcheck";
 
       if (!wantsStream) {
         const { status, payload } = await handleChatRequest(req.body, {
@@ -954,6 +954,54 @@ async function startServer() {
       console.error("[Imbris Image Regenerate Error]", redactSensitiveText(err?.message || err));
       return res.status(502).json({
         error: err?.message || "Free image engine is temporarily busy. Please try again.",
+      });
+    }
+  });
+
+  // Single-beat regeneration for Imbris Cinematic AI Video
+  app.post("/api/video/regenerate-beat", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const { prompt, visualBible, aspectRatio, quality, seed } = req.body || {};
+      const cleanPrompt = typeof prompt === "string" ? prompt.trim().slice(0, 900) : "";
+      if (!cleanPrompt || !visualBible || typeof visualBible !== "object") {
+        return res.status(400).json({
+          error: "A scene prompt and visual style lock are required.",
+        });
+      }
+
+      const safeRatio =
+        aspectRatio === "9:16" || aspectRatio === "1:1" || aspectRatio === "16:9"
+          ? aspectRatio
+          : "16:9";
+      const safeQuality = quality === "1080p30" ? "1080p30" : "720p24";
+      const safeSeed =
+        typeof seed === "number" && Number.isFinite(seed) && seed >= 0
+          ? Math.floor(seed)
+          : undefined;
+
+      const result = await regenerateCinematicBeat({
+        prompt: cleanPrompt,
+        visualBible,
+        aspectRatio: safeRatio,
+        quality: safeQuality,
+        seed: safeSeed,
+        signal: abortController.signal,
+      });
+
+      if (abortController.signal.aborted || res.writableEnded) return;
+      return res.status(200).json(result);
+    } catch (err: any) {
+      if (abortController.signal.aborted || res.writableEnded) return;
+      console.error("[Imbris Video Beat Regenerate Error]", redactSensitiveText(err?.message || err));
+      return res.status(502).json({
+        error: err?.message || "Could not regenerate scene frame. Please try again.",
       });
     }
   });

@@ -83,6 +83,10 @@ import {
   ImageQualityTier,
   ImageEnginePreference,
   VideoFormatHint,
+  CinematicVideoAspectRatio,
+  CinematicVideoDuration,
+  CinematicVideoOptions,
+  CinematicVideoQuality,
   MemoryCategory,
   UserMemoryItem,
   SmartToolbarPrefs,
@@ -435,12 +439,52 @@ export default function App() {
     message?: string;
   } | null>(null);
   const [videoFormatHint, setVideoFormatHint] = useState<VideoFormatHint>("auto");
+  const [videoOptions, setVideoOptions] = useState<CinematicVideoOptions>(() => {
+    try {
+      const saved = safeStorage.getItem("imbris-video-options");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<CinematicVideoOptions>;
+        return {
+          aspectRatio:
+            parsed.aspectRatio === "16:9" ||
+            parsed.aspectRatio === "9:16" ||
+            parsed.aspectRatio === "1:1"
+              ? parsed.aspectRatio
+              : "16:9",
+          durationSec:
+            parsed.durationSec === 6 ||
+            parsed.durationSec === 10 ||
+            parsed.durationSec === 15
+              ? parsed.durationSec
+              : 10,
+          quality:
+            parsed.quality === "720p24" || parsed.quality === "1080p30"
+              ? parsed.quality
+              : "720p24",
+          audioEnabled:
+            typeof parsed.audioEnabled === "boolean" ? parsed.audioEnabled : true,
+        };
+      }
+    } catch {}
+    return {
+      aspectRatio: "16:9",
+      durationSec: 10,
+      quality: "720p24",
+      audioEnabled: true,
+    };
+  });
 
   useEffect(() => {
     try {
       safeStorage.setItem("imbris-image-options", JSON.stringify(imageOptions));
     } catch {}
   }, [imageOptions]);
+
+  useEffect(() => {
+    try {
+      safeStorage.setItem("imbris-video-options", JSON.stringify(videoOptions));
+    } catch {}
+  }, [videoOptions]);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
@@ -4511,6 +4555,7 @@ export default function App() {
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
         imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
+        videoOptions: activeMode === "video" ? videoOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
       };
@@ -5028,6 +5073,7 @@ export default function App() {
         imageFormatHint: activeMode === "image" ? imageFormatHint : undefined,
         imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
+        videoOptions: activeMode === "video" ? videoOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
       };
@@ -5754,6 +5800,7 @@ export default function App() {
         imageFormatHint: effectiveMode === "image" ? effectiveImageHint : undefined,
         imageOptions: imageOptions,
         videoFormatHint: effectiveMode === "video" ? videoFormatHint : undefined,
+        videoOptions: effectiveMode === "video" ? videoOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
       };
@@ -6738,11 +6785,11 @@ export default function App() {
                   <div className="flex items-center gap-2 min-w-0">
                     <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                     <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                      Text to Code to Video
+                      Imbris Video Studio
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
                     <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
-                      Converts text into scene code &amp; renders 8s HD MP4
+                      Free multi-scene AI video, synced audio &amp; code reels
                     </span>
                   </div>
                   <button
@@ -6753,21 +6800,106 @@ export default function App() {
                     Turn off
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+
+                {/* Clean core toolbar: Aspect Ratio, Duration, FPS/Quality, Audio */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(["16:9", "9:16", "1:1"] as CinematicVideoAspectRatio[]).map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        onClick={() =>
+                          setVideoOptions((prev) => ({ ...prev, aspectRatio: ratio }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          videoOptions.aspectRatio === ratio
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {ratio}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {([6, 10, 15] as CinematicVideoDuration[]).map((dur) => (
+                      <button
+                        key={dur}
+                        type="button"
+                        onClick={() =>
+                          setVideoOptions((prev) => ({ ...prev, durationSec: dur }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          videoOptions.durationSec === dur
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {dur}s
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    {(
+                      [
+                        { id: "720p24", label: "720p · 24fps" },
+                        { id: "1080p30", label: "1080p · 30fps" },
+                      ] as Array<{ id: CinematicVideoQuality; label: string }>
+                    ).map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() =>
+                          setVideoOptions((prev) => ({ ...prev, quality: q.id }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          videoOptions.quality === q.id
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVideoOptions((prev) => ({
+                        ...prev,
+                        audioEnabled: !prev.audioEnabled,
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      videoOptions.audioEnabled
+                        ? "border-[#C96A3D]/50 bg-[#C96A3D]/10 text-[#C96A3D]"
+                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    {videoOptions.audioEnabled ? "Audio On" : "Audio Off"}
+                  </button>
+                </div>
+
+                {/* Hybrid mode selector + quick prompts */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/70">
+                  <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     {(
                       [
                         { id: "auto", label: "Auto" },
-                        { id: "code_walkthrough", label: "Code Walkthrough" },
-                        { id: "template_motion", label: "Motion Template" },
-                        { id: "storyboard", label: "Scene / Storyboard" },
+                        { id: "cinematic_ai", label: "AI Video" },
+                        { id: "storyboard", label: "Storyboard" },
+                        { id: "code_walkthrough", label: "Code Reel" },
+                        { id: "template_motion", label: "Template" },
                       ] as Array<{ id: VideoFormatHint; label: string }>
                     ).map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setVideoFormatHint(opt.id)}
-                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           videoFormatHint === opt.id
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -6779,15 +6911,24 @@ export default function App() {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { label: "Python Fibonacci Reel", text: "Convert this topic into Python code and animate a walkthrough video: Fibonacci sequence" },
-                      { label: "SaaS Stats Video", text: "Create a kinetic stats product launch video for Imbris AI Studio showing 3x Faster and 100% Free" },
-                      { label: "Neon Rover Scene", text: "Create an 8s animated video of a futuristic rover exploring a neon city at night" },
+                      {
+                        label: "Himalayan Sunrise",
+                        text: "Ek pahad ke upar ugate hue suraj ki cinematic video banao, halki kohra aur sunehri roshni, slow camera push-in",
+                      },
+                      {
+                        label: "Rainy Tokyo Night",
+                        text: "Cinematic video of a neon-lit Tokyo alley at night in soft rain, slow dolly forward, reflections on wet pavement",
+                      },
+                      {
+                        label: "Python Code Reel",
+                        text: "Convert this topic into Python code and animate a walkthrough video: Fibonacci sequence",
+                      },
                     ].map((preset) => (
                       <button
                         key={preset.label}
                         type="button"
                         onClick={() => setInputPrompt(preset.text)}
-                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {preset.label}
                       </button>
@@ -7269,10 +7410,10 @@ export default function App() {
                           <Film className="w-4 h-4 shrink-0 text-[#C96A3D]" />
                           <div className="min-w-0">
                             <div className="text-[11px] font-semibold truncate">
-                              8s HD Video Mode
+                              Imbris Video Studio
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              AI Storyboard + Image-to-Video
+                              Free AI Video + Audio + Code Reels
                             </div>
                           </div>
                         </div>
@@ -7520,7 +7661,7 @@ export default function App() {
                                 { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                                 { id: "writing", name: "Writer Desk", icon: <Feather className="w-3.5 h-3.5 text-emerald-500" /> },
                                 { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-3.5 h-3.5 text-pink-500" /> },
-                                { id: "video", name: "8s HD Video", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
+                                { id: "video", name: "Video Studio", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                                 { id: "image", name: "Code to Image", icon: <Image className="w-3.5 h-3.5 text-[#C96A3D]" /> },
                               ].map((m) => {
                                 const isActive = activeMode === m.id;
@@ -7751,7 +7892,7 @@ export default function App() {
                       : activeMode === "factcheck"
                       ? "Verify claims with Confidence Indexes..."
                       : activeMode === "video"
-                      ? "Describe a video, paste code for a walkthrough reel, or send JSON template variables..."
+                      ? "Describe a video scene (English/Hinglish), attach a start frame, or paste code for a reel..."
                       : activeMode === "image"
                       ? imageOptions.enginePreference === "code"
                         ? "Paste code for a card, Mermaid/data for a diagram, or HTML/SVG..."
