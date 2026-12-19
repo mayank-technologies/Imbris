@@ -41,7 +41,8 @@ const ASPECT_CLASS_MAP: Record<ImageGenerationAspectRatio, string> = {
 };
 
 const ENGINE_LABEL_MAP: Record<string, string> = {
-  "flux-free": "Imbris FLUX Free",
+  "flux-hf": "Imbris FLUX.1 Free",
+  "flux-free": "Imbris Free Fallback",
   "ai-horde": "Imbris Free Queue",
   "cf-sdxl": "Imbris SDXL Free",
 };

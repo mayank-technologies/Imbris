@@ -366,7 +366,7 @@ export type ImageQualityTier = "standard" | "high" | "hd";
 
 export type ImageEnginePreference = "auto" | "neural" | "code";
 
-export type ImageSourceEngine = "flux-free" | "ai-horde" | "cf-sdxl" | "code-studio";
+export type ImageSourceEngine = "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl" | "code-studio";
 
 export interface ImageGenerationOptions {
   aspectRatio: ImageGenerationAspectRatio;

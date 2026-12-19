@@ -39,7 +39,7 @@ export interface NeuralProgressEvent {
   message: string;
   queuePosition?: number;
   waitSeconds?: number;
-  engine?: "flux-free" | "ai-horde" | "cf-sdxl";
+  engine?: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl";
 }
 
 export interface NormalizedImageOptions {
@@ -324,53 +324,12 @@ async function planNeuralImagePrompt(params: {
   }
 
   const plannerTimeout = new AbortController();
-  const timer = setTimeout(() => plannerTimeout.abort(), 9000);
+  const timer = setTimeout(() => plannerTimeout.abort(), 18000);
   const onParentAbort = () => plannerTimeout.abort();
   signal?.addEventListener("abort", onParentAbort, { once: true });
 
-  try {
-    const transparentRule = options.transparent
-      ? `\n- TRANSPARENT MODE IS ON: You MUST instruct the generator to place the single centered subject on a pure flat solid #FFFFFF white studio background with crisp silhouette edges, NO cast shadow, NO scenery, and NO background objects.`
-      : "";
-
-    const styleLine = spaceInstructionContext
-      ? `\nWorkspace context to respect:\n${spaceInstructionContext.slice(0, 500)}`
-      : "";
-
-    const systemPrompt = `You are Imbris Image Planner — Stage 1 & 2 of Imbris's own AI image generation engine.
-Your job is to convert the user's request (English, Hindi, or Hinglish) into a vivid, concrete, photorealistic or artistically accurate English prompt for an open-source FLUX/SDXL neural image model.
-
-Rules:
-- Translate Hinglish/Hindi faithfully into rich natural English visual detail (e.g. "pahad ke upar ugta suraj" -> dramatic Himalayan sunrise breaking over snow-dusted mountain peaks...).
-- Plan layout explicitly: describe foreground, midground, background, lighting direction, color mood, atmosphere, and lens/medium (e.g. 35mm documentary photography, studio macro, digital concept painting, clean minimal vector-style logo — match user intent!).
-- If the user wants text/spelling inside the image, specify the exact quoted text and placement cleanly.
-- Never include brand buzzwords like "Nano Banana", "Midjourney", or "GPT Image". Keep enhancedPrompt concise (45-95 words) and visually dense.${transparentRule}${styleLine}
-
-Return ONLY valid JSON matching the schema.`;
-
-    const responseSchema = {
-      type: Type.OBJECT,
-      properties: {
-        title: { type: Type.STRING },
-        summary: { type: Type.STRING },
-        enhancedPrompt: { type: Type.STRING },
-        negativePrompt: { type: Type.STRING },
-        layoutPlan: { type: Type.STRING },
-      },
-      required: ["title", "summary", "enhancedPrompt", "negativePrompt", "layoutPlan"],
-    };
-
-    const result = await generateUnifiedContent({
-      contents: [{ role: "user", parts: [{ text: `Plan this image request: ${prompt.trim()}` }] }],
-      systemInstruction: systemPrompt,
-      responseSchema,
-      temperature: 0.55,
-      maxOutputTokens: 500,
-      turboMode: true,
-      signal: plannerTimeout.signal,
-    });
-
-    const parsed = extractJsonFromText(result.text || "");
+  const parsePlan = (rawText: string): PlannedNeuralPrompt | null => {
+    const parsed = extractJsonFromText(rawText || "");
     if (
       parsed &&
       typeof parsed.enhancedPrompt === "string" &&
@@ -406,8 +365,72 @@ Return ONLY valid JSON matching the schema.`;
         planningMode: "ai",
       };
     }
-  } catch {
-    // Graceful local planner fallback if text model times out or is unavailable
+    return null;
+  };
+
+  try {
+    const transparentRule = options.transparent
+      ? `\n- TRANSPARENT MODE IS ON: You MUST instruct the generator to place the single centered subject on a pure flat solid #FFFFFF white studio background with crisp silhouette edges, NO cast shadow, NO scenery, and NO background objects.`
+      : "";
+
+    const styleLine = spaceInstructionContext
+      ? `\nWorkspace context to respect:\n${spaceInstructionContext.slice(0, 500)}`
+      : "";
+
+    const systemPrompt = `You are Imbris Image Planner — Stage 1 & 2 of Imbris's own AI image generation engine.
+Your job is to convert the user's request (English, Hindi, or Hinglish) into a vivid, concrete, photorealistic or artistically accurate English prompt for an open-source FLUX/SDXL neural image model.
+
+Rules:
+- ALWAYS output enhancedPrompt in clear, natural English — NEVER leave Hindi/Hinglish words untranslated (e.g. "pahad ke upar ugta suraj, halki kohra aur sunehri roshni" -> "majestic snow-dusted mountain peaks at sunrise, glowing golden sun rising over the summit, soft morning mist in the valley, warm golden hour light").
+- Plan layout explicitly: describe foreground, midground, background, lighting direction, color mood, atmosphere, and lens/medium (match user intent!).
+- If the user wants text/spelling inside the image, specify the exact quoted text and placement cleanly.
+- Never include brand buzzwords like "Nano Banana", "Midjourney", or "GPT Image". Keep enhancedPrompt concise (45-95 words) and visually dense.${transparentRule}${styleLine}
+
+Return ONLY valid JSON with keys: title, summary, enhancedPrompt, negativePrompt, layoutPlan.`;
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        summary: { type: Type.STRING },
+        enhancedPrompt: { type: Type.STRING },
+        negativePrompt: { type: Type.STRING },
+        layoutPlan: { type: Type.STRING },
+      },
+      required: ["title", "summary", "enhancedPrompt", "negativePrompt", "layoutPlan"],
+    };
+
+    const result = await generateUnifiedContent({
+      contents: [{ role: "user", parts: [{ text: `Plan this image request: ${prompt.trim()}` }] }],
+      systemInstruction: systemPrompt,
+      preferredGeminiModel: "gemini-3.1-flash-lite",
+      responseSchema,
+      temperature: 0.45,
+      maxOutputTokens: 700,
+      turboMode: true,
+      timeoutMs: 12000,
+      signal: plannerTimeout.signal,
+    });
+
+    const parsedPlan = parsePlan(result.text || "");
+    if (parsedPlan) return parsedPlan;
+
+    // One fast retry without strict schema in case provider wrapped JSON or returned partial output
+    const retryResult = await generateUnifiedContent({
+      contents: [{ role: "user", parts: [{ text: `Translate to vivid English and return JSON {title, summary, enhancedPrompt, negativePrompt, layoutPlan} for: ${prompt.trim()}` }] }],
+      systemInstruction: systemPrompt,
+      preferredGeminiModel: "gemini-3.1-flash-lite",
+      temperature: 0.4,
+      maxOutputTokens: 700,
+      turboMode: true,
+      timeoutMs: 10000,
+      signal: plannerTimeout.signal,
+    });
+    const retryPlan = parsePlan(retryResult.text || "");
+    if (retryPlan) return retryPlan;
+    console.warn("[Imbris Image Planner] Failed to parse planner JSON, using local fallback.");
+  } catch (err: any) {
+    console.warn("[Imbris Image Planner] Fallback triggered:", err?.message || err);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onParentAbort);
@@ -488,6 +511,141 @@ async function generateViaCloudflareSdxl(params: {
     dataUrl: `data:${mime};base64,${rawBuf.toString("base64")}`,
     mimeType: mime,
     engine: "cf-sdxl",
+  };
+}
+
+/**
+ * Primary zero-key, zero-watermark open-source FLUX.1-schnell backend
+ * powered by Hugging Face's public Gradio REST endpoint.
+ */
+async function generateViaFluxSchnellZeroGpu(params: {
+  prompt: string;
+  width: number;
+  height: number;
+  seed: number;
+  steps: number;
+  signal?: AbortSignal;
+}): Promise<{ dataUrl: string; mimeType: string; engine: "flux-hf" }> {
+  const HF_SPACE_BASE = "https://black-forest-labs-flux-1-schnell.hf.space";
+  const safeW = Math.max(512, Math.min(1280, Math.round(params.width / 16) * 16));
+  const safeH = Math.max(512, Math.min(1280, Math.round(params.height / 16) * 16));
+  const safeSteps = Math.max(2, Math.min(8, params.steps));
+
+  const hfToken = (process.env.HF_TOKEN || "").trim();
+  const baseHeaders: Record<string, string> = {
+    "User-Agent": "ImbrisImageEngine/1.0",
+  };
+  if (hfToken) {
+    baseHeaders.Authorization = `Bearer ${hfToken}`;
+  }
+
+  const submitResp = await fetchWithTimeout(
+    `${HF_SPACE_BASE}/gradio_api/call/infer`,
+    {
+      method: "POST",
+      headers: {
+        ...baseHeaders,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        data: [
+          params.prompt.slice(0, 950),
+          params.seed,
+          false,
+          safeW,
+          safeH,
+          safeSteps,
+        ],
+      }),
+    },
+    18000,
+    params.signal
+  );
+
+  if (!submitResp.ok) {
+    throw new Error(`FLUX.1 free backend returned HTTP ${submitResp.status}.`);
+  }
+
+  const submitJson = (await submitResp.json()) as { event_id?: string };
+  if (!submitJson?.event_id) {
+    throw new Error("FLUX.1 free backend did not return a job event ID.");
+  }
+
+  const eventResp = await fetchWithTimeout(
+    `${HF_SPACE_BASE}/gradio_api/call/infer/${encodeURIComponent(submitJson.event_id)}`,
+    {
+      method: "GET",
+      headers: {
+        ...baseHeaders,
+        Accept: "text/event-stream",
+      },
+    },
+    42000,
+    params.signal
+  );
+
+  if (!eventResp.ok) {
+    throw new Error(`FLUX.1 stream returned HTTP ${eventResp.status}.`);
+  }
+
+  const rawSse = await eventResp.text();
+  if (/event:\s*error\b/i.test(rawSse)) {
+    const errMatch = rawSse.match(/data:\s*(.+)/);
+    throw new Error(
+      errMatch ? `FLUX.1 free quota/queue error: ${errMatch[1].slice(0, 160)}` : "FLUX.1 free backend reported an error."
+    );
+  }
+
+  // Extract file URL from `event: complete` frame
+  const completeIdx = rawSse.lastIndexOf("event: complete");
+  if (completeIdx === -1) {
+    throw new Error("FLUX.1 free backend did not complete in time.");
+  }
+  const dataMatch = rawSse.slice(completeIdx).match(/data:\s*(\[[\s\S]*?\])\s*(?:\n|$)/);
+  if (!dataMatch) {
+    throw new Error("FLUX.1 free backend returned an unexpected response format.");
+  }
+
+  const parsedArr = JSON.parse(dataMatch[1]) as Array<{ url?: string; path?: string } | number>;
+  const fileObj = parsedArr?.[0];
+  const fileUrl =
+    fileObj && typeof fileObj === "object" && typeof fileObj.url === "string"
+      ? fileObj.url
+      : fileObj && typeof fileObj === "object" && typeof fileObj.path === "string"
+      ? `${HF_SPACE_BASE}/gradio_api/file=${fileObj.path}`
+      : "";
+
+  if (!fileUrl || !fileUrl.startsWith(`${HF_SPACE_BASE}/`)) {
+    throw new Error("FLUX.1 free backend returned an invalid image URL.");
+  }
+
+  const imgResp = await fetchWithTimeout(
+    fileUrl,
+    {
+      method: "GET",
+      headers: { "User-Agent": "ImbrisImageEngine/1.0" },
+    },
+    22000,
+    params.signal
+  );
+
+  if (!imgResp.ok) {
+    throw new Error(`Failed to download FLUX.1 image (HTTP ${imgResp.status}).`);
+  }
+
+  const rawBuf = Buffer.from(await imgResp.arrayBuffer());
+  if (rawBuf.length > MAX_IMAGE_BYTES) {
+    throw new Error("Generated image exceeded safe size limit.");
+  }
+  const mime = detectImageMimeFromBytes(rawBuf);
+  if (!mime) {
+    throw new Error("FLUX.1 free backend returned invalid image bytes.");
+  }
+
+  return {
+    dataUrl: `data:${mime};base64,${rawBuf.toString("base64")}`,
+    mimeType: mime,
+    engine: "flux-hf",
   };
 }
 
@@ -583,8 +741,12 @@ async function generateViaAiHordeFree(params: {
   signal?: AbortSignal;
   onProgress?: (evt: NeuralProgressEvent) => void;
 }): Promise<{ dataUrl: string; mimeType: string; engine: "ai-horde" }> {
-  const w = roundTo64(params.width, 512, 1024);
-  const h = roundTo64(params.height, 512, 1024);
+  // AI Horde anonymous tier enforces a strict kudos cap (~5-8 kudos), so cap size to <= 576px
+  const aspect = params.width / Math.max(1, params.height);
+  const rawW = aspect >= 1 ? 576 : Math.round(576 * aspect);
+  const rawH = aspect >= 1 ? Math.round(576 / aspect) : 576;
+  const w = roundTo64(rawW, 384, 576);
+  const h = roundTo64(rawH, 384, 576);
 
   const combinedPrompt = params.negativePrompt
     ? `${params.prompt.slice(0, 700)} ### ${params.negativePrompt.slice(0, 220)}`
@@ -596,15 +758,21 @@ async function generateViaAiHordeFree(params: {
       method: "POST",
       headers: {
         apikey: "0000000000",
-        "Client-Agent": "ImbrisImageEngine:1.0:imbris-app",
+        "Client-Agent": "ImbrisApp:1.0:imbris@example.com",
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         prompt: combinedPrompt,
+        models: [
+          "Dreamshaper",
+          "Deliberate",
+          "ICBINP - I Can't Believe It's Not Photography",
+          "AbsoluteReality",
+        ],
         params: {
           width: w,
           height: h,
-          steps: 20,
+          steps: 18,
           cfg_scale: 7,
           sampler_name: "k_euler_a",
           seed: String(params.seed),
@@ -654,7 +822,7 @@ async function generateViaAiHordeFree(params: {
       {
         method: "GET",
         headers: {
-          "Client-Agent": "ImbrisImageEngine:1.0:imbris-app",
+          "Client-Agent": "ImbrisApp:1.0:imbris@example.com",
         },
       },
       12000,
@@ -697,7 +865,7 @@ async function generateViaAiHordeFree(params: {
     {
       method: "GET",
       headers: {
-        "Client-Agent": "ImbrisImageEngine:1.0:imbris-app",
+        "Client-Agent": "ImbrisApp:1.0:imbris@example.com",
       },
     },
     15000,
@@ -793,14 +961,14 @@ export async function generateImbrisNeuralImage(params: {
   // Stage 3: Synthesize real pixels using free neural backends with automatic fallback
   params.onProgress?.({
     stage: "generating",
-    message: "Generating pixels with Imbris Image Engine...",
-    engine: "flux-free",
+    message: "Generating pixels with Imbris FLUX.1 Engine...",
+    engine: "flux-hf",
   });
 
   let pixelResult: {
     dataUrl: string;
     mimeType: string;
-    engine: "flux-free" | "ai-horde" | "cf-sdxl";
+    engine: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl";
   } | null = null;
   let fallbackUsed = false;
   let fallbackReason: string | undefined;
@@ -824,29 +992,31 @@ export async function generateImbrisNeuralImage(params: {
     }
   }
 
-  // Primary zero-key free neural backend: Pollinations FLUX/SDXL
+  // Primary zero-key, zero-watermark free neural backend: FLUX.1-schnell
   if (!pixelResult) {
     try {
-      pixelResult = await generateViaPollinationsFree({
+      pixelResult = await generateViaFluxSchnellZeroGpu({
         prompt: plan.enhancedPrompt,
         width: dims.fetchWidth,
         height: dims.fetchHeight,
         seed,
+        steps: options.quality === "hd" ? 6 : 4,
         signal: params.signal,
       });
-    } catch (primaryErr: any) {
-      if (params.signal?.aborted) throw primaryErr;
+    } catch (hfErr: any) {
+      if (params.signal?.aborted) throw hfErr;
+      console.warn("[Imbris Image Engine] FLUX.1 ZeroGPU fallback:", hfErr?.message || hfErr);
       fallbackUsed = true;
-      fallbackReason = primaryErr?.message || "Primary free image backend busy.";
+      fallbackReason = hfErr?.message || "Primary FLUX.1 free backend busy.";
       fallbackFrom = {
         provider: "imbris-image",
-        model: "flux-free",
+        model: "flux-hf",
         reason: fallbackReason,
       };
     }
   }
 
-  // Automatic zero-key fallback: AI Horde anonymous crowd-GPU queue
+  // Automatic zero-key fallback #1: AI Horde anonymous crowd-GPU queue (no watermark)
   if (!pixelResult) {
     params.onProgress?.({
       stage: "fallback_queue",
@@ -865,11 +1035,42 @@ export async function generateImbrisNeuralImage(params: {
       });
     } catch (hordeErr: any) {
       if (params.signal?.aborted) throw hordeErr;
-      const errMsg =
-        hordeErr?.message ||
-        "Both free image engines are temporarily busy. Please retry in a moment or switch to Standard quality.";
-      throw new Error(errMsg);
+      console.warn("[Imbris Image Engine] AI Horde fallback:", hordeErr?.message || hordeErr);
+      fallbackReason = hordeErr?.message || fallbackReason;
     }
+  }
+
+  // Only use watermarked Pollinations fallback if explicitly opted in via env var
+  const allowWatermarkedFallback =
+    (process.env.ALLOW_WATERMARKED_IMAGE_FALLBACK || "false").trim().toLowerCase() === "true";
+
+  if (!pixelResult && allowWatermarkedFallback) {
+    params.onProgress?.({
+      stage: "generating",
+      message: "Trying last-resort free image server...",
+      engine: "flux-free",
+    });
+    try {
+      pixelResult = await generateViaPollinationsFree({
+        prompt: plan.enhancedPrompt,
+        width: dims.fetchWidth,
+        height: dims.fetchHeight,
+        seed,
+        signal: params.signal,
+      });
+    } catch (polErr: any) {
+      if (params.signal?.aborted) throw polErr;
+      throw new Error(
+        polErr?.message ||
+          "All free image engines are temporarily busy. Please retry in a few seconds."
+      );
+    }
+  }
+
+  if (!pixelResult) {
+    throw new Error(
+      "Free watermark-free GPU servers are temporarily busy (rate limit/queue). Please wait ~30 seconds and click Retry — or configure a free HF_TOKEN or Cloudflare SDXL token on the server for instant zero-watermark generation."
+    );
   }
 
   const durationMs = Date.now() - startedAt;
@@ -932,7 +1133,9 @@ export async function generateImbrisNeuralImage(params: {
     content: `**${plan.title}** — ${plan.summary}`,
     provider: "imbris-image",
     model:
-      pixelResult.engine === "cf-sdxl"
+      pixelResult.engine === "flux-hf"
+        ? "imbris-flux1-free"
+        : pixelResult.engine === "cf-sdxl"
         ? "imbris-sdxl-free"
         : pixelResult.engine === "ai-horde"
         ? "imbris-horde-free"
