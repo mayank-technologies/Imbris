@@ -2100,13 +2100,17 @@ export async function handleGenerateTitleRequest(
     }
 
     const systemInstruction =
-      "You are a helpful assistant. Generate a highly concise, creative, and professional title summarizing the user query and response. " +
+      "You are a helpful assistant. Generate a highly concise, clear, and professional chat title in **English** summarizing the user query and response. " +
       "CRITICAL RULES:\n" +
+      "- ALWAYS write the title in natural **English** using Title Case (even if the prompt or response is in Hindi, Hinglish, Devanagari, or any other language — translate the meaning into English).\n" +
+      "- Never copy raw Hindi, Hinglish, or non-English words unless they are proper nouns (like names of people, cities, brands, or programming languages).\n" +
       "- The title must be between 2 to 5 words long.\n" +
       "- Do NOT wrap the title in quotes, backticks, or any markdown.\n" +
-      "- Do NOT use any emojis, punctuation, or special characters.\n" +
-      "- Respond ONLY with the title itself, with no extra text or pleasantries.\n" +
-      "- Keep it in the same language/script as the prompt (e.g. if prompt is in Hindi/Hinglish, summarize in Hinglish or simple Hindi; otherwise English).";
+      "- Do NOT use any emojis, trailing punctuation, or special characters.\n" +
+      "- Respond ONLY with the English title itself, with no extra text or pleasantries.";
+
+    const safePrompt = String(prompt).slice(0, 600);
+    const safeResponse = String(response || "").slice(0, 800);
 
     const result = await generateUnifiedContent({
       taskType: "title",
@@ -2114,7 +2118,7 @@ export async function handleGenerateTitleRequest(
         {
           role: "user",
           parts: [
-            { text: `Prompt: ${prompt}\n\nResponse: ${response || ""}\n\nGenerate Title:` },
+            { text: `Prompt: ${safePrompt}\n\nResponse: ${safeResponse}\n\nGenerate English Title:` },
           ],
         },
       ],
@@ -2124,9 +2128,14 @@ export async function handleGenerateTitleRequest(
     });
 
     const title = (result.text || "")
+      .replace(/\r?\n+/g, " ")
       .trim()
-      .replace(/^["']|["']$/g, "")
-      .replace(/[#*_`]/g, "");
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .replace(/[#*_`]+/g, "")
+      .replace(/[.!?:;]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
 
     return {
       status: 200,

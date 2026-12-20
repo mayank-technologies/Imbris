@@ -1644,6 +1644,8 @@ export default function App() {
                 !currentTitle ||
                 currentTitle === "New Session" ||
                 currentTitle === "New Chat" ||
+                currentTitle === "New Chat Session" ||
+                currentTitle === "Start an Intelligent Chat" ||
                 (expectedInitialTitle && currentTitle === expectedInitialTitle);
               if (!isStillAutoTitle) {
                 return s;
@@ -5659,7 +5661,7 @@ export default function App() {
       const fallbackSpaceId = activeSpaceFilterId || undefined;
       currentSession = {
         id: newId,
-        title: promptToSend.substring(0, 36) + "...",
+        title: "New Chat",
         createdAt: timestamp,
         updatedAt: timestamp,
         messages: [newUserMsg],
@@ -5679,7 +5681,7 @@ export default function App() {
       setActiveSessionId(newId);
     } else {
       const isFirstAssistantResponse = currentSession.messages.length === 0;
-      const titleRename = isFirstAssistantResponse ? promptToSend.substring(0, 36) + "..." : currentSession.title;
+      const titleRename = isFirstAssistantResponse ? "New Chat" : currentSession.title;
       
       updatedParentChat = {
         ...currentSession,
@@ -6036,7 +6038,7 @@ export default function App() {
       }
 
       const isFirstAssistantResponse = currentSession ? currentSession.messages.length === 0 : true;
-      const expectedInitialTitle = promptToSend.substring(0, 36) + "...";
+      const expectedInitialTitle = "New Chat";
 
       if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
