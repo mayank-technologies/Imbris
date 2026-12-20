@@ -24,19 +24,12 @@
         { "key": "Content-Type", "value": "application/json; charset=utf-8" },
         { "key": "Cache-Control", "value": "public, max-age=300" }
       ]
-    },
-    {
-      "source": "/google1b53d4ffd59342a7.html",
-      "headers": [
-        { "key": "Content-Type", "value": "text/html; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
-      ]
     }
   ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/:path*" },
     {
-      "source": "/((?!api/|\\.well-known/|sw\\.js|workbox-|registerSW\\.js|manifest\\.webmanifest|manifest\\.json|google1b53d4ffd59342a7\\.html).*)",
+      "source": "/((?!api/|\\.well-known/|sw\\.js|workbox-|registerSW\\.js|manifest\\.webmanifest|manifest\\.json).*)",
       "destination": "/index.html"
     }
   ]

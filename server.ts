@@ -2437,20 +2437,6 @@ async function startServer() {
     });
   });
 
-  // Serve Google Search Console site verification file directly in both dev and production
-  app.get("/google1b53d4ffd59342a7.html", (_req, res) => {
-    const publicFile = path.join(process.cwd(), "public", "google1b53d4ffd59342a7.html");
-    const distFile = path.join(process.cwd(), "dist", "google1b53d4ffd59342a7.html");
-    const targetFile = fs.existsSync(publicFile) ? publicFile : distFile;
-    if (fs.existsSync(targetFile)) {
-      res.type("text/html; charset=utf-8").sendFile(targetFile);
-      return;
-    }
-    res
-      .type("text/html; charset=utf-8")
-      .send("google-site-verification: google1b53d4ffd59342a7.html");
-  });
-
   // Serve static UI assets
   if (process.env.NODE_ENV !== "production") {
     // Vite middleware for dev serving with HMR disabled (platform-managed restarts)
