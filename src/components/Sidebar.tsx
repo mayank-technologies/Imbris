@@ -758,11 +758,19 @@ export function Sidebar({
         style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}
       >
         {!isCollapsed ? (
-          <>
+          <motion.div
+            key="sidebar-expanded-body"
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-4 w-full"
+          >
             {/* Top Quick-Action Rows (ChatGPT minimal structure adapted to Imbris modes) */}
             <div className="space-y-0.5 w-full">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
                 onClick={() => {
                   onNewSession("general");
                   onCloseMobile?.();
@@ -771,10 +779,12 @@ export function Sidebar({
               >
                 <SquarePen className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
                 <span className="truncate">New chat</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
                 onClick={() => {
                   onChangeMode("research");
                   onCloseMobile?.();
@@ -787,10 +797,12 @@ export function Sidebar({
               >
                 <Globe className={`w-4 h-4 shrink-0 ${activeMode === "research" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
                 <span className="truncate">Deep Research</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
                 onClick={() => {
                   onChangeMode("study");
                   onCloseMobile?.();
@@ -803,12 +815,14 @@ export function Sidebar({
               >
                 <GraduationCap className={`w-4 h-4 shrink-0 ${activeMode === "study" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
                 <span className="truncate">Study Mode</span>
-              </button>
+              </motion.button>
 
               {onSelectLibrary && (
-                <button
+                <motion.button
                   type="button"
                   id="imbris-sidebar-library-btn"
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 32 }}
                   onClick={() => {
                     onSelectLibrary();
                     onCloseMobile?.();
@@ -828,11 +842,13 @@ export function Sidebar({
                       {libraryCount}
                     </span>
                   )}
-                </button>
+                </motion.button>
               )}
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
                 onClick={() => setIsMoreModesExpanded((prev) => !prev)}
                 aria-expanded={isMoreModesExpanded}
                 className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
@@ -841,20 +857,22 @@ export function Sidebar({
                   <LayoutGrid className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
                   <span className="truncate">More</span>
                 </span>
-                {isMoreModesExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                )}
-              </button>
+                <motion.span
+                  animate={{ rotate: isMoreModesExpanded ? 90 : 0 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                  className="inline-flex shrink-0"
+                >
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                </motion.span>
+              </motion.button>
 
               <AnimatePresence initial={false}>
                 {isMoreModesExpanded && (
                   <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.16, ease: "easeInOut" }}
+                    initial={{ height: 0, opacity: 0, y: -4 }}
+                    animate={{ height: "auto", opacity: 1, y: 0 }}
+                    exit={{ height: 0, opacity: 0, y: -4 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 32, mass: 0.75 }}
                     className="overflow-hidden pl-4 space-y-0.5"
                   >
                     <button
@@ -939,27 +957,33 @@ export function Sidebar({
                       {spaces.length}
                     </span>
                   )}
-                  {isSpacesExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                  )}
+                  <motion.span
+                    animate={{ rotate: isSpacesExpanded ? 90 : 0 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                    className="inline-flex shrink-0"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5 opacity-70" />
+                  </motion.span>
                 </button>
 
                 <div className="flex items-center gap-1">
                   {activeSpaceFilterId && (
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.94 }}
                       onClick={() => onSelectSpaceFilter?.(null)}
                       className="px-1.5 py-0.5 rounded-md text-[10px] font-medium text-[#C96A3D] hover:bg-[#C96A3D]/10 transition-colors cursor-pointer whitespace-nowrap"
                       title="Show all chats"
                     >
                       All chats
-                    </button>
+                    </motion.button>
                   )}
                   {onCreateSpace && (
-                    <button
+                    <motion.button
                       type="button"
+                      whileHover={{ rotate: 90, scale: 1.08 }}
+                      whileTap={{ scale: 0.92 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 24 }}
                       onClick={() => {
                         onCreateSpace();
                         onCloseMobile?.();
@@ -969,7 +993,7 @@ export function Sidebar({
                       aria-label="New Project Space"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                    </button>
+                    </motion.button>
                   )}
                 </div>
               </div>
@@ -977,15 +1001,18 @@ export function Sidebar({
               <AnimatePresence initial={false}>
                 {isSpacesExpanded && (
                   <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.16, ease: "easeInOut" }}
+                    initial={{ height: 0, opacity: 0, y: -4 }}
+                    animate={{ height: "auto", opacity: 1, y: 0 }}
+                    exit={{ height: 0, opacity: 0, y: -4 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 32, mass: 0.78 }}
                     className="overflow-hidden space-y-0.5 w-full"
                   >
                     {spaces.length === 0 ? (
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.98 }}
+                        whileHover={{ x: 2 }}
+                        transition={{ type: "spring", stiffness: 420, damping: 28 }}
                         onClick={() => {
                           onCreateSpace?.();
                           onCloseMobile?.();
@@ -994,9 +1021,9 @@ export function Sidebar({
                       >
                         <FolderKanban className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Create a Project Space</span>
-                      </button>
+                      </motion.button>
                     ) : (
-                      spaces.map((space) => {
+                      spaces.map((space, idx) => {
                         const isSpaceSelected = activeSpaceFilterId === space.id;
                         const activeDocCount = (space.knowledgeDocs || []).filter((d) => d.enabled).length;
                         const spaceChatCount = sessions.filter(
@@ -1004,8 +1031,16 @@ export function Sidebar({
                         ).length;
 
                         return (
-                          <div
+                          <motion.div
                             key={space.id}
+                            initial={{ opacity: 0, y: 5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{
+                              type: "spring",
+                              stiffness: 380,
+                              damping: 30,
+                              delay: Math.min(idx * 0.03, 0.18),
+                            }}
                             className={`group/space w-full flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors select-none ${
                               isSpaceSelected
                                 ? "bg-[#C96A3D]/12 text-[#C96A3D] font-medium"
@@ -1063,7 +1098,7 @@ export function Sidebar({
                                 </button>
                               )}
                             </div>
-                          </div>
+                          </motion.div>
                         );
                       })
                     )}
@@ -1110,20 +1145,22 @@ export function Sidebar({
                 className="w-full flex items-center justify-between px-2.5 py-1 text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none"
               >
                 <span>Recents</span>
-                {isRecentChatsExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                )}
+                <motion.span
+                  animate={{ rotate: isRecentChatsExpanded ? 90 : 0 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                  className="inline-flex shrink-0"
+                >
+                  <ChevronRight className="w-3.5 h-3.5 opacity-70" />
+                </motion.span>
               </button>
 
               <AnimatePresence initial={false}>
                 {isRecentChatsExpanded && (
                   <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
+                    initial={{ height: 0, opacity: 0, y: -4 }}
+                    animate={{ height: "auto", opacity: 1, y: 0 }}
+                    exit={{ height: 0, opacity: 0, y: -4 }}
+                    transition={{ type: "spring", stiffness: 350, damping: 32, mass: 0.8 }}
                     className="overflow-hidden space-y-3 w-full"
                   >
                     {/* Grouped Conversations */}
@@ -1175,10 +1212,16 @@ export function Sidebar({
                 )}
               </AnimatePresence>
             </div>
-          </>
+          </motion.div>
         ) : (
           /* Collapsed Minimal Rail: clean action icons only (no chat list, search history, deleted, or archive) */
-          <div className="flex flex-col items-center gap-1.5 w-full pt-1">
+          <motion.div
+            key="sidebar-collapsed-rail"
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col items-center gap-1.5 w-full pt-1"
+          >
             {/* 1. New Chat */}
             <button
               type="button"
@@ -1333,7 +1376,7 @@ export function Sidebar({
                 <Images className="w-[18px] h-[18px] stroke-[1.9]" />
               </button>
             )}
-          </div>
+          </motion.div>
         )}
       </div>
 

@@ -9,9 +9,9 @@ import {
   Check,
   StickyNote,
   ChevronDown,
-  ChevronUp,
   AlertCircle,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { ChatSession, ProjectSpace, SpaceKnowledgeDoc } from "../types";
 import {
   SPACE_CONTEXT_CHAR_BUDGET,
@@ -90,8 +90,6 @@ export function SpaceModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
 
   const activeChars = calculateActiveSpaceChars(knowledgeDocs);
   const budgetPct = Math.min(100, Math.round((activeChars / SPACE_CONTEXT_CHAR_BUDGET) * 100));
@@ -177,55 +175,85 @@ export function SpaceModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="imbris-space-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-left"
-      >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#C96A3D]/12 text-[#C96A3D] flex items-center justify-center shrink-0">
-              <FolderKanban className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="imbris-space-modal-title"
-                className="text-sm font-bold text-slate-900 dark:text-white truncate"
-              >
-                {editingSpace ? `Edit Space · ${editingSpace.name}` : "Create Project Space"}
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Shared custom instructions and reference documents apply to every chat in this Space.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Space Manager"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="space-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm"
+          onClick={onClose}
+        >
+          <motion.div
+            key="space-modal-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="imbris-space-modal-title"
+            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: "spring", stiffness: 380, damping: 30, mass: 0.82 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-left will-change-transform"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Scrollable Body */}
-        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
-            {formError && (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-xs font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <motion.div
+                  initial={{ scale: 0.85, rotate: -6 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 24, delay: 0.04 }}
+                  className="w-8 h-8 rounded-xl bg-[#C96A3D]/12 text-[#C96A3D] flex items-center justify-center shrink-0"
+                >
+                  <FolderKanban className="w-4 h-4" />
+                </motion.div>
+                <div className="min-w-0">
+                  <h2
+                    id="imbris-space-modal-title"
+                    className="text-sm font-bold text-slate-900 dark:text-white truncate"
+                  >
+                    {editingSpace ? `Edit Space · ${editingSpace.name}` : "Create Project Space"}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    Shared custom instructions and reference documents apply to every chat in this Space.
+                  </p>
+                </div>
               </div>
-            )}
+
+              <motion.button
+                type="button"
+                whileHover={{ rotate: 90, scale: 1.06 }}
+                whileTap={{ scale: 0.9 }}
+                transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                onClick={onClose}
+                aria-label="Close Space Manager"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </motion.button>
+            </div>
+
+            {/* Scrollable Body */}
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+                <AnimatePresence initial={false}>
+                  {formError && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, y: -4 }}
+                      animate={{ opacity: 1, height: "auto", y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -4 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-xs font-medium">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{formError}</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
             {/* Basic Identity */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -280,13 +308,20 @@ export function SpaceModal({
                       key={m.id}
                       type="button"
                       onClick={() => setDefaultMode(m.id)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`relative px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         active
-                          ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] border border-slate-200/80 dark:border-slate-700"
+                          ? "text-[#C96A3D]"
                           : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
-                      {m.label}
+                      {active && (
+                        <motion.span
+                          layoutId="space-default-mode-indicator"
+                          transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                          className="absolute inset-0 rounded-lg bg-white dark:bg-[#1a243d] border border-slate-200/80 dark:border-slate-700 shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{m.label}</span>
                     </button>
                   );
                 })}
@@ -357,64 +392,87 @@ export function SpaceModal({
 
               {/* Context Budget Bar */}
               <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#0e1628] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-200 ${
+                <motion.div
+                  initial={false}
+                  animate={{ width: `${budgetPct}%` }}
+                  transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                  className={`h-full transition-colors duration-200 ${
                     activeChars > SPACE_CONTEXT_CHAR_BUDGET
                       ? "bg-amber-500"
                       : "bg-[#C96A3D]"
                   }`}
-                  style={{ width: `${budgetPct}%` }}
                 />
               </div>
 
-              {uploadError && (
-                <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 text-xs">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{uploadError}</span>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {uploadError && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: -4 }}
+                    animate={{ opacity: 1, height: "auto", y: 0 }}
+                    exit={{ opacity: 0, height: 0, y: -4 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 text-xs">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{uploadError}</span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Quick Note Entry */}
-              {isAddingNote && (
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0e1628] space-y-2.5">
-                  <input
-                    type="text"
-                    value={noteTitle}
-                    onChange={(e) => setNoteTitle(e.target.value)}
-                    placeholder="Note title (e.g. Brand Guidelines, API Schema)"
-                    maxLength={100}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none"
-                  />
-                  <textarea
-                    rows={4}
-                    value={noteContent}
-                    onChange={(e) => setNoteContent(e.target.value)}
-                    placeholder="Paste specs, syllabus topics, coding conventions, or key facts here..."
-                    className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none resize-y"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsAddingNote(false);
-                        setNoteTitle("");
-                        setNoteContent("");
-                      }}
-                      className="px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white rounded-lg cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveQuickNote}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#14213D] dark:bg-white text-white dark:text-[#14213D] hover:bg-[#C96A3D] dark:hover:bg-[#C96A3D] dark:hover:text-white rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Save Note</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {isAddingNote && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: -6 }}
+                    animate={{ opacity: 1, height: "auto", y: 0 }}
+                    exit={{ opacity: 0, height: 0, y: -6 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0e1628] space-y-2.5">
+                      <input
+                        type="text"
+                        value={noteTitle}
+                        onChange={(e) => setNoteTitle(e.target.value)}
+                        placeholder="Note title (e.g. Brand Guidelines, API Schema)"
+                        maxLength={100}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none"
+                      />
+                      <textarea
+                        rows={4}
+                        value={noteContent}
+                        onChange={(e) => setNoteContent(e.target.value)}
+                        placeholder="Paste specs, syllabus topics, coding conventions, or key facts here..."
+                        className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none resize-y"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingNote(false);
+                            setNoteTitle("");
+                            setNoteContent("");
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white rounded-lg cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={handleSaveQuickNote}
+                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#14213D] dark:bg-white text-white dark:text-[#14213D] hover:bg-[#C96A3D] dark:hover:bg-[#C96A3D] dark:hover:text-white rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Save Note</span>
+                        </motion.button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Dropzone & Docs List */}
               <div
@@ -445,75 +503,98 @@ export function SpaceModal({
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {knowledgeDocs.map((doc) => {
-                      const isExpanded = expandedDocId === doc.id;
-                      return (
-                        <div key={doc.id} className="px-3.5 py-2.5 space-y-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleDoc(doc.id)}
-                                aria-label={doc.enabled ? `Disable ${doc.title}` : `Enable ${doc.title}`}
-                                className={`w-4 h-4 rounded flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-                                  doc.enabled
-                                    ? "bg-[#C96A3D] border-[#C96A3D] text-white"
-                                    : "border-slate-300 dark:border-slate-700 bg-transparent"
-                                }`}
-                              >
-                                {doc.enabled && <Check className="w-3 h-3" />}
-                              </button>
-
-                              <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-
-                              <div className="min-w-0 flex-1">
-                                <div
-                                  className={`text-xs font-medium truncate ${
+                    <AnimatePresence initial={false}>
+                      {knowledgeDocs.map((doc) => {
+                        const isExpanded = expandedDocId === doc.id;
+                        return (
+                          <motion.div
+                            key={doc.id}
+                            layout
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                            className="px-3.5 py-2.5 space-y-2 overflow-hidden"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.86 }}
+                                  transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                                  onClick={() => handleToggleDoc(doc.id)}
+                                  aria-label={doc.enabled ? `Disable ${doc.title}` : `Enable ${doc.title}`}
+                                  className={`w-4 h-4 rounded flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
                                     doc.enabled
-                                      ? "text-slate-800 dark:text-slate-100"
-                                      : "text-slate-400 dark:text-slate-500 line-through"
+                                      ? "bg-[#C96A3D] border-[#C96A3D] text-white"
+                                      : "border-slate-300 dark:border-slate-700 bg-transparent"
                                   }`}
                                 >
-                                  {doc.title}
+                                  {doc.enabled && <Check className="w-3 h-3" />}
+                                </motion.button>
+
+                                <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    className={`text-xs font-medium truncate ${
+                                      doc.enabled
+                                        ? "text-slate-800 dark:text-slate-100"
+                                        : "text-slate-400 dark:text-slate-500 line-through"
+                                    }`}
+                                  >
+                                    {doc.title}
+                                  </div>
+                                  <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums truncate">
+                                    {doc.type} · {doc.size} · {doc.content.length.toLocaleString()} chars
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums truncate">
-                                  {doc.type} · {doc.size} · {doc.content.length.toLocaleString()} chars
-                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedDocId(isExpanded ? null : doc.id)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                  title={isExpanded ? "Hide preview" : "Preview content"}
+                                >
+                                  <motion.span
+                                    animate={{ rotate: isExpanded ? 180 : 0 }}
+                                    transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                                    className="inline-flex"
+                                  >
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  </motion.span>
+                                </button>
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.88 }}
+                                  onClick={() => handleRemoveDoc(doc.id)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                  title="Remove document"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </motion.button>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setExpandedDocId(isExpanded ? null : doc.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                title={isExpanded ? "Hide preview" : "Preview content"}
-                              >
-                                {isExpanded ? (
-                                  <ChevronUp className="w-3.5 h-3.5" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveDoc(doc.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                title="Remove document"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {isExpanded && (
-                            <pre className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-36 overflow-y-auto whitespace-pre-wrap break-words">
-                              {doc.content}
-                            </pre>
-                          )}
-                        </div>
-                      );
-                    })}
+                            <AnimatePresence initial={false}>
+                              {isExpanded && (
+                                <motion.pre
+                                  initial={{ opacity: 0, height: 0 }}
+                                  animate={{ opacity: 1, height: "auto" }}
+                                  exit={{ opacity: 0, height: 0 }}
+                                  transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                                  className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-36 overflow-y-auto whitespace-pre-wrap break-words"
+                                >
+                                  {doc.content}
+                                </motion.pre>
+                              )}
+                            </AnimatePresence>
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
                   </div>
                 )}
               </div>
@@ -555,23 +636,29 @@ export function SpaceModal({
             </div>
 
             <div className="flex items-center gap-2.5">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="submit"
+                whileHover={{ scale: 1.015 }}
+                whileTap={{ scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 460, damping: 28 }}
                 className="px-4 py-2 rounded-xl bg-[#C96A3D] hover:bg-[#b55b31] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {editingSpace ? "Save Changes" : "Create Space"}
-              </button>
+              </motion.button>
             </div>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

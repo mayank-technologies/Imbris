@@ -6225,7 +6225,12 @@ export default function App() {
   return (
     <div className="flex h-screen h-[100dvh] bg-white dark:bg-[#0e1628] transition-colors duration-300 overflow-hidden text-slate-700 dark:text-slate-200 relative">
       {/* 1. Side Panel Desktop (Full height, houses Imbris logo) */}
-      <div className={`hidden md:flex ${isSidebarCollapsed ? "md:w-16 bg-white dark:bg-[#0e1628]" : "md:w-80 border-r border-slate-200/80 dark:border-slate-800/90 bg-slate-50/80 dark:bg-[#121a2d]"} h-full flex-col shrink-0 select-none overflow-hidden transition-all duration-300 ease-in-out ${isFocusMode ? "md:!hidden" : ""}`}>
+      <motion.div
+        initial={false}
+        animate={{ width: isSidebarCollapsed ? 64 : 320 }}
+        transition={{ type: "spring", stiffness: 360, damping: 34, mass: 0.85 }}
+        className={`hidden md:flex ${isSidebarCollapsed ? "bg-white dark:bg-[#0e1628]" : "border-r border-slate-200/80 dark:border-slate-800/90 bg-slate-50/80 dark:bg-[#121a2d]"} h-full flex-col shrink-0 select-none overflow-hidden transition-colors duration-200 ${isFocusMode ? "md:!hidden" : ""}`}
+      >
           <Sidebar
             sessions={sessions}
             activeSessionId={activeSessionId}
@@ -6299,7 +6304,7 @@ export default function App() {
             isLibraryActive={currentView === "library"}
             libraryCount={libraryState.images.length + libraryState.videos.length}
           />
-        </div>
+        </motion.div>
 
         {/* 2. Side Panel Mobile (Slide-in drawer with AnimatePresence support) */}
         <AnimatePresence>
@@ -6310,18 +6315,21 @@ export default function App() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.25, ease: "easeInOut" }}
-                className="fixed inset-0 bg-slate-900/60 dark:bg-black/85 backdrop-blur-xs z-40 md:hidden"
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-[3px] z-40 md:hidden"
                 onClick={() => setIsMobileSidebarOpen(false)}
               />
 
-              {/* Physical drawer sliding on X axes */}
+              {/* Physical drawer sliding on X axis with crisp spring physics */}
               <motion.div
-                initial={{ x: "-100%" }}
-                animate={{ x: 0 }}
-                exit={{ x: "-100%" }}
-                transition={{ type: "spring", damping: 26, stiffness: 220, mass: 0.9 }}
-                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-slate-50 dark:bg-[#121a2d] border-r border-slate-200/80 dark:border-slate-800/90 shadow-2xl md:hidden"
+                initial={{ x: "-100%", opacity: 0.92 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: "-100%", opacity: 0.9 }}
+                transition={{
+                  x: { type: "spring", stiffness: 340, damping: 32, mass: 0.85 },
+                  opacity: { duration: 0.18, ease: "easeOut" },
+                }}
+                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-slate-50 dark:bg-[#121a2d] border-r border-slate-200/80 dark:border-slate-800/90 shadow-2xl md:hidden will-change-transform"
               >
                 <Sidebar
                   sessions={sessions}
