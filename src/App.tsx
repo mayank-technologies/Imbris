@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import {
   safeFetchJson,
@@ -50,6 +50,8 @@ import {
   AlertTriangle,
   Square,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FolderKanban,
   Sliders,
   Check,
@@ -61,6 +63,20 @@ import {
   Maximize2,
   Minimize2,
   Loader2,
+  GraduationCap,
+  Clapperboard,
+  Flame,
+  Slash,
+  GitFork,
+  CornerDownRight,
+  ListChecks,
+  Columns2,
+  AudioLines,
+  Zap,
+  LayoutGrid,
+  Upload,
+  ArrowUp,
+  Code2,
 } from "lucide-react";
 import {
   ChatSession,
@@ -70,6 +86,15 @@ import {
   Message,
   MessageVideoGeneration,
   MessageImageGeneration,
+  StudyExamPreset,
+  StudyGoalProfile,
+  StudyCoachOptions,
+  StudyPack,
+  ReelPlatform,
+  ReelDurationSec,
+  ReelTone,
+  ReelStudioOptions,
+  ReelProject,
   NexaEngineId,
   SearchHistoryItem,
   CanvasArtifact,
@@ -90,6 +115,14 @@ import {
   MemoryCategory,
   UserMemoryItem,
   SmartToolbarPrefs,
+  PastedSnippet,
+  MessageBranch,
+  SlashPromptItem,
+  SelectionQuote,
+  WritingStylePresetId,
+  CustomWritingStyle,
+  RoutingProfile,
+  CompareOption,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -100,38 +133,102 @@ import { Sidebar } from "./components/Sidebar";
 import { SuggestedPrompts } from "./components/SuggestedPrompts";
 import { OnboardingTutorial } from "./components/OnboardingTutorial";
 import { AuthModal } from "./components/AuthModal";
-import { SettingsModal, SettingsSectionId } from "./components/SettingsModal";
-import { DocPreview } from "./components/DocPreview";
+import type { SettingsSectionId } from "./components/SettingsModal";
+import { DocPreview, type DocumentAttachment } from "./components/DocPreview";
 import { MessageList } from "./components/MessageList";
-import { CanvasWorkspace } from "./components/CanvasWorkspace";
-import { AdminDashboard } from "./components/AdminDashboard";
-import { StudyModeCenter } from "./components/StudyModeCenter";
-import { WritingAssistantCenter } from "./components/WritingAssistantCenter";
-import { CameraModal } from "./components/CameraModal";
-import { PermissionsModal } from "./components/PermissionsModal";
-import { PremiumModal } from "./components/PremiumModal";
-import { FeedbackModal } from "./components/FeedbackModal";
-import { AboutModal } from "./components/AboutModal";
-import { RecentlyDeleted } from "./components/RecentlyDeleted";
-import { ShareModal } from "./components/ShareModal";
-import { JoinModal } from "./components/JoinModal";
-import { ArchiveView } from "./components/ArchiveView";
-import { LibraryView } from "./components/LibraryView";
+import {
+  ChatContentDrawer,
+  extractChatContentItems,
+} from "./components/ChatContentDrawer";
 import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
-import { ChatSearchModal } from "./components/ChatSearchModal";
-import { SpaceModal } from "./components/SpaceModal";
-import { MemoryManagerModal } from "./components/MemoryManagerModal";
+import { playNeuralVoice, stopNeuralVoice } from "./utils/neuralVoicePlayer";
+import { DEFAULT_NEURAL_VOICE_ID, DEFAULT_VOICE_LANGUAGE } from "./utils/voiceCatalog";
+import { SlashCommandPalette } from "./components/SlashCommandPalette";
+import {
+  SaveToSpaceModal,
+  type SaveToSpaceRequest,
+} from "./components/SaveToSpacePopover";
+import type { SelectionQuickAction } from "./components/SelectionActionPopover";
+import {
+  getAllSlashPrompts,
+  hydrateCustomPromptsFromAccount,
+  loadCustomPromptsLocal,
+  matchLeadingSlashQuery,
+  syncCustomPromptsToAccount,
+} from "./utils/promptLibraryStorage";
+import {
+  buildCompactSummaryPrompt,
+  estimateContextUsage,
+  formatCompactTokens,
+} from "./utils/contextMetrics";
+import {
+  buildPastedSnippet,
+  composePromptWithPastedSnippets,
+  parseThinkingContent,
+  resolveEnableThinking,
+  shouldAutoConvertPaste,
+  type ThinkingPreference,
+} from "./utils/thinkingParser";
+
+// On-demand lazy-loaded heavy views and modals for faster initial load
+const SettingsModal = lazy(() => import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal })));
+const CanvasWorkspace = lazy(() => import("./components/CanvasWorkspace").then((m) => ({ default: m.CanvasWorkspace })));
+const IncognitoWorkspace = lazy(() => import("./components/IncognitoWorkspace").then((m) => ({ default: m.IncognitoWorkspace })));
+const AdminDashboard = lazy(() => import("./components/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
+const StudyModeCenter = lazy(() => import("./components/StudyModeCenter").then((m) => ({ default: m.StudyModeCenter })));
+const WritingAssistantCenter = lazy(() => import("./components/WritingAssistantCenter").then((m) => ({ default: m.WritingAssistantCenter })));
+const CameraModal = lazy(() => import("./components/CameraModal").then((m) => ({ default: m.CameraModal })));
+const PermissionsModal = lazy(() => import("./components/PermissionsModal").then((m) => ({ default: m.PermissionsModal })));
+const PremiumModal = lazy(() => import("./components/PremiumModal").then((m) => ({ default: m.PremiumModal })));
+const FeedbackModal = lazy(() => import("./components/FeedbackModal").then((m) => ({ default: m.FeedbackModal })));
+const AboutModal = lazy(() => import("./components/AboutModal").then((m) => ({ default: m.AboutModal })));
+const RecentlyDeleted = lazy(() => import("./components/RecentlyDeleted").then((m) => ({ default: m.RecentlyDeleted })));
+const ShareModal = lazy(() => import("./components/ShareModal").then((m) => ({ default: m.ShareModal })));
+const JoinModal = lazy(() => import("./components/JoinModal").then((m) => ({ default: m.JoinModal })));
+const ArchiveView = lazy(() => import("./components/ArchiveView").then((m) => ({ default: m.ArchiveView })));
+const LibraryView = lazy(() => import("./components/LibraryView").then((m) => ({ default: m.LibraryView })));
+const ChatSearchModal = lazy(() => import("./components/ChatSearchModal").then((m) => ({ default: m.ChatSearchModal })));
+const SpaceModal = lazy(() => import("./components/SpaceModal").then((m) => ({ default: m.SpaceModal })));
+const MemoryManagerModal = lazy(() => import("./components/MemoryManagerModal").then((m) => ({ default: m.MemoryManagerModal })));
+const PastedSnippetModal = lazy(() => import("./components/PastedSnippetModal").then((m) => ({ default: m.PastedSnippetModal })));
+const PromptLibraryModal = lazy(() => import("./components/PromptLibraryModal").then((m) => ({ default: m.PromptLibraryModal })));
+const WritingStyleModal = lazy(() => import("./components/WritingStyleModal").then((m) => ({ default: m.WritingStyleModal })));
+const LiveVoiceCameraModal = lazy(() => import("./components/LiveVoiceCameraModal").then((m) => ({ default: m.LiveVoiceCameraModal })));
+
+const LazyPanelFallback = (
+  <div className="flex-1 flex items-center justify-center p-8 text-slate-400">
+    <Loader2 className="w-5 h-5 animate-spin text-[#C96A3D]" />
+  </div>
+);
+
+import {
+  WRITING_STYLE_PRESETS,
+  loadCustomStyles,
+  loadActiveStyleChoice,
+  saveActiveStyleChoice,
+  syncCustomStylesToAccount,
+  hydrateCustomStylesFromAccount,
+} from "./utils/writingStylesStorage";
+import { parsePlanContent } from "./utils/planParser";
+import { stripFollowUpMarker } from "./utils/followUpParser";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
 import { supabase, isFetchOrNetworkError, syncChatToSupabase, syncMessageToSupabase, fetchChatsFromSupabase, fetchAllChatsWithMessagesFromSupabase, fetchDeletedChatsFromSupabase, fetchMessagesFromSupabase, deleteChatFromSupabase, deleteMessageFromSupabase, updateChatPinStatusInSupabase, softDeleteChatInSupabase, restoreChatInSupabase, getOAuthRedirectUrl, isNativeAppShell } from "./utils/supabaseClient";
 import { safeStorage, copyToClipboard } from "./utils/storage";
 import {
+  uploadChatAttachment,
+  ALLOWED_VIDEO_EXTENSIONS,
+  MAX_ATTACHMENT_SIZE_BYTES,
+} from "./utils/storageService";
+import {
   loadSpacesForUser,
   saveSpacesForUser,
   loadChatSpaceBindings,
   saveChatSpaceBindings,
   buildSpaceContextPayload,
+  createSpaceDocFromText,
+  sortSpaceDocsByPriority,
 } from "./utils/spaceStorage";
 import {
   loadMemoriesForUser,
@@ -152,8 +249,20 @@ import {
   updateLibraryVideoMimeInState,
   deleteLibraryImageFromState,
   deleteLibraryVideoFromState,
+  upsertLibraryStudyPack,
+  deleteLibraryStudyPack,
+  upsertLibraryReelProject,
+  deleteLibraryReelProject,
 } from "./utils/libraryStorage";
+import {
+  createDefaultStudyGoal,
+  getDaysRemaining,
+  loadStudyGoalForUser,
+  recordCardReviewInGoal,
+  saveStudyGoalForUser,
+} from "./utils/studyCoachStorage";
 import { isPremiumUser } from "./utils/premium";
+import { FEATURE_FLAGS } from "./config/featureFlags";
 import { soundManager, playUiSound } from "./utils/sounds";
 import { diagnoseSharedSessionFetch } from "./utils/sharedDiagnostic";
 import {
@@ -170,8 +279,12 @@ function normalizeChatMode(mode?: string): ChatSession["mode"] {
     mode === "factcheck" ||
     mode === "writing" ||
     mode === "quiz" ||
-    mode === "video" ||
-    mode === "image"
+    (mode === "video" && FEATURE_FLAGS.VIDEO_STUDIO_ENABLED) ||
+    (mode === "image" && FEATURE_FLAGS.IMAGE_STUDIO_ENABLED) ||
+    mode === "coach" ||
+    mode === "reels" ||
+    mode === "builder" ||
+    mode === "agent"
   ) {
     return mode;
   }
@@ -202,13 +315,20 @@ function buildFeedMessages(msgs: Message[], maxTurns = 24): Message[] {
   }
   const sliced = cleaned.slice(-maxTurns);
   return sliced.map((msg, i) => {
-    if (!msg.attachment) return msg;
-    if (!msg.attachment.unreadableReason && i >= sliced.length - 2) {
-      return msg;
+    let nextMsg = msg;
+    if (msg.role === "user" && msg.pastedSnippets && msg.pastedSnippets.length > 0) {
+      nextMsg = {
+        ...nextMsg,
+        content: composePromptWithPastedSnippets(msg.content, msg.pastedSnippets),
+      };
     }
-    const { dataUrl: _omitted, ...lightAttachment } = msg.attachment;
+    if (!nextMsg.attachment) return nextMsg;
+    if (!nextMsg.attachment.unreadableReason && i >= sliced.length - 2) {
+      return nextMsg;
+    }
+    const { dataUrl: _omitted, ...lightAttachment } = nextMsg.attachment;
     return {
-      ...msg,
+      ...nextMsg,
       attachment: lightAttachment,
     };
   });
@@ -485,6 +605,96 @@ export default function App() {
       safeStorage.setItem("imbris-video-options", JSON.stringify(videoOptions));
     } catch {}
   }, [videoOptions]);
+
+  const [studyGoalProfile, setStudyGoalProfile] = useState<StudyGoalProfile>(() =>
+    createDefaultStudyGoal()
+  );
+
+  const [studyCoachOptions, setStudyCoachOptions] = useState<StudyCoachOptions>(() => {
+    try {
+      const saved = safeStorage.getItem("imbris-coach-options");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<StudyCoachOptions>;
+        return {
+          examPreset:
+            parsed.examPreset === "Boards" ||
+            parsed.examPreset === "JEE / NEET" ||
+            parsed.examPreset === "UPSC" ||
+            parsed.examPreset === "College" ||
+            parsed.examPreset === "Interview" ||
+            parsed.examPreset === "Custom"
+              ? parsed.examPreset
+              : "College",
+          difficulty:
+            parsed.difficulty === "easy" ||
+            parsed.difficulty === "medium" ||
+            parsed.difficulty === "hard"
+              ? parsed.difficulty
+              : "medium",
+          language: parsed.language === "english" ? "english" : "hinglish",
+          cardCount:
+            typeof parsed.cardCount === "number" && parsed.cardCount >= 4 && parsed.cardCount <= 12
+              ? Math.round(parsed.cardCount)
+              : 6,
+        };
+      }
+    } catch {}
+    return {
+      examPreset: "College",
+      difficulty: "medium",
+      language: "hinglish",
+      cardCount: 6,
+    };
+  });
+
+  useEffect(() => {
+    try {
+      safeStorage.setItem("imbris-coach-options", JSON.stringify(studyCoachOptions));
+    } catch {}
+  }, [studyCoachOptions]);
+
+  const [reelOptions, setReelOptions] = useState<ReelStudioOptions>(() => {
+    try {
+      const saved = safeStorage.getItem("imbris-reel-options");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<ReelStudioOptions>;
+        return {
+          platform:
+            parsed.platform === "Instagram Reel" ||
+            parsed.platform === "YouTube Short" ||
+            parsed.platform === "LinkedIn Clip"
+              ? parsed.platform
+              : "Instagram Reel",
+          durationSec:
+            parsed.durationSec === 15 ||
+            parsed.durationSec === 30 ||
+            parsed.durationSec === 60
+              ? parsed.durationSec
+              : 30,
+          tone:
+            parsed.tone === "Energetic" ||
+            parsed.tone === "Storytelling" ||
+            parsed.tone === "Educational" ||
+            parsed.tone === "Desi Relatable"
+              ? parsed.tone
+              : "Desi Relatable",
+          language: parsed.language === "english" ? "english" : "hinglish",
+        };
+      }
+    } catch {}
+    return {
+      platform: "Instagram Reel",
+      durationSec: 30,
+      tone: "Desi Relatable",
+      language: "hinglish",
+    };
+  });
+
+  useEffect(() => {
+    try {
+      safeStorage.setItem("imbris-reel-options", JSON.stringify(reelOptions));
+    } catch {}
+  }, [reelOptions]);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminUnlockKey, setAdminUnlockKey] = useState("");
@@ -588,7 +798,16 @@ export default function App() {
   const [dragActive, setDragActive] = useState(false);
   const [showUploadOptions, setShowUploadOptions] = useState(false);
   const [showInputMoreActions, setShowInputMoreActions] = useState(false);
+  const [plusSubmenu, setPlusSubmenu] = useState<
+    "root" | "upload" | "routing" | "modes" | "answers" | "workspace" | "space"
+  >("root");
   const [showCamera, setShowCamera] = useState(false);
+
+  useEffect(() => {
+    if (!showUploadOptions) {
+      setPlusSubmenu("root");
+    }
+  }, [showUploadOptions]);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
   const [customToast, setCustomToast] = useState<{ message: string; title: string; type: "success" | "warning" | "info" } | null>(null);
 
@@ -624,6 +843,38 @@ export default function App() {
   const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
   const [rememberedMsgIds, setRememberedMsgIds] = useState<Record<string, boolean>>({});
   const [customCanvasArtifacts, setCustomCanvasArtifacts] = useState<CanvasArtifact[]>([]);
+  const [thinkingPreference, setThinkingPreference] = useState<ThinkingPreference>(() => {
+    const saved = safeStorage.getItem("imbris_thinking_pref");
+    return saved === "on" || saved === "off" || saved === "auto" ? saved : "auto";
+  });
+  const [pastedDrafts, setPastedDrafts] = useState<PastedSnippet[]>([]);
+  const [editingPastedDraft, setEditingPastedDraft] = useState<PastedSnippet | null>(null);
+  const [customPrompts, setCustomPrompts] = useState<SlashPromptItem[]>(() =>
+    loadCustomPromptsLocal(undefined)
+  );
+  const [isPromptLibraryOpen, setIsPromptLibraryOpen] = useState(false);
+  const [promptSyncStatus, setPromptSyncStatus] = useState<string | null>(null);
+  const [slashActiveIndex, setSlashActiveIndex] = useState(0);
+  const [selectionQuote, setSelectionQuote] = useState<SelectionQuote | null>(null);
+  const [saveToSpaceRequest, setSaveToSpaceRequest] = useState<SaveToSpaceRequest | null>(null);
+  const [isCompacting, setIsCompacting] = useState(false);
+  const [writingStylePreset, setWritingStylePreset] = useState<WritingStylePresetId>(
+    () => loadActiveStyleChoice(undefined).preset
+  );
+  const [activeCustomStyleId, setActiveCustomStyleId] = useState<string | undefined>(
+    () => loadActiveStyleChoice(undefined).customId
+  );
+  const [customWritingStyles, setCustomWritingStyles] = useState<CustomWritingStyle[]>(
+    () => loadCustomStyles(undefined)
+  );
+  const [isStyleModalOpen, setIsStyleModalOpen] = useState(false);
+  const [routingProfile, setRoutingProfile] = useState<RoutingProfile>(() => {
+    const saved = safeStorage.getItem("imbris_routing_profile");
+    return saved === "fast" || saved === "balanced" || saved === "deep" ? saved : "auto";
+  });
+  const [planMode, setPlanMode] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
   const [unlockedBadgesToast, setUnlockedBadgesToast] = useState<{ id: string; title: string; description: string; pointsAwarded: number } | null>(null);
 
   // Secure hardware & assets permissions state
@@ -679,9 +930,7 @@ export default function App() {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) return;
 
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    stopNeuralVoice();
 
     try {
       const rec = new SpeechRecognition();
@@ -763,81 +1012,22 @@ export default function App() {
   };
 
   const speakUtterance = (text: string, onEndCallback?: () => void) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) {
-      if (onEndCallback) onEndCallback();
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-
-    const cleanSpeechText = text
-      .replace(/\*\*|__/g, "")
-      .replace(/\*|_/g, "")
-      .replace(/`{3}[\s\S]*?`{3}/g, "[Code snippet omitted]")
-      .replace(/`[^`]+`/g, "")
-      .replace(/#+\s+/g, "")
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
-      .replace(/>\s+/g, "")
-      .replace(/[-*+]\s+/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    if (!cleanSpeechText) {
-      if (onEndCallback) onEndCallback();
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(cleanSpeechText);
-    utterance.rate = settingsRef.current.voiceSpeed || 1.0;
-    utterance.lang = settingsRef.current.voiceLanguage || "en-US";
-
-    const voices = window.speechSynthesis.getVoices();
-    let optimalVoice = null;
-    const vSet = settingsRef.current.voiceSetting || "optimal-google";
-
-    if (vSet === "alloy") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("alloy") || v.name.toLowerCase().includes("natural") || v.name.toLowerCase().includes("english"));
-    } else if (vSet === "echo") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("male") || v.name.toLowerCase().includes("david") || v.name.toLowerCase().includes("google"));
-    } else if (vSet === "fable") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("fable") || v.name.toLowerCase().includes("microsoft") || v.name.toLowerCase().includes("zira"));
-    } else if (vSet === "onyx") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("onyx") || v.name.toLowerCase().includes("baritone") || v.name.toLowerCase().includes("male"));
-    } else if (vSet === "nova") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("nova") || v.name.toLowerCase().includes("female") || v.name.toLowerCase().includes("hazel"));
-    } else if (vSet === "shimmer") {
-      optimalVoice = voices.find(v => v.name.toLowerCase().includes("shimmer") || v.name.toLowerCase().includes("female") || v.name.toLowerCase().includes("google"));
-    }
-
-    if (!optimalVoice) {
-      const preferredLang = (settingsRef.current.voiceLanguage || "en-US").toLowerCase().substring(0, 2);
-      optimalVoice = voices.find(
-        (v) =>
-          (v.lang.toLowerCase().startsWith(preferredLang) && v.name.toLowerCase().includes("natural")) ||
-          (v.lang.toLowerCase().startsWith(preferredLang) && v.name.toLowerCase().includes("google")) ||
-          v.lang.toLowerCase().startsWith(preferredLang)
-      ) || voices[0];
-    }
-
-    if (optimalVoice) {
-      utterance.voice = optimalVoice;
-    }
-
-    utterance.onend = () => {
-      if (onEndCallback) onEndCallback();
-    };
-
-    utterance.onerror = (err) => {
-      console.warn("TTS speak Error:", err);
-      if (onEndCallback) onEndCallback();
-    };
-
-    window.speechSynthesis.speak(utterance);
+    playNeuralVoice({
+      speakerId: "voice-chat",
+      text,
+      voiceId: settingsRef.current.voiceSetting || DEFAULT_NEURAL_VOICE_ID,
+      language: settingsRef.current.voiceLanguage || DEFAULT_VOICE_LANGUAGE,
+      speed: settingsRef.current.voiceSpeed || 1.0,
+      onEnd: () => {
+        if (onEndCallback) onEndCallback();
+      },
+    });
   };
 
   const toggleListening = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
+      setIsLiveVoiceOpen(true);
       return;
     }
 
@@ -857,9 +1047,7 @@ export default function App() {
           recognitionRef.current.stop();
         } catch (e) {}
       }
-      if (window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
+      stopNeuralVoice();
     } else {
       setVoiceModeActive(true);
       setVoiceState("listening");
@@ -947,7 +1135,7 @@ export default function App() {
           voiceAutoSend: true, 
           voiceAutoPlay: true, 
           voiceSpeed: 1.0, 
-          voiceLanguage: "en-US", 
+          voiceLanguage: DEFAULT_VOICE_LANGUAGE, 
           renderingSpeed: "turbo",
           ...parsed,
           defaultAiMode: normalizeChatMode(parsed?.defaultAiMode),
@@ -967,11 +1155,11 @@ export default function App() {
       isAdminVerified: false,
       soundEffectsActive: true,
       defaultAiMode: "general",
-      voiceSetting: "optimal-google",
+      voiceSetting: DEFAULT_NEURAL_VOICE_ID,
       voiceAutoSend: true,
       voiceAutoPlay: true,
       voiceSpeed: 1.0,
-      voiceLanguage: "en-US",
+      voiceLanguage: DEFAULT_VOICE_LANGUAGE,
       renderingSpeed: "turbo",
     };
   });
@@ -1478,6 +1666,7 @@ export default function App() {
       const isAccountSwitch = libraryHydratedUidRef.current !== null;
       libraryHydratedUidRef.current = uidKey;
       const loaded = loadLibraryForUser(uidKey);
+      setStudyGoalProfile(loadStudyGoalForUser(uidKey));
       if (isAccountSwitch) {
         setLibraryState(loaded);
         return;
@@ -1492,6 +1681,8 @@ export default function App() {
       if (
         next.images.length === prev.images.length &&
         next.videos.length === prev.videos.length &&
+        (next.studyPacks?.length || 0) === (prev.studyPacks?.length || 0) &&
+        (next.reelProjects?.length || 0) === (prev.reelProjects?.length || 0) &&
         next.images.every((img, idx) => prev.images[idx]?.id === img.id) &&
         next.videos.every((vid, idx) => prev.videos[idx]?.id === vid.id && prev.videos[idx]?.mimeType === vid.mimeType)
       ) {
@@ -2632,8 +2823,15 @@ export default function App() {
   const [isCanvasExpanded, setIsCanvasExpanded] = useState(false);
   const [activeCanvasArtifactId, setActiveCanvasArtifactId] = useState<string | null>(null);
   const [canvasDrafts, setCanvasDrafts] = useState<Record<string, string>>({});
+  const [isContentDrawerOpen, setIsContentDrawerOpen] = useState(false);
+  const [isIncognitoOpen, setIsIncognitoOpen] = useState(false);
   const prevBusyForCanvasRef = useRef(false);
   const autoOpenedMsgIdsRef = useRef<Set<string>>(new Set());
+
+  const contentItemCount = useMemo(
+    () => extractChatContentItems(activeSession).length,
+    [activeSession]
+  );
 
   const canvasArtifacts = useMemo(() => {
     const extracted = extractArtifactsFromMessages(
@@ -2671,6 +2869,12 @@ export default function App() {
     setActiveCanvasArtifactId(null);
   }, [activeSession.id]);
 
+  useEffect(() => {
+    if (currentView !== "chat" || !activeSession?.messages?.length) {
+      setIsContentDrawerOpen(false);
+    }
+  }, [currentView, activeSession?.messages?.length]);
+
   // Auto-open on desktop (or advance active Canvas version) when an assistant turn completes with a runnable artifact
   useEffect(() => {
     const isBusyNow = isLoading || isGenerating;
@@ -2706,6 +2910,7 @@ export default function App() {
       isAutoOpenableArtifact(preferredArtifact.language, preferredArtifact.code)
     ) {
       setActiveCanvasArtifactId(preferredArtifact.id);
+      setIsContentDrawerOpen(false);
       setIsCanvasOpen(true);
     }
   }, [isLoading, isGenerating, activeSession.messages, canvasArtifacts, isCanvasOpen]);
@@ -2713,6 +2918,7 @@ export default function App() {
   const handleOpenCanvasFromMessage = useCallback(
     ({ messageId, blockIndex }: { messageId: string; blockIndex: number }) => {
       setActiveCanvasArtifactId(buildArtifactId(messageId, blockIndex));
+      setIsContentDrawerOpen(false);
       setIsCanvasOpen(true);
     },
     []
@@ -2733,6 +2939,26 @@ export default function App() {
     });
   }, []);
 
+  const handleRestoreCanvasVersion = useCallback(
+    (sourceArtifact: CanvasArtifact) => {
+      const nowIso = new Date().toISOString();
+      const restoredId = `restored-${sourceArtifact.sessionId}-${Date.now()}`;
+      const nextVersion = canvasArtifacts.length + 1;
+      const restored: CanvasArtifact = {
+        ...sourceArtifact,
+        id: restoredId,
+        version: nextVersion,
+        title: sourceArtifact.title.replace(/\s*\(restored from v\d+\)$/i, "") + ` (restored from v${sourceArtifact.version})`,
+        originalCode: sourceArtifact.code,
+        code: sourceArtifact.code,
+        createdAt: nowIso,
+      };
+      setCustomCanvasArtifacts((prev) => [...prev, restored]);
+      setActiveCanvasArtifactId(restoredId);
+    },
+    [canvasArtifacts.length]
+  );
+
   const handleToggleNavbarCanvas = useCallback(() => {
     if (isCanvasOpen) {
       setIsCanvasOpen(false);
@@ -2744,9 +2970,21 @@ export default function App() {
       ) {
         setActiveCanvasArtifactId(canvasArtifacts[canvasArtifacts.length - 1].id);
       }
+      setIsContentDrawerOpen(false);
       setIsCanvasOpen(true);
     }
   }, [isCanvasOpen, canvasArtifacts, activeCanvasArtifactId]);
+
+  const handleToggleContentDrawer = useCallback(() => {
+    setIsContentDrawerOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsCanvasOpen(false);
+        setIsCanvasExpanded(false);
+      }
+      return next;
+    });
+  }, []);
 
   const getMemoryStorageUid = useCallback(() => {
     return user && !user.isGuest && user.uid ? user.uid : "guest@nexa.ai";
@@ -3266,6 +3504,112 @@ export default function App() {
     [user]
   );
 
+  const handleUpdateStudyGoal = useCallback(
+    (patch: Partial<StudyGoalProfile>) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setStudyGoalProfile((prev) => {
+        const next = { ...prev, ...patch };
+        return saveStudyGoalForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleRecordStudyReview = useCallback(
+    (cardsDelta = 1) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setStudyGoalProfile((prev) => {
+        const next = recordCardReviewInGoal(prev, cardsDelta);
+        return saveStudyGoalForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleUpdateStudyPack = useCallback(
+    (nextPack: StudyPack, sessionId?: string, msgId?: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (sessionId && s.id !== sessionId) return s;
+          let changed = false;
+          const nextMsgs = s.messages.map((m) => {
+            if ((msgId && m.id === msgId) || m.studyPack?.id === nextPack.id) {
+              changed = true;
+              return { ...m, studyPack: nextPack };
+            }
+            return m;
+          });
+          return changed ? { ...s, messages: nextMsgs } : s;
+        })
+      );
+      setLibraryState((prev) => {
+        const next = upsertLibraryStudyPack(prev, nextPack);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleDeleteLibraryStudyPack = useCallback(
+    (packId: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) => {
+        const next = deleteLibraryStudyPack(prev, packId);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleUpdateReelProject = useCallback(
+    (nextProject: ReelProject, sessionId?: string, msgId?: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (sessionId && s.id !== sessionId) return s;
+          let changed = false;
+          const nextMsgs = s.messages.map((m) => {
+            if ((msgId && m.id === msgId) || m.reelProject?.id === nextProject.id) {
+              changed = true;
+              return { ...m, reelProject: nextProject };
+            }
+            return m;
+          });
+          return changed ? { ...s, messages: nextMsgs } : s;
+        })
+      );
+      setLibraryState((prev) => {
+        const next = upsertLibraryReelProject(prev, nextProject);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleDeleteLibraryReelProject = useCallback(
+    (projectId: string) => {
+      const uidKey =
+        !user || user.isGuest ? "guest@nexa.ai" : user.uid || user.email || "guest@nexa.ai";
+      setLibraryState((prev) => {
+        const next = deleteLibraryReelProject(prev, projectId);
+        return saveLibraryForUser(uidKey, next);
+      });
+    },
+    [user]
+  );
+
+  const handleOpenReelInVideoStudio = useCallback((videoPrompt: string) => {
+    setActiveMode("video");
+    setInputPrompt(videoPrompt);
+    inlineTextareaRef.current?.focus();
+  }, []);
+
   const handleUpdateLibraryVideoMime = useCallback(
     (videoId: string, mimeType: string) => {
       const uidKey =
@@ -3370,6 +3714,350 @@ export default function App() {
 
     setIsSpaceModalOpen(false);
     setEditingSpace(null);
+  };
+
+  // Hydrate synced custom slash prompts on user change
+  useEffect(() => {
+    let cancelled = false;
+    const uidKey = getSpaceStorageUid();
+    const isGuestUser = !user || Boolean(user.isGuest);
+    setCustomPrompts(loadCustomPromptsLocal(uidKey));
+    hydrateCustomPromptsFromAccount(uidKey, isGuestUser).then((merged) => {
+      if (!cancelled) setCustomPrompts(merged);
+    });
+    const styleChoice = loadActiveStyleChoice(uidKey);
+    setWritingStylePreset(styleChoice.preset);
+    setActiveCustomStyleId(styleChoice.customId);
+    setCustomWritingStyles(loadCustomStyles(uidKey));
+    hydrateCustomStylesFromAccount(uidKey, isGuestUser).then((mergedStyles) => {
+      if (!cancelled) setCustomWritingStyles(mergedStyles);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, user?.email, user?.isGuest]);
+
+  const activeCustomStyle = useMemo(
+    () =>
+      writingStylePreset === "custom"
+        ? customWritingStyles.find((s) => s.id === activeCustomStyleId)
+        : undefined,
+    [writingStylePreset, customWritingStyles, activeCustomStyleId]
+  );
+
+  const activeStyleLabel = useMemo(() => {
+    if (writingStylePreset === "custom" && activeCustomStyle) {
+      return activeCustomStyle.name;
+    }
+    return (
+      WRITING_STYLE_PRESETS.find((p) => p.id === writingStylePreset)?.label || "Normal"
+    );
+  }, [writingStylePreset, activeCustomStyle]);
+
+  const buildWritingStylePayload = useCallback(() => {
+    if (writingStylePreset === "custom" && activeCustomStyle) {
+      return {
+        writingStylePreset: "custom" as WritingStylePresetId,
+        customStyleName: activeCustomStyle.name,
+        customStyleSample: activeCustomStyle.sample,
+      };
+    }
+    return {
+      writingStylePreset: writingStylePreset === "custom" ? ("normal" as WritingStylePresetId) : writingStylePreset,
+    };
+  }, [writingStylePreset, activeCustomStyle]);
+
+  const handleSelectWritingStyle = useCallback(
+    (preset: WritingStylePresetId, customId?: string) => {
+      const uidKey = getSpaceStorageUid();
+      setWritingStylePreset(preset);
+      setActiveCustomStyleId(customId);
+      saveActiveStyleChoice(uidKey, { preset, customId });
+    },
+    [user?.uid, user?.email, user?.isGuest]
+  );
+
+  const handleSaveCustomStyles = useCallback(
+    (next: CustomWritingStyle[]) => {
+      const uidKey = getSpaceStorageUid();
+      const isGuestUser = !user || Boolean(user.isGuest);
+      setCustomWritingStyles(next);
+      syncCustomStylesToAccount(uidKey, next, isGuestUser).catch(() => {});
+    },
+    [user?.uid, user?.email, user?.isGuest]
+  );
+
+  const handleChooseCompareOption = useCallback(
+    (msgId: string, optionIdx: number) => {
+      const targetChatId = activeSessionId;
+      if (!targetChatId) return;
+      let promotedMsg: Message | null = null;
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== targetChatId) return s;
+          return {
+            ...s,
+            messages: s.messages.map((m) => {
+              if (m.id !== msgId || !m.compareOptions || !m.compareOptions[optionIdx]) {
+                return m;
+              }
+              const chosen = m.compareOptions[optionIdx];
+              const updated: Message = {
+                ...m,
+                content: chosen.content,
+                sources: chosen.sources,
+                durationMs: chosen.durationMs,
+                routingTierUsed: chosen.routingTier,
+                selectedCompareIndex: optionIdx,
+              };
+              promotedMsg = updated;
+              return updated;
+            }),
+            updatedAt: new Date().toISOString(),
+          };
+        })
+      );
+      if (promotedMsg) {
+        syncMessageSummaryToSupabase(targetChatId, promotedMsg);
+      }
+    },
+    [activeSessionId]
+  );
+
+  const allSlashPrompts = useMemo(
+    () => getAllSlashPrompts(customPrompts),
+    [customPrompts]
+  );
+
+  const slashQuery = useMemo(
+    () => matchLeadingSlashQuery(inputPrompt),
+    [inputPrompt]
+  );
+
+  const filteredSlashPrompts = useMemo(() => {
+    if (slashQuery === null) return [];
+    const q = slashQuery.trim().toLowerCase();
+    if (!q) return allSlashPrompts;
+    return allSlashPrompts.filter(
+      (item) =>
+        item.command.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+    );
+  }, [slashQuery, allSlashPrompts]);
+
+  const isSlashMenuOpen = slashQuery !== null && !isPromptLibraryOpen;
+
+  useEffect(() => {
+    setSlashActiveIndex(0);
+  }, [slashQuery]);
+
+  const activeSessionForContext = useMemo(
+    () => sessions.find((s) => s.id === activeSessionId) || null,
+    [sessions, activeSessionId]
+  );
+
+  const activeSpaceForContext = useMemo(
+    () =>
+      activeSessionForContext?.spaceId
+        ? spaces.find((sp) => sp.id === activeSessionForContext.spaceId) || null
+        : null,
+    [spaces, activeSessionForContext?.spaceId]
+  );
+
+  const contextUsage = useMemo(
+    () =>
+      estimateContextUsage(
+        activeSessionForContext?.messages || [],
+        activeSpaceForContext,
+        memories
+      ),
+    [activeSessionForContext?.messages, activeSpaceForContext, memories]
+  );
+
+  const showQuickToast = useCallback((message: string) => {
+    setUndoToast({
+      message,
+      actionLabel: "",
+      action: () => {},
+    });
+  }, []);
+
+  const handleSaveCustomPrompts = async (next: SlashPromptItem[]) => {
+    const uidKey = getSpaceStorageUid();
+    const isGuestUser = !user || Boolean(user.isGuest);
+    setCustomPrompts(next);
+    setPromptSyncStatus(isGuestUser ? "Saved on this device" : "Syncing to account...");
+    const result = await syncCustomPromptsToAccount(uidKey, next, isGuestUser);
+    if (result.synced) {
+      setPromptSyncStatus("Synced across your account devices");
+      showQuickToast("Prompt library synced.");
+    } else if (result.error) {
+      setPromptSyncStatus(result.error);
+      showQuickToast(result.error);
+    } else {
+      setPromptSyncStatus("Saved on this device · Sign in to sync");
+      showQuickToast("Prompt saved locally.");
+    }
+  };
+
+  const handleSelectSlashPrompt = (item: SlashPromptItem) => {
+    setInputPrompt(item.template);
+    setSlashActiveIndex(0);
+    requestAnimationFrame(() => {
+      const el = inlineTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(item.template.length, item.template.length);
+      }
+    });
+  };
+
+  const handleConfirmSaveToSpace = (
+    spaceId: string,
+    title: string,
+    content: string,
+    type: string,
+    pinned: boolean
+  ) => {
+    const uidKey = getSpaceStorageUid();
+    const newDoc = createSpaceDocFromText(title, content, type, { pinned });
+    const nextSpaces = spacesRef.current.map((sp) => {
+      if (sp.id !== spaceId) return sp;
+      const nextDocs = sortSpaceDocsByPriority([newDoc, ...(sp.knowledgeDocs || [])]);
+      return { ...sp, knowledgeDocs: nextDocs, updatedAt: new Date().toISOString() };
+    });
+    setSpaces(nextSpaces);
+    spacesRef.current = nextSpaces;
+    saveSpacesForUser(uidKey, nextSpaces);
+    const targetSpace = nextSpaces.find((sp) => sp.id === spaceId);
+    showQuickToast(
+      `Saved "${newDoc.title}" to ${targetSpace?.name || "Space"}${pinned ? " (Pinned)" : ""}.`
+    );
+  };
+
+  const handleForkFromMessage = (msgId: string) => {
+    const src = sessions.find((s) => s.id === activeSessionId);
+    if (!src) return;
+    const cutIdx = src.messages.findIndex((m) => m.id === msgId);
+    if (cutIdx === -1) return;
+
+    const uidKey = getSpaceStorageUid();
+    const nowIso = new Date().toISOString();
+    const forkId = `chat-fork-${Date.now()}`;
+    const clonedMessages: Message[] = src.messages.slice(0, cutIdx + 1).map((m, i) => {
+      const { branches: _b, activeBranchIndex: _i, ...plain } = m;
+      return { ...plain, id: `${plain.id}-f${i}-${Date.now().toString(36)}` };
+    });
+
+    const forkedSession: ChatSession = {
+      id: forkId,
+      title: `Fork: ${src.title.replace(/^Fork:\s*/i, "").slice(0, 42)}`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      messages: clonedMessages,
+      isPinned: false,
+      mode: src.mode || "general",
+      spaceId: src.spaceId,
+      forkedFromSessionId: src.id,
+      forkedFromTitle: src.title,
+      userId: user?.uid || user?.email || undefined,
+      userEmail: user?.email || undefined,
+    };
+
+    if (src.spaceId) {
+      const nextBindings = { ...spaceBindingsRef.current, [forkId]: src.spaceId };
+      spaceBindingsRef.current = nextBindings;
+      saveChatSpaceBindings(uidKey, nextBindings);
+    }
+
+    setSessions((prev) => [forkedSession, ...prev]);
+    setActiveSessionId(forkId);
+    setSelectionQuote(null);
+    setPastedDrafts([]);
+    syncChatToSupabase(forkedSession, user?.email, user?.uid);
+    showQuickToast("Chat forked into a new conversation.");
+  };
+
+  const handleCompactAndContinue = async () => {
+    const src = sessions.find((s) => s.id === activeSessionId);
+    if (!src || src.messages.length < 2 || isCompacting) return;
+
+    setIsCompacting(true);
+    try {
+      const summaryPrompt = buildCompactSummaryPrompt(src.messages);
+      const authHeaders = await getAuthHeaders();
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({
+          prompt: summaryPrompt,
+          messages: [{ role: "user", content: summaryPrompt }],
+          mode: "general",
+          enableThinking: false,
+          userId: user?.uid || user?.email,
+          userEmail: user?.email,
+          stream: false,
+        }),
+      });
+      const data = await safeParseJsonResponse(resp);
+      const summaryText = String(data?.text || "").trim();
+      if (!summaryText) {
+        showQuickToast("Could not compact chat right now. Please try again.");
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const compactId = `chat-compact-${Date.now()}`;
+      const briefMsgs: Message[] = [
+        {
+          id: `usr-compact-${Date.now()}`,
+          role: "user",
+          content: `Continue from compacted summary of "${src.title}".`,
+          timestamp: nowIso,
+        },
+        {
+          id: `ast-compact-${Date.now() + 1}`,
+          role: "assistant",
+          content: summaryText,
+          timestamp: nowIso,
+          engineId: "core",
+        },
+      ];
+
+      const compactedSession: ChatSession = {
+        id: compactId,
+        title: `Continued: ${src.title.replace(/^Continued:\s*/i, "").slice(0, 38)}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        messages: briefMsgs,
+        isPinned: false,
+        mode: src.mode || "general",
+        spaceId: src.spaceId,
+        compactedFromSessionId: src.id,
+        compactedFromTitle: src.title,
+        userId: user?.uid || user?.email || undefined,
+        userEmail: user?.email || undefined,
+      };
+
+      if (src.spaceId) {
+        const uidKey = getSpaceStorageUid();
+        const nextBindings = { ...spaceBindingsRef.current, [compactId]: src.spaceId };
+        spaceBindingsRef.current = nextBindings;
+        saveChatSpaceBindings(uidKey, nextBindings);
+      }
+
+      setSessions((prev) => [compactedSession, ...prev]);
+      setActiveSessionId(compactId);
+      setSelectionQuote(null);
+      setPastedDrafts([]);
+      syncChatToSupabase(compactedSession, user?.email, user?.uid);
+      showQuickToast("Compacted into a fresh fast chat.");
+    } catch {
+      showQuickToast("Could not compact chat right now.");
+    } finally {
+      setIsCompacting(false);
+    }
   };
 
   const handleDeleteSpace = (spaceId: string) => {
@@ -4542,7 +5230,7 @@ export default function App() {
 
       const payload = {
         messages: feedMessages,
-        mode: activeMode,
+        mode: normalizeChatMode(activeMode),
         selectedEngineId: activeSession.selectedEngineId || undefined,
         requestedProvider: "auto",
         stream: wantsStream,
@@ -4558,6 +5246,8 @@ export default function App() {
         imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
         videoOptions: activeMode === "video" ? videoOptions : undefined,
+        studyCoachOptions: activeMode === "coach" ? studyCoachOptions : undefined,
+        reelOptions: activeMode === "reels" ? reelOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
       };
@@ -4615,7 +5305,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedRegenContent = (data?.content || "").trim();
-      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
+      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -4681,6 +5371,9 @@ export default function App() {
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
         imageGeneration: data.imageGeneration || undefined,
+        studyPack: data.studyPack || undefined,
+        reelProject: data.reelProject || undefined,
+        agentRun: data.agentRun || undefined,
       };
 
       setIsLoading(false);
@@ -4831,12 +5524,13 @@ export default function App() {
 
     const formattedThread = activeSession.messages
       .map((msg) => {
-        const sender = msg.role === "user" ? (user?.fullName || "User Account") : "Imbris Intelligence";
-        return `[${sender}] (${msg.timestamp}):\n${msg.content}`;
+        const sender = msg.role === "user" ? (user?.fullName || "User Account") : "Imbris";
+        const cleanBody = msg.role !== "user" ? stripFollowUpMarker(msg.content) : msg.content;
+        return `[${sender}] (${msg.timestamp}):\n${cleanBody}`;
       })
       .join("\n\n----------------------------------------\n\n");
 
-    const fullContent = `Conversation Title: ${activeSession.title}\nMode: ${activeSession.mode}\n========================================\n\n${formattedThread}\n\n========================================\nGenerated via Imbris Intelligence`;
+    const fullContent = `Conversation Title: ${activeSession.title}\nMode: ${activeSession.mode}\n========================================\n\n${formattedThread}\n\n========================================\nGenerated via Imbris`;
 
     try {
       copyToClipboard(fullContent);
@@ -4874,8 +5568,8 @@ export default function App() {
       const msg = activeSession.messages.find((m) => m.id === msgId);
       if (!msg) return;
 
-      const title = `Imbris_Intelligence_Report_${msgId.substring(0, 5)}`;
-      const engineHostLabel = "Imbris Intelligence Core";
+      const title = `Imbris_Report_${msgId.substring(0, 5)}`;
+      const engineHostLabel = "Imbris Core";
       const fileContent = `====================================================\nIMBRIS PROPRIETARY RESEARCH REPORT\n====================================================\nTimestamp: ${msg.timestamp}\nOrigin Thread ID: ${activeSessionId}\nEngine Host: ${engineHostLabel}\n\n${msg.content}\n\n====================================================\nEnd of Imbris Report Document\nGenerated in Secure Sandboxes\n====================================================`;
       
       const blob = new Blob([fileContent], { type: "text/plain;charset=utf-8" });
@@ -4975,26 +5669,27 @@ export default function App() {
     setIsLoading(true);
 
     let updatedMsgs = [...activeSession.messages];
-    const existingUserMs = getSortableMessageTime(updatedMsgs[idx]);
+    const targetOriginalMsg = updatedMsgs[idx];
+    const existingUserMs = getSortableMessageTime(targetOriginalMsg);
     const userMs = existingUserMs > 0 ? existingUserMs : Date.now();
     const userIsoTimestamp = new Date(userMs).toISOString();
 
-    // Update the edited message in place with valid ISO timestamp
-    updatedMsgs[idx] = {
-      ...updatedMsgs[idx],
-      content: newContent,
-      timestamp: userIsoTimestamp,
-    };
+    // Preserve previous suffix as a saved branch so users can flip with < 1 / 2 >
+    const obsoleteMsgs = updatedMsgs.slice(idx + 1);
+    const { branches: prevBranchesRaw, activeBranchIndex: prevActiveRaw, ...plainOriginalUser } =
+      targetOriginalMsg;
+    const prevBranches: MessageBranch[] =
+      Array.isArray(prevBranchesRaw) && prevBranchesRaw.length > 0
+        ? prevBranchesRaw.map((b, bIdx) =>
+            bIdx === (prevActiveRaw ?? prevBranchesRaw.length - 1)
+              ? { userMessage: plainOriginalUser, suffix: obsoleteMsgs }
+              : b
+          )
+        : [{ userMessage: plainOriginalUser, suffix: obsoleteMsgs }];
 
     const assistantMs = Math.max(Date.now(), userMs + 1);
     const assistantTimestamp = new Date(assistantMs).toISOString();
-
-    // Prepare or create the matched assistant message right after the edited user prompt
-    const assistantIdx = idx + 1;
-    const assistantId =
-      updatedMsgs[assistantIdx]?.role === "assistant"
-        ? updatedMsgs[assistantIdx].id
-        : `ast-${assistantMs}`;
+    const assistantId = `ast-${assistantMs}`;
 
     const placeholderAssistantMsg: Message = {
       id: assistantId,
@@ -5004,23 +5699,29 @@ export default function App() {
       engineId: activeSession.selectedEngineId || "core",
     };
 
-    // Truncate any obsolete messages after the assistant response to maintain chronological integrity
-    const obsoleteMsgs = updatedMsgs.slice(idx + 1);
+    const editedPlainUser: Message = {
+      ...plainOriginalUser,
+      content: newContent,
+      timestamp: userIsoTimestamp,
+    };
+
+    const nextBranches: MessageBranch[] = [
+      ...prevBranches,
+      { userMessage: editedPlainUser, suffix: [placeholderAssistantMsg] },
+    ];
+    const nextActiveBranchIndex = nextBranches.length - 1;
+
+    // Update edited message with persisted branches attached
+    updatedMsgs[idx] = {
+      ...editedPlainUser,
+      branches: nextBranches,
+      activeBranchIndex: nextActiveBranchIndex,
+    };
+
     updatedMsgs = [...updatedMsgs.slice(0, idx + 1), placeholderAssistantMsg];
 
-    // Sync edited user message immediately to Supabase (do not sync empty placeholder)
+    // Sync edited user message (with branches JSON) to Supabase
     syncMessageSummaryToSupabase(activeSessionId, updatedMsgs[idx]);
-
-    if (user && !user.isGuest && user.uid) {
-      // Delete obsolete trailing messages from Supabase non-blockingly in background
-      for (const ob of obsoleteMsgs) {
-        if (ob.id !== assistantId) {
-          deleteMessageFromSupabase(ob.id).catch((e) => {
-            console.error("Failed to delete obsolete message from Supabase:", e);
-          });
-        }
-      }
-    }
 
     setSessions((prev) =>
       prev.map((s) => {
@@ -5060,7 +5761,7 @@ export default function App() {
 
       const payload = {
         messages: feedMessages,
-        mode: activeMode,
+        mode: normalizeChatMode(activeMode),
         selectedEngineId: activeSession.selectedEngineId || undefined,
         requestedProvider: "auto",
         stream: wantsStream,
@@ -5076,9 +5777,16 @@ export default function App() {
         imageOptions: imageOptions,
         videoFormatHint: activeMode === "video" ? videoFormatHint : undefined,
         videoOptions: activeMode === "video" ? videoOptions : undefined,
+        studyCoachOptions: activeMode === "coach" ? studyCoachOptions : undefined,
+        reelOptions: activeMode === "reels" ? reelOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
+        enableThinking: resolveEnableThinking(thinkingPreference, newContent, activeMode),
+        routingProfile,
+        ...buildWritingStylePayload(),
+        planMode,
       };
+      const editThinkStartMs = Date.now();
 
       const chatHeaders2 = await getAuthHeaders({ "Content-Type": "application/json" });
       const response = await fetchWithTransientRetry("/api/chat", {
@@ -5133,7 +5841,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedEditContent = (data?.content || "").trim();
-      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration) {
+      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -5176,10 +5884,21 @@ export default function App() {
         initialEditContent = seedText;
       }
 
+      const parsedEditThink = parseThinkingContent(fullContent);
+      const parsedEditPlan = parsePlanContent(parsedEditThink.body);
+      const editThinkingDurationMs = parsedEditThink.thinking
+        ? Math.max(1000, Date.now() - editThinkStartMs)
+        : undefined;
+
       const updatedMsg: Message = {
         id: assistantId,
         role: "assistant",
-        content: initialEditContent,
+        content: parsedEditPlan.steps.length > 0 || parsedEditThink.thinking ? parsedEditPlan.body : initialEditContent,
+        thinking: parsedEditThink.thinking || undefined,
+        thinkingDurationMs: editThinkingDurationMs,
+        planSteps: parsedEditPlan.steps.length > 0 ? parsedEditPlan.steps : undefined,
+        routingTierUsed: data.routingTierUsed || latestStreamMeta.routingTierUsed,
+        writingStyleUsed: activeStyleLabel !== "Normal" ? activeStyleLabel : undefined,
         timestamp: assistantTimestamp,
         engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
@@ -5200,6 +5919,9 @@ export default function App() {
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
         imageGeneration: data.imageGeneration || undefined,
+        studyPack: data.studyPack || undefined,
+        reelProject: data.reelProject || undefined,
+        agentRun: data.agentRun || undefined,
       };
 
       setIsLoading(false);
@@ -5247,7 +5969,27 @@ export default function App() {
 
       if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
-        const finalMsg = { ...updatedMsg, content: fullContent };
+        const finalMsg = {
+          ...updatedMsg,
+          content: parsedEditThink.thinking ? parsedEditThink.body : fullContent,
+        };
+        // Persist finalized assistant reply inside active branch snapshot too
+        setSessions((prev) =>
+          prev.map((s) => {
+            if (s.id !== activeSessionId) return s;
+            const nextMsgs = s.messages.map((m, mIdx) => {
+              if (mIdx === idx && m.branches && m.branches.length > 0) {
+                const aB = m.activeBranchIndex ?? m.branches.length - 1;
+                const copy = m.branches.map((br, bI) =>
+                  bI === aB ? { ...br, suffix: [finalMsg] } : br
+                );
+                return { ...m, branches: copy };
+              }
+              return m.id === assistantId ? finalMsg : m;
+            });
+            return { ...s, messages: nextMsgs, updatedAt: new Date().toISOString() };
+          })
+        );
         triggerVoiceIfNeeded(finalMsg);
         syncMessageSummaryToSupabase(activeSessionId, finalMsg);
         syncChatSummaryToSupabase({
@@ -5269,7 +6011,24 @@ export default function App() {
             streamIntervalRef.current = null;
             setIsGenerating(false);
 
-            const finalMsg = { ...updatedMsg, content: fullContent };
+            const finalEditContent = parsedEditThink.thinking ? parsedEditThink.body : fullContent;
+            const finalMsg = { ...updatedMsg, content: finalEditContent };
+            setSessions((prev) =>
+              prev.map((s) => {
+                if (s.id !== activeSessionId) return s;
+                const nextMsgs = s.messages.map((m, mIdx) => {
+                  if (mIdx === idx && m.branches && m.branches.length > 0) {
+                    const aB = m.activeBranchIndex ?? m.branches.length - 1;
+                    const copy = m.branches.map((br, bI) =>
+                      bI === aB ? { ...br, suffix: [finalMsg] } : br
+                    );
+                    return { ...m, branches: copy };
+                  }
+                  return m.id === assistantId ? finalMsg : m;
+                });
+                return { ...s, messages: nextMsgs, updatedAt: new Date().toISOString() };
+              })
+            );
             triggerVoiceIfNeeded(finalMsg);
 
             // Sync the completed assistant message to Supabase
@@ -5373,6 +6132,50 @@ export default function App() {
     );
   };
 
+  const uploadFileToSupabaseInBackground = async (
+    file: File,
+    baseAttachment: DocumentAttachment
+  ) => {
+    const uid = user?.uid || user?.id;
+    const chatId = activeSessionIdRef.current || activeSessionId || "general";
+    if (!user || user.isGuest || !uid || uid === "guest") {
+      return;
+    }
+
+    setAttachment((prev) =>
+      prev && prev.name === baseAttachment.name ? { ...prev, isUploading: true } : prev
+    );
+
+    const result = await uploadChatAttachment(file, uid, chatId);
+    if (result.success && result.attachment) {
+      setAttachment((prev) =>
+        prev && prev.name === baseAttachment.name
+          ? {
+              ...prev,
+              storagePath: result.attachment?.storagePath,
+              signedUrl: result.attachment?.signedUrl,
+              mimeType: result.attachment?.mimeType || prev.mimeType,
+              isUploading: false,
+              uploadNotice: undefined,
+            }
+          : prev
+      );
+      return;
+    }
+
+    setAttachment((prev) =>
+      prev && prev.name === baseAttachment.name
+        ? {
+            ...prev,
+            isUploading: false,
+            uploadNotice: result.bucketMissing
+              ? "Local preview only — run supabase_storage_policies.sql in Supabase SQL Editor to enable cloud saving."
+              : result.error || "Cloud upload unavailable; using local preview.",
+          }
+        : prev
+    );
+  };
+
   const processUploadedFile = (file: File) => {
     const fileType = file.name.split(".").pop()?.toLowerCase() || "";
     const textExtensions = new Set([
@@ -5381,13 +6184,14 @@ export default function App() {
       "sql", "yaml", "yml", "toml", "ini", "env", "log", "sh"
     ]);
     const isImage = ["jpg", "jpeg", "png", "webp", "gif"].includes(fileType);
+    const isVideo = ALLOWED_VIDEO_EXTENSIONS.includes(fileType) || (file.type || "").startsWith("video/");
 
-    if (isImage && !permissions.photos) {
+    if ((isImage || isVideo) && !permissions.photos) {
       setPendingUploadFile(file);
       setShowPermissionsModal(true);
       return;
     }
-    if (!isImage && !permissions.document) {
+    if (!isImage && !isVideo && !permissions.document) {
       setPendingUploadFile(file);
       setShowPermissionsModal(true);
       return;
@@ -5397,6 +6201,8 @@ export default function App() {
 
     if (isImage) {
       systemType = "image";
+    } else if (isVideo) {
+      systemType = "video";
     } else if (fileType === "pdf") {
       systemType = "pdf";
     } else if (["docx", "doc"].includes(fileType)) {
@@ -5415,6 +6221,33 @@ export default function App() {
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
     };
 
+    if (systemType === "video") {
+      if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        setAttachment({
+          name: file.name,
+          type: "video",
+          size: formatBytes(file.size),
+          mimeType: file.type || "video/mp4",
+          unreadableReason: `${file.name} (${formatBytes(file.size)}) exceeds the 50 MB video upload limit.`,
+        });
+        playUiSound("file_uploaded");
+        return;
+      }
+
+      const previewUrl = URL.createObjectURL(file);
+      const nextAttachment: DocumentAttachment = {
+        name: file.name,
+        type: "video",
+        size: formatBytes(file.size),
+        mimeType: file.type || `video/${fileType === "mov" ? "quicktime" : fileType || "mp4"}`,
+        previewUrl,
+      };
+      setAttachment(nextAttachment);
+      playUiSound("file_uploaded");
+      void uploadFileToSupabaseInBackground(file, nextAttachment);
+      return;
+    }
+
     const maxInlineBytes = 10 * 1024 * 1024;
     if ((systemType === "image" || systemType === "pdf") && file.size > maxInlineBytes) {
       setAttachment({
@@ -5431,13 +6264,16 @@ export default function App() {
 
     if (systemType === "image" || systemType === "pdf") {
       reader.onload = (re) => {
-        setAttachment({
+        const nextAttachment: DocumentAttachment = {
           name: file.name,
           type: systemType,
           size: formatBytes(file.size),
           dataUrl: re.target?.result as string,
-        });
+          mimeType: file.type || undefined,
+        };
+        setAttachment(nextAttachment);
         playUiSound(systemType === "image" ? "image_uploaded" : "file_uploaded");
+        void uploadFileToSupabaseInBackground(file, nextAttachment);
       };
       reader.onerror = () => {
         setAttachment({
@@ -5451,13 +6287,16 @@ export default function App() {
     } else if (textExtensions.has(fileType) || !fileType || file.type?.startsWith("text/")) {
       reader.onload = (re) => {
         const textStr = (re.target?.result as string) || "";
-        setAttachment({
+        const nextAttachment: DocumentAttachment = {
           name: file.name,
           type: systemType,
           size: formatBytes(file.size),
           textPreview: textStr.substring(0, 15000),
-        });
+          mimeType: file.type || "text/plain",
+        };
+        setAttachment(nextAttachment);
         playUiSound("file_uploaded");
+        void uploadFileToSupabaseInBackground(file, nextAttachment);
       };
       reader.onerror = () => {
         setAttachment({
@@ -5487,9 +6326,11 @@ export default function App() {
     // Dynamic resolution metrics
     if (pendingUploadFile) {
       const fileType = pendingUploadFile.name.split(".").pop()?.toLowerCase() || "";
-      const isImage = ["jpg", "jpeg", "png", "webp", "gif"].includes(fileType);
-      
-      const allowed = isImage ? grantedStates.photos : grantedStates.document;
+      const isMedia =
+        ["jpg", "jpeg", "png", "webp", "gif"].includes(fileType) ||
+        ALLOWED_VIDEO_EXTENSIONS.includes(fileType);
+
+      const allowed = isMedia ? grantedStates.photos : grantedStates.document;
       if (allowed) {
         const fileToUpload = pendingUploadFile;
         setPendingUploadFile(null);
@@ -5588,9 +6429,7 @@ export default function App() {
           recognitionRef.current.stop();
         } catch (e) {}
       }
-      if (window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
+      stopNeuralVoice();
     }
 
     // 4. Set states to idle
@@ -5624,10 +6463,21 @@ export default function App() {
     if (isLoadingRef.current || isGeneratingRef.current) return;
     const tClick = performance.now(); // 1. CLICK
 
-    const effectiveMode = modeOverride || activeMode;
+    const effectiveMode = normalizeChatMode(modeOverride || activeMode);
     const effectiveImageHint = imageHintOverride || imageFormatHint;
-    const promptToSend = customPrompt || inputPrompt;
-    if (!promptToSend.trim() && !customAttachment) return;
+    const rawPromptInput = customPrompt ?? inputPrompt;
+    const activeQuote = customPrompt === undefined ? selectionQuote : null;
+    const promptToSend = activeQuote
+      ? `Regarding this excerpt:\n> ${activeQuote.text.replace(/\n/g, "\n> ")}\n\n${rawPromptInput.trim() || "Please explain this in more detail."}`
+      : rawPromptInput;
+    const currentPastedSnippets =
+      customPrompt === undefined && pastedDrafts.length > 0
+        ? [...pastedDrafts]
+        : undefined;
+    if (!promptToSend.trim() && !customAttachment && !currentPastedSnippets) return;
+    if (activeQuote) {
+      setSelectionQuote(null);
+    }
 
     chatSyncEpochRef.current += 1;
 
@@ -5648,10 +6498,17 @@ export default function App() {
     const newUserMsg: Message = {
       id: `usr-${userNowMs}`,
       role: "user",
-      content: promptToSend,
+      content:
+        promptToSend.trim() ||
+        (currentPastedSnippets ? "Please review the pasted content." : ""),
       timestamp,
       attachment: currentAttachment ? { ...currentAttachment } : undefined,
+      pastedSnippets: currentPastedSnippets,
     };
+
+    if (currentPastedSnippets) {
+      setPastedDrafts([]);
+    }
 
     let updatedParentChat: ChatSession;
 
@@ -5785,6 +6642,147 @@ export default function App() {
         : undefined;
       const spaceContextPayload = buildSpaceContextPayload(chatSpaceObj);
 
+      // Side-by-Side Compare Mode: fire Fast & Concise + Deep Reasoning in parallel
+      if (compareMode && !customAttachment && effectiveMode === "general") {
+        const stylePayload = buildWritingStylePayload();
+        const baseComparePayload = {
+          messages: feedMessages,
+          mode: effectiveMode,
+          selectedEngineId: currentSession?.selectedEngineId || undefined,
+          requestedProvider: "auto",
+          stream: false,
+          explainLikeIm10,
+          writingStyle,
+          personalizationContext: settings.personalizationNotes,
+          turboMode: settings.turboMode !== false,
+          otherSessions: otherSessionsPayload,
+          spaceContext: spaceContextPayload,
+          memoryItems: buildMemoryPayloadItems(memoriesRef.current),
+          smartModes: smartToolbarPrefsRef.current,
+          ...stylePayload,
+        };
+
+        const initialOptions: CompareOption[] = [
+          {
+            id: `${assistantMsgId}-fast`,
+            label: "Fast & Concise",
+            routingTier: "fast",
+            content: "",
+            isLoading: true,
+          },
+          {
+            id: `${assistantMsgId}-deep`,
+            label: "Deep Reasoning",
+            routingTier: "deep",
+            content: "",
+            isLoading: true,
+          },
+        ];
+
+        const comparePlaceholder: Message = {
+          id: assistantMsgId,
+          role: "assistant",
+          content: "",
+          timestamp: assistantTimestamp,
+          engineId: currentSession?.selectedEngineId || "core",
+          compareOptions: initialOptions,
+          writingStyleUsed: activeStyleLabel !== "Normal" ? activeStyleLabel : undefined,
+        };
+
+        assistantPlaceholderAdded = true;
+        setIsLoading(false);
+        setIsGenerating(true);
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === targetChatId
+              ? {
+                  ...s,
+                  messages: [...s.messages, comparePlaceholder],
+                  updatedAt: new Date().toISOString(),
+                }
+              : s
+          )
+        );
+
+        const chatHeadersCmp = await getAuthHeaders({ "Content-Type": "application/json" });
+        const runCompareSlot = async (
+          slotIndex: number,
+          tier: "fast" | "deep",
+          enableThink: boolean
+        ) => {
+          const startedAt = Date.now();
+          try {
+            const resp = await fetchWithTransientRetry("/api/chat", {
+              method: "POST",
+              headers: chatHeadersCmp,
+              body: JSON.stringify({
+                ...baseComparePayload,
+                routingProfile: tier,
+                enableThinking: enableThink,
+              }),
+              signal: controller.signal,
+            });
+            const parsed = await safeParseJsonResponse(resp);
+            const rawText = String(parsed?.content || "").trim();
+            const cleanedText = parseThinkingContent(rawText).body || rawText;
+            const slotPatch: Partial<CompareOption> = {
+              content: cleanedText || "No response received.",
+              durationMs: typeof parsed?.durationMs === "number" ? parsed.durationMs : Date.now() - startedAt,
+              sources: Array.isArray(parsed?.sources) && parsed.sources.length > 0 ? parsed.sources : undefined,
+              isLoading: false,
+            };
+            setSessions((prev) =>
+              prev.map((s) => {
+                if (s.id !== targetChatId) return s;
+                return {
+                  ...s,
+                  messages: s.messages.map((m) => {
+                    if (m.id !== assistantMsgId || !m.compareOptions) return m;
+                    const nextOpts = m.compareOptions.map((opt, idx) =>
+                      idx === slotIndex ? { ...opt, ...slotPatch } : opt
+                    );
+                    return { ...m, compareOptions: nextOpts };
+                  }),
+                };
+              })
+            );
+          } catch (slotErr: any) {
+            setSessions((prev) =>
+              prev.map((s) => {
+                if (s.id !== targetChatId) return s;
+                return {
+                  ...s,
+                  messages: s.messages.map((m) => {
+                    if (m.id !== assistantMsgId || !m.compareOptions) return m;
+                    const nextOpts = m.compareOptions.map((opt, idx) =>
+                      idx === slotIndex
+                        ? {
+                            ...opt,
+                            content: slotErr?.message || "Failed to generate this option.",
+                            durationMs: Date.now() - startedAt,
+                            isLoading: false,
+                            isError: true,
+                          }
+                        : opt
+                    );
+                    return { ...m, compareOptions: nextOpts };
+                  }),
+                };
+              })
+            );
+          }
+        };
+
+        await Promise.allSettled([
+          runCompareSlot(0, "fast", false),
+          runCompareSlot(1, "deep", true),
+        ]);
+
+        setIsGenerating(false);
+        setIsLoading(false);
+        return;
+      }
+
       const payload = {
         messages: feedMessages,
         mode: effectiveMode,
@@ -5803,9 +6801,20 @@ export default function App() {
         imageOptions: imageOptions,
         videoFormatHint: effectiveMode === "video" ? videoFormatHint : undefined,
         videoOptions: effectiveMode === "video" ? videoOptions : undefined,
+        studyCoachOptions: effectiveMode === "coach" ? studyCoachOptions : undefined,
+        reelOptions: effectiveMode === "reels" ? reelOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
+        enableThinking: resolveEnableThinking(
+          thinkingPreference,
+          newUserMsg.content,
+          effectiveMode
+        ),
+        routingProfile,
+        ...buildWritingStylePayload(),
+        planMode,
       };
+      const chatThinkStartMs = Date.now();
 
       // 3. IMMEDIATELY start AI API request without waiting for database operations
       const tGeminiRequestStarted = performance.now(); // 3. AI REQUEST STARTED
@@ -5839,6 +6848,7 @@ export default function App() {
           providerUsed: meta.providerUsed,
           modelUsed: meta.modelUsed,
           fallbackUsed: meta.fallbackUsed,
+          routingTierUsed: meta.routingTierUsed,
         };
 
         setSessions((prev) =>
@@ -5859,6 +6869,25 @@ export default function App() {
           latestStreamMeta = meta;
         },
         onProgress: (prog) => {
+          if (prog?.agentRun) {
+            const liveRun = prog.agentRun;
+            if (!assistantPlaceholderAdded) {
+              ensureAssistantMessagePlaceholder(latestStreamMeta, "");
+            }
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === targetChatId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantMsgId ? { ...m, agentRun: liveRun } : m
+                      ),
+                    }
+                  : s
+              )
+            );
+            return;
+          }
           if (prog?.message) {
             setImageGenProgress({ stage: prog.stage, message: prog.message });
           }
@@ -5917,7 +6946,10 @@ export default function App() {
         !data?.factCheck &&
         !data?.researchReport &&
         !data?.videoGeneration &&
-        !data?.imageGeneration
+        !data?.imageGeneration &&
+        !data?.studyPack &&
+        !data?.reelProject &&
+        !data?.agentRun
       ) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
@@ -5961,10 +6993,24 @@ export default function App() {
         initialSubmitContent = seedText;
       }
 
+      const parsedSubmitThink = parseThinkingContent(fullContent);
+      const parsedSubmitPlan = parsePlanContent(parsedSubmitThink.body);
+      const submitThinkingDurationMs = parsedSubmitThink.thinking
+        ? Math.max(1000, Date.now() - chatThinkStartMs)
+        : undefined;
+
       const newAssistantMsg: Message = {
         id: assistantMsgId,
         role: "assistant",
-        content: initialSubmitContent,
+        content:
+          parsedSubmitPlan.steps.length > 0 || parsedSubmitThink.thinking
+            ? parsedSubmitPlan.body
+            : initialSubmitContent,
+        thinking: parsedSubmitThink.thinking || undefined,
+        thinkingDurationMs: submitThinkingDurationMs,
+        planSteps: parsedSubmitPlan.steps.length > 0 ? parsedSubmitPlan.steps : undefined,
+        routingTierUsed: data.routingTierUsed || latestStreamMeta.routingTierUsed,
+        writingStyleUsed: activeStyleLabel !== "Normal" ? activeStyleLabel : undefined,
         timestamp: assistantTimestamp,
         engineId: (data.engineId as NexaEngineId) || "core",
         providerUsed: data.providerUsed,
@@ -5985,6 +7031,9 @@ export default function App() {
         quiz: data.quiz || undefined,
         videoGeneration: data.videoGeneration || undefined,
         imageGeneration: data.imageGeneration || undefined,
+        studyPack: data.studyPack || undefined,
+        reelProject: data.reelProject || undefined,
+        agentRun: data.agentRun || undefined,
       };
 
       setIsLoading(false);
@@ -6042,7 +7091,11 @@ export default function App() {
 
       if (streamed || !useTokenizedAnimation) {
         setIsGenerating(false);
-        const finalMsg = { ...newAssistantMsg, content: fullContent };
+        const finalSubmitContent =
+          parsedSubmitPlan.steps.length > 0 || parsedSubmitThink.thinking
+            ? parsedSubmitPlan.body
+            : fullContent;
+        const finalMsg = { ...newAssistantMsg, content: finalSubmitContent };
         triggerVoiceIfNeeded(finalMsg);
 
         syncMessageSummaryToSupabase(targetChatId, finalMsg);
@@ -6062,8 +7115,8 @@ export default function App() {
         };
         syncChatSummaryToSupabase(finalParentChat);
 
-        if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
-          generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
+        if (isFirstAssistantResponse && !data.isError && !finalSubmitContent.startsWith("### 🔴 System Alert")) {
+          generateAndSetAutomatedTitle(targetChatId, promptToSend, finalSubmitContent, expectedInitialTitle);
         }
       } else {
         setIsGenerating(true);
@@ -6079,7 +7132,19 @@ export default function App() {
             streamIntervalRef.current = null;
             setIsGenerating(false);
 
-            const finalMsg = { ...newAssistantMsg, content: fullContent };
+            const finalSubmitContent = parsedSubmitThink.thinking ? parsedSubmitThink.body : fullContent;
+            const finalMsg = { ...newAssistantMsg, content: finalSubmitContent };
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === targetChatId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) => (m.id === assistantMsgId ? finalMsg : m)),
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : s
+              )
+            );
             triggerVoiceIfNeeded(finalMsg);
 
             // Sync complete message to Supabase in background (fire-and-forget)
@@ -6098,8 +7163,8 @@ export default function App() {
             };
             syncChatSummaryToSupabase(finalParentChat);
 
-            if (isFirstAssistantResponse && !data.isError && !fullContent.startsWith("### 🔴 System Alert")) {
-              generateAndSetAutomatedTitle(targetChatId, promptToSend, fullContent, expectedInitialTitle);
+            if (isFirstAssistantResponse && !data.isError && !finalSubmitContent.startsWith("### 🔴 System Alert")) {
+              generateAndSetAutomatedTitle(targetChatId, promptToSend, finalSubmitContent, expectedInitialTitle);
             }
           } else {
             const tokensToAppend = Math.max(
@@ -6140,6 +7205,35 @@ export default function App() {
     } catch (err: any) {
       if (err.name === "AbortError" || err.message?.includes("aborted")) {
         setIsGenerating(false);
+        setIsLoading(false);
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === targetChatId
+              ? {
+                  ...s,
+                  messages: s.messages.map((m) => {
+                    if (m.id !== assistantMsgId || !m.agentRun) return m;
+                    const stoppedSteps = m.agentRun.steps.map((st) =>
+                      st.status === "running" || st.status === "pending"
+                        ? { ...st, status: "skipped" as const }
+                        : st
+                    );
+                    return {
+                      ...m,
+                      content:
+                        m.content ||
+                        "Agent run stopped before completion. You can send a follow-up or re-run the mission anytime.",
+                      agentRun: {
+                        ...m.agentRun,
+                        status: "stopped" as const,
+                        steps: stoppedSteps,
+                      },
+                    };
+                  }),
+                }
+              : s
+          )
+        );
         console.log("Fetch aborted cleanly");
         return;
       }
@@ -6469,6 +7563,15 @@ export default function App() {
             canvasArtifactCount={canvasArtifacts.length}
             isCanvasOpen={isCanvasOpen}
             onToggleCanvas={handleToggleNavbarCanvas}
+            contentItemCount={contentItemCount}
+            isContentDrawerOpen={isContentDrawerOpen && currentView === "chat"}
+            onToggleContentDrawer={handleToggleContentDrawer}
+            onEnterIncognito={() => {
+              setIsContentDrawerOpen(false);
+              setIsCanvasOpen(false);
+              setIsCanvasExpanded(false);
+              setIsIncognitoOpen(true);
+            }}
           />
 
           {/* 3. Main Stage Content */}
@@ -6479,56 +7582,74 @@ export default function App() {
           {/* Diagnostic Monitor Panel (Sliding overlay or toggle inline grid) */}
           {showAdmin && settings.isAdminVerified && adminToken ? (
             <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-3 sm:pt-6 mb-4 shrink-0">
-              <AdminDashboard
-                metrics={adminMetrics}
-                adminToken={adminToken}
-                onRefresh={handleRefreshMetrics}
-                onSimulateError={handleSimulateError}
-                onSimulateFeedback={handleSimulateFeedback}
-                onSignOutAdmin={() => {
-                  setAdminToken(null);
-                  setSettings((prev) => ({ ...prev, isAdminVerified: false }));
-                  setShowAdmin(false);
-                }}
-              />
+              <Suspense fallback={LazyPanelFallback}>
+                <AdminDashboard
+                  metrics={adminMetrics}
+                  adminToken={adminToken}
+                  onRefresh={handleRefreshMetrics}
+                  onSimulateError={handleSimulateError}
+                  onSimulateFeedback={handleSimulateFeedback}
+                  onSignOutAdmin={() => {
+                    setAdminToken(null);
+                    setSettings((prev) => ({ ...prev, isAdminVerified: false }));
+                    setShowAdmin(false);
+                  }}
+                />
+              </Suspense>
             </div>
           ) : null}
 
           {currentView === "recently_deleted" ? (
             <div className="flex-1 min-h-0 p-3 sm:p-6 overflow-hidden">
-              <RecentlyDeleted
-                user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
-                deletedSessions={deletedSessions}
-                isLoading={isDeletedLoading}
-                onRestore={handleRestoreSession}
-                onDeleteForever={handleDeleteSessionForever}
-                onEmptyAll={handleEmptyAllRecentlyDeleted}
-                onClose={() => setCurrentView("chat")}
-                onRefresh={() => loadDeletedChats()}
-              />
+              <Suspense fallback={LazyPanelFallback}>
+                <RecentlyDeleted
+                  user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
+                  deletedSessions={deletedSessions}
+                  isLoading={isDeletedLoading}
+                  onRestore={handleRestoreSession}
+                  onDeleteForever={handleDeleteSessionForever}
+                  onEmptyAll={handleEmptyAllRecentlyDeleted}
+                  onClose={() => setCurrentView("chat")}
+                  onRefresh={() => loadDeletedChats()}
+                />
+              </Suspense>
             </div>
           ) : currentView === "archive" ? (
-            <ArchiveView
-              user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
-              archivedSessions={sessions.filter((s) => (s as any).isArchived)}
-              onRestore={(id) => handleToggleArchive(id)}
-              onDelete={(id) => handleDeleteSession(id)}
-              onClose={() => setCurrentView("chat")}
-              onSelectSession={(id) => {
-                setActiveSessionId(id);
-                setCurrentView("chat");
-              }}
-            />
+            <Suspense fallback={LazyPanelFallback}>
+              <ArchiveView
+                user={user || { fullName: "Guest User", email: "guest@nexa.ai" } as UserProfile}
+                archivedSessions={sessions.filter((s) => (s as any).isArchived)}
+                onRestore={(id) => handleToggleArchive(id)}
+                onDelete={(id) => handleDeleteSession(id)}
+                onClose={() => setCurrentView("chat")}
+                onSelectSession={(id) => {
+                  setActiveSessionId(id);
+                  setCurrentView("chat");
+                }}
+              />
+            </Suspense>
           ) : currentView === "library" ? (
-            <LibraryView
-              images={libraryState.images}
-              videos={libraryState.videos}
-              onDeleteImage={handleDeleteLibraryImage}
-              onDeleteVideo={handleDeleteLibraryVideo}
+            <Suspense fallback={LazyPanelFallback}>
+              <LibraryView
+                images={libraryState.images}
+                videos={libraryState.videos}
+                studyPacks={libraryState.studyPacks || []}
+                reelProjects={libraryState.reelProjects || []}
+                studyGoalProfile={studyGoalProfile}
+                onDeleteImage={handleDeleteLibraryImage}
+                onDeleteVideo={handleDeleteLibraryVideo}
+                onDeleteStudyPack={handleDeleteLibraryStudyPack}
+                onUpdateStudyPack={(next) => handleUpdateStudyPack(next)}
+                onRecordStudyReview={handleRecordStudyReview}
+                onAskStudyCoach={(prompt) => handleChatSubmit(prompt, undefined, "study")}
+              onDeleteReelProject={handleDeleteLibraryReelProject}
+              onUpdateReelProject={(next) => handleUpdateReelProject(next)}
+              onOpenReelInVideoStudio={handleOpenReelInVideoStudio}
               onUpdateVideoMime={handleUpdateLibraryVideoMime}
               onAnimateImage={handleAnimateLibraryImage}
               onClose={() => setCurrentView("chat")}
             />
+            </Suspense>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
               <div
@@ -6592,7 +7713,7 @@ export default function App() {
                       className="text-slate-900 dark:text-white tracking-tight leading-tight"
                       style={{ fontFamily: 'Times New Roman', fontStyle: 'italic', fontSize: '50px' }}
                     >
-                      Meet Imbris Intelligence
+                      Meet Imbris
                     </h1>
                     <button
                       onClick={() => setShowOnboarding(true)}
@@ -6613,21 +7734,25 @@ export default function App() {
 
                   {/* Specific Mode settings center displays */}
                   {activeMode === "study" && (
-                    <StudyModeCenter
-                      explainLikeIm10={explainLikeIm10}
-                      onToggleELI10={setExplainLikeIm10}
-                      onQuickAction={(txt) => handleChatSubmit(txt)}
-                    />
+                    <Suspense fallback={LazyPanelFallback}>
+                      <StudyModeCenter
+                        explainLikeIm10={explainLikeIm10}
+                        onToggleELI10={setExplainLikeIm10}
+                        onQuickAction={(txt) => handleChatSubmit(txt)}
+                      />
+                    </Suspense>
                   )}
 
                   {activeMode === "writing" && (
-                    <WritingAssistantCenter
-                      onDraft={(prompt, style) => {
-                        setWritingStyle(style);
-                        handleChatSubmit(prompt);
-                      }}
-                      loading={isLoading}
-                    />
+                    <Suspense fallback={LazyPanelFallback}>
+                      <WritingAssistantCenter
+                        onDraft={(prompt, style) => {
+                          setWritingStyle(style);
+                          handleChatSubmit(prompt);
+                        }}
+                        loading={isLoading}
+                      />
+                    </Suspense>
                   )}
                 </div>
 
@@ -6656,20 +7781,103 @@ export default function App() {
                     isGenerating={isGenerating}
                     onCompleteQuiz={handleCompleteQuiz}
                     userName={user.fullName}
+                    voiceSetting={settings.voiceSetting}
+                    voiceLanguage={settings.voiceLanguage}
+                    voiceSpeed={settings.voiceSpeed}
                     isFocusMode={isFocusMode}
                     onToggleFocusMode={() => setIsFocusMode(!isFocusMode)}
                     activeCanvasArtifactId={activeCanvasArtifact?.id || null}
                     isCanvasOpen={isCanvasOpen}
                     onOpenCanvas={handleOpenCanvasFromMessage}
                     onFollowUpClick={(question) => handleChatSubmit(question)}
+                    showFollowUps={settings.showFollowUps !== false}
                     onUpdateVideoState={(msgId, patch) =>
                       handleUpdateMessageVideo(activeSession.id, msgId, patch)
                     }
                     onUpdateImageState={(msgId, patch) =>
                       handleUpdateMessageImage(activeSession.id, msgId, patch)
                     }
+                    studyGoalProfile={studyGoalProfile}
+                    onUpdateStudyPack={(msgId, next) =>
+                      handleUpdateStudyPack(next, activeSession.id, msgId)
+                    }
+                    onRecordStudyReview={handleRecordStudyReview}
+                    onAskStudyCoach={(prompt) =>
+                      handleChatSubmit(prompt, undefined, "study")
+                    }
+                    onUpdateReelProject={(msgId, next) =>
+                      handleUpdateReelProject(next, activeSession.id, msgId)
+                    }
+                    onOpenReelInVideoStudio={handleOpenReelInVideoStudio}
                     libraryImages={libraryState.images}
                     rememberedMsgIds={rememberedMsgIds}
+                    onSwitchBranch={(msgId, branchIndex) => {
+                      setSessions((prev) =>
+                        prev.map((s) => {
+                          if (s.id !== activeSession.id) return s;
+                          const idx = s.messages.findIndex((m) => m.id === msgId);
+                          if (idx === -1) return s;
+                          const targetMsg = s.messages[idx];
+                          if (!targetMsg.branches || !targetMsg.branches[branchIndex]) {
+                            return s;
+                          }
+                          const currIdx = Math.min(
+                            targetMsg.branches.length - 1,
+                            Math.max(0, targetMsg.activeBranchIndex ?? targetMsg.branches.length - 1)
+                          );
+                          if (currIdx === branchIndex) return s;
+                          const { branches: _b, activeBranchIndex: _i, ...plainCurrUser } = targetMsg;
+                          const currSuffix = s.messages.slice(idx + 1);
+                          const updatedBranches = targetMsg.branches.map((br, bI) =>
+                            bI === currIdx ? { userMessage: plainCurrUser, suffix: currSuffix } : br
+                          );
+                          const targetBranch = updatedBranches[branchIndex];
+                          const nextUserMsg: Message = {
+                            ...targetBranch.userMessage,
+                            branches: updatedBranches,
+                            activeBranchIndex: branchIndex,
+                          };
+                          return {
+                            ...s,
+                            messages: [
+                              ...s.messages.slice(0, idx),
+                              nextUserMsg,
+                              ...targetBranch.suffix,
+                            ],
+                            updatedAt: new Date().toISOString(),
+                          };
+                        })
+                      );
+                    }}
+                    onSelectionAction={(action: SelectionQuickAction, text: string, messageId: string) => {
+                      if (action === "followup") {
+                        setSelectionQuote({ text, messageId });
+                        requestAnimationFrame(() => inlineTextareaRef.current?.focus());
+                        return;
+                      }
+                      const quoted = text.replace(/\n/g, "\n> ");
+                      const promptMap: Record<"explain" | "shorten" | "rewrite", string> = {
+                        explain: `Explain this part clearly and simply with an example:\n\n> ${quoted}`,
+                        shorten: `Shorten this part while keeping all key meaning:\n\n> ${quoted}`,
+                        rewrite: `Rewrite this part so it sounds sharper, clearer, and more natural:\n\n> ${quoted}`,
+                      };
+                      handleChatSubmit(promptMap[action]);
+                    }}
+                    onForkFromMessage={handleForkFromMessage}
+                    onChooseCompareOption={handleChooseCompareOption}
+                    onSaveMessageToSpace={(msg) => {
+                      const cleanTitle =
+                        (msg.content || "")
+                          .replace(/^#+\s*/gm, "")
+                          .trim()
+                          .split("\n")[0]
+                          .slice(0, 64) || "Saved Imbris Note";
+                      setSaveToSpaceRequest({
+                        title: cleanTitle,
+                        content: msg.content || "",
+                        type: "note",
+                      });
+                    }}
                   />
                   {/* Scroll bottom node spacer */}
                   <div ref={messageEndRef} />
@@ -6755,13 +7963,133 @@ export default function App() {
               )}
             </AnimatePresence>
 
+            {/* Long-Paste Auto Cards (PASTED) & Thinking Toggle */}
+            {pastedDrafts.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap gap-2">
+                {pastedDrafts.map((snippet) => (
+                  <div
+                    key={snippet.id}
+                    className="group relative flex flex-col justify-between gap-1 w-[170px] min-h-[70px] p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11192e] hover:border-[#C96A3D]/60 transition-colors shadow-2xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setEditingPastedDraft(snippet)}
+                      className="text-left flex-1 min-w-0 cursor-pointer pr-5"
+                      title="Click to inspect or edit pasted text"
+                    >
+                      <p className="text-[11px] font-medium text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug break-words">
+                        {snippet.title}
+                      </p>
+                    </button>
+                    <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-400 tabular-nums">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">PASTED</span>
+                      <span>{snippet.lines} lines</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPastedDrafts((prev) => prev.filter((item) => item.id !== snippet.id))
+                      }
+                      aria-label="Remove pasted card"
+                      className="absolute top-1.5 right-1.5 p-0.5 rounded-md text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Provenance Banner for Forked / Compacted Chats */}
+            {(activeSession?.forkedFromTitle || activeSession?.compactedFromTitle) && (
+              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#11192e] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <GitFork className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                  <span className="truncate">
+                    {activeSession.compactedFromTitle
+                      ? `Compacted from "${activeSession.compactedFromTitle}"`
+                      : `Forked from "${activeSession.forkedFromTitle}"`}
+                  </span>
+                </div>
+                {(activeSession.compactedFromSessionId || activeSession.forkedFromSessionId) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId =
+                        activeSession.compactedFromSessionId ||
+                        activeSession.forkedFromSessionId;
+                      if (targetId && sessions.some((s) => s.id === targetId)) {
+                        setActiveSessionId(targetId);
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-[#C96A3D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Open original
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Inline Selection Quote Chip ("Ask follow-up") */}
+            {selectionQuote && (
+              <div className="mb-2 flex items-start justify-between gap-2 px-3 py-2 rounded-xl bg-[#C96A3D]/8 dark:bg-[#C96A3D]/14 border border-[#C96A3D]/25 text-xs">
+                <div className="flex items-start gap-2 min-w-0">
+                  <CornerDownRight className="w-3.5 h-3.5 text-[#C96A3D] shrink-0 mt-0.5" />
+                  <p className="text-slate-700 dark:text-slate-200 line-clamp-2 text-[11.5px] leading-snug">
+                    {selectionQuote.text}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectionQuote(null)}
+                  aria-label="Remove quoted excerpt"
+                  className="p-0.5 rounded text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Quiet high-context alert shown only when chat is >= 75% full */}
+            {activeSession && contextUsage.pct >= 75 && (
+              <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
+                <div className="inline-flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span
+                    className="font-mono tabular-nums text-[10.5px] text-amber-600 dark:text-amber-400"
+                    title={`Estimated context: ${contextUsage.estimatedTokens.toLocaleString()} / ${contextUsage.budgetTokens.toLocaleString()} tokens`}
+                  >
+                    {contextUsage.pct}% full
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isCompacting || isLoading || isGenerating}
+                    onClick={handleCompactAndContinue}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/50 text-[10.5px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    title="Summarize this conversation into a fresh fast chat"
+                  >
+                    {isCompacting ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Minimize2 className="w-3 h-3" />
+                    )}
+                    <span>{isCompacting ? "Compacting..." : "Compact"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Slide up uploaded file pairing triggers */}
             {attachment && (
               <div className="mb-3">
                 <DocPreview
                   attachment={attachment}
                   onUpload={(file) => setAttachment(file)}
-                  onClear={() => setAttachment(null)}
+                  onClear={() => {
+                    if (attachment?.previewUrl?.startsWith("blob:")) {
+                      URL.revokeObjectURL(attachment.previewUrl);
+                    }
+                    setAttachment(null);
+                  }}
                   dragActive={dragActive}
                   setDragActive={setDragActive}
                 />
@@ -6789,7 +8117,397 @@ export default function App() {
             {/* Mobile Android/iOS PWA Install Banner (shows after dwell when installable) */}
             <MobilePWAInstallBanner />
 
-            {activeMode === "video" && (
+            {activeMode === "coach" && (() => {
+              const daysLeft = getDaysRemaining(studyGoalProfile.targetDate);
+              return (
+                <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GraduationCap className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                      <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                        Study Coach
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                        <Flame className="w-3 h-3" />
+                        {studyGoalProfile.currentStreak}d
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {studyGoalProfile.cardsReviewedToday}/{studyGoalProfile.dailyCardGoal} today
+                      </span>
+                      {daysLeft !== null && (
+                        <>
+                          <span className="hidden sm:inline text-slate-400">·</span>
+                          <span className="hidden sm:inline font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                            {daysLeft}d left
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMode("general")}
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded-md cursor-pointer"
+                      aria-label="Exit Study Coach mode"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={studyGoalProfile.examName}
+                      onChange={(e) => handleUpdateStudyGoal({ examName: e.target.value })}
+                      placeholder="Exam goal name"
+                      aria-label="Exam goal name"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-800 dark:text-slate-100 text-[11px] w-36 focus:outline-none focus:border-[#C96A3D]"
+                    />
+                    <input
+                      type="date"
+                      value={studyGoalProfile.targetDate}
+                      onChange={(e) => handleUpdateStudyGoal({ targetDate: e.target.value })}
+                      aria-label="Exam target date"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] font-mono focus:outline-none focus:border-[#C96A3D]"
+                    />
+                    <select
+                      value={studyCoachOptions.examPreset}
+                      onChange={(e) => {
+                        const preset = e.target.value as StudyExamPreset;
+                        setStudyCoachOptions((prev) => ({ ...prev, examPreset: preset }));
+                        handleUpdateStudyGoal({ examPreset: preset });
+                      }}
+                      aria-label="Exam preset"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                    >
+                      {(["Boards", "JEE / NEET", "UPSC", "College", "Interview", "Custom"] as StudyExamPreset[]).map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                      {(["hinglish", "english"] as const).map((lang) => (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => setStudyCoachOptions((prev) => ({ ...prev, language: lang }))}
+                          className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
+                            studyCoachOptions.language === lang
+                              ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-xs"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}
+                        >
+                          {lang}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                      {(["easy", "medium", "hard"] as const).map((diff) => (
+                        <button
+                          key={diff}
+                          type="button"
+                          onClick={() => setStudyCoachOptions((prev) => ({ ...prev, difficulty: diff }))}
+                          className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
+                            studyCoachOptions.difficulty === diff
+                              ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}
+                        >
+                          {diff}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {[
+                      {
+                        label: "Newton's Laws",
+                        prompt: "Newton's 3 laws of motion with exam numericals, flashcards, and quick tricks",
+                      },
+                      {
+                        label: "DBMS Normalization",
+                        prompt: "DBMS Normalization 1NF, 2NF, 3NF, BCNF complete revision pack with viva traps",
+                      },
+                      {
+                        label: "Indian Polity Articles",
+                        prompt: "Fundamental Rights Articles 12-35 high-yield revision flashcards and MCQs",
+                      },
+                      {
+                        label: "React Hooks Interview",
+                        prompt: "React useEffect, useMemo, and useCallback interview prep study pack",
+                      },
+                    ].map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        onClick={() => {
+                          setInputPrompt(starter.prompt);
+                          inlineTextareaRef.current?.focus();
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {starter.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {activeMode === "reels" && (
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Clapperboard className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      Reel Studio
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                      A/B/C hooks, scene timeline, 9:16 teleprompter &amp; .srt export
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("general")}
+                    className="text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded-md cursor-pointer"
+                    aria-label="Exit Reel Studio mode"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={reelOptions.platform}
+                    onChange={(e) =>
+                      setReelOptions((prev) => ({
+                        ...prev,
+                        platform: e.target.value as ReelPlatform,
+                      }))
+                    }
+                    aria-label="Reel platform"
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                  >
+                    {(["Instagram Reel", "YouTube Short", "LinkedIn Clip"] as ReelPlatform[]).map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800 font-mono">
+                    {([15, 30, 60] as ReelDurationSec[]).map((dur) => (
+                      <button
+                        key={dur}
+                        type="button"
+                        onClick={() => setReelOptions((prev) => ({ ...prev, durationSec: dur }))}
+                        className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                          reelOptions.durationSec === dur
+                            ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-xs"
+                            : "text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        {dur}s
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={reelOptions.tone}
+                    onChange={(e) =>
+                      setReelOptions((prev) => ({
+                        ...prev,
+                        tone: e.target.value as ReelTone,
+                      }))
+                    }
+                    aria-label="Reel tone"
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                  >
+                    {(["Desi Relatable", "Energetic", "Storytelling", "Educational"] as ReelTone[]).map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                    {(["hinglish", "english"] as const).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => setReelOptions((prev) => ({ ...prev, language: lang }))}
+                        className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
+                          reelOptions.language === lang
+                            ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
+                            : "text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        {lang}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {[
+                    {
+                      label: "Study Mistakes",
+                      prompt: "3 hostel study mistakes that kill exam scores (relatable Indian student reel)",
+                    },
+                    {
+                      label: "Phone Tips",
+                      prompt: "3 hidden Android settings every student should turn on today",
+                    },
+                    {
+                      label: "Morning Routine",
+                      prompt: "Realistic 6 AM productive morning routine for college students in India",
+                    },
+                    {
+                      label: "AI Side Hustle",
+                      prompt: "How students can build a freelance editing portfolio using free AI tools",
+                    },
+                  ].map((starter) => (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      onClick={() => {
+                        setInputPrompt(starter.prompt);
+                        inlineTextareaRef.current?.focus();
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeMode === "builder" && (
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Code2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      App Builder
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                      Build live interactive websites &amp; apps, download .html, or share link
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("general")}
+                    className="text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded-md cursor-pointer shrink-0"
+                    aria-label="Exit App Builder mode"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    {
+                      label: "Portfolio",
+                      prompt: "Build a modern personal developer portfolio website with hero section, filterable project cards, skills grid, dark/light theme toggle, and working contact form.",
+                    },
+                    {
+                      label: "SaaS Landing",
+                      prompt: "Build a clean SaaS product landing page with sticky navbar, hero CTA, interactive pricing toggle (Monthly/Yearly), feature showcase, FAQ accordion, and waitlist form.",
+                    },
+                    {
+                      label: "Expense Tracker",
+                      prompt: "Build an interactive personal expense tracker web app in INR with add/delete entries, category filter, monthly budget progress bar, summary totals, and clean inline SVG spending chart.",
+                    },
+                    {
+                      label: "Dashboard",
+                      prompt: "Build a sleek analytics dashboard web app with sidebar navigation, KPI cards, interactive date range filter, SVG bar and line charts with hover tooltips, and searchable activity table.",
+                    },
+                    {
+                      label: "Quiz App",
+                      prompt: "Build a polished interactive quiz web app with topic selector, countdown timer, progress bar, instant answer explanations, streak counter, and final scorecard with replay button.",
+                    },
+                    {
+                      label: "Calculator",
+                      prompt: "Build a sleek modern scientific & EMI calculator web app with tab switching, keyboard support, calculation history drawer, copy result button, and dark/light mode toggle.",
+                    },
+                  ].map((starter) => (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      onClick={() => {
+                        setInputPrompt(starter.prompt);
+                        inlineTextareaRef.current?.focus();
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeMode === "agent" && (
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Cpu className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      Autonomous Agent
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                      Plans steps, researches live facts, builds, and self-verifies automatically
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("general")}
+                    className="text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded-md cursor-pointer shrink-0"
+                    aria-label="Exit Autonomous Agent mode"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    {
+                      label: "Market Brief",
+                      prompt: "Research the Indian EV two-wheeler market in 2026: top 5 brands, pricing, range, market share trends, key risks, and give a crisp comparison table with recommendation.",
+                    },
+                    {
+                      label: "Build & Audit App",
+                      prompt: "Plan, build, and verify a complete single-file interactive GST & profit margin calculator web app in INR with breakdown charts, preset rates, copy result, and dark/light toggle.",
+                    },
+                    {
+                      label: "Study Roadmap",
+                      prompt: "Create a complete 4-week daily study roadmap to master SQL & system design fundamentals from scratch, with milestones, practice problems, common pitfalls, and mini projects.",
+                    },
+                    {
+                      label: "Tech Comparison",
+                      prompt: "Compare Next.js vs Vite + React vs Astro for building a fast SaaS product and marketing site: performance, SEO, hosting costs, DX, trade-offs, and best-fit recommendation table.",
+                    },
+                  ].map((starter) => (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      onClick={() => {
+                        setInputPrompt(starter.prompt);
+                        inlineTextareaRef.current?.focus();
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {FEATURE_FLAGS.VIDEO_STUDIO_ENABLED && activeMode === "video" && (
               <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -6959,7 +8677,7 @@ export default function App() {
               </div>
             )}
 
-            {activeMode === "image" && (
+            {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && activeMode === "image" && (
               <div
                 id="imbris-image-studio-toolbar"
                 className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]"
@@ -7130,14 +8848,14 @@ export default function App() {
                   processUploadedFile(e.dataTransfer.files[0]);
                 }
               }}
-              className={`bg-white dark:bg-[#11192e] border rounded-2xl shadow-sm transition-all ${
+              className={`bg-white dark:bg-[#11192e] border shadow-sm transition-all ${
                 isComposerMultiLine
-                  ? "flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pt-2.5 pb-2"
-                  : "flex items-center gap-2 sm:gap-3 p-2"
+                  ? "flex flex-wrap items-center gap-x-1.5 gap-y-1.5 px-2.5 pt-2.5 pb-2 rounded-3xl"
+                  : "flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full"
               } ${
                 dragActive 
                   ? "border-2 border-dashed border-[#C96A3D] bg-[#C96A3D]/5" 
-                  : "border-slate-200 dark:border-slate-800 focus-within:border-[#C96A3D] dark:focus-within:border-[#C96A3D]"
+                  : "border-slate-200 dark:border-slate-800 focus-within:border-[#C96A3D]/80 dark:focus-within:border-[#C96A3D]/70"
               }`}
             >
               <div
@@ -7148,14 +8866,18 @@ export default function App() {
               >
                 {(() => {
                   const activeSmartLabels = [
+                    writingStylePreset !== "normal" ? activeStyleLabel : null,
+                    routingProfile !== "auto" ? `Route: ${routingProfile}` : null,
+                    planMode ? "Plan" : null,
+                    compareMode ? "Compare" : null,
                     smartToolbarPrefs.autoTldr ? "Auto TL;DR" : null,
-                    smartToolbarPrefs.compareTable ? "Compare" : null,
+                    smartToolbarPrefs.compareTable ? "Comparison table" : null,
                     smartToolbarPrefs.visualAnswer ? "Visual" : null,
                   ].filter(Boolean);
                   const plusTooltip =
                     activeSmartLabels.length > 0
-                      ? `Add files, Smart Modes (${activeSmartLabels.join(", ")}), Memory & Canvas`
-                      : "Attach File, Smart Modes, Memory & Canvas (+)";
+                      ? `Tools & attachments (${activeSmartLabels.join(", ")})`
+                      : "Add files, modes, and tools (+)";
                   return (
                     <button
                       id="nexa-plus-button"
@@ -7172,8 +8894,8 @@ export default function App() {
                           return !prev;
                         });
                       }}
-                      className={`p-2 min-w-[40px] min-h-[40px] hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
-                        activeSmartLabels.length > 0 ? "text-[#C96A3D]" : "text-slate-400"
+                      className={`p-2 w-9 h-9 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-full transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+                        activeSmartLabels.length > 0 ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"
                       }`}
                       title={plusTooltip}
                       aria-label={plusTooltip}
@@ -7183,700 +8905,686 @@ export default function App() {
                   );
                 })()}
 
-                {showUploadOptions && (
-                  <div
-                    role="menu"
-                    aria-label="Composer tools and smart modes"
-                    className="absolute bottom-full left-0 mb-3 w-[21rem] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto scrollbar-thin bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-4"
-                  >
-                    {/* Category A: Capture & Upload */}
-                    <div id="nexa-tour-files">
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                        Files &amp; Capture
-                      </div>
-                      <div className="grid grid-cols-4 gap-2">
-                        {/* Document Upload Option */}
-                        <label className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:bg-[#C96A3D]/5 dark:hover:bg-[#C96A3D]/5 hover:border-[#C96A3D]/25 dark:hover:border-[#C96A3D]/25 cursor-pointer transition-all active:scale-95 text-center min-h-[64px]">
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept=".pdf,.docx,.doc,.ppt,.pptx,.txt"
-                            onChange={(e) => {
-                              handleFileInputChange(e);
+                {showUploadOptions && (() => {
+                  const enabledMemoriesCount = memories.filter((m) => m.enabled).length;
+                  const routingLabel =
+                    routingProfile === "auto"
+                      ? "Auto"
+                      : routingProfile === "fast"
+                      ? "Fast"
+                      : routingProfile === "balanced"
+                      ? "Balanced"
+                      : "Deep";
+                  const modeRows: Array<{ id: string; name: string; icon: React.ReactNode }> = [
+                    { id: "general", name: "General Chat", icon: <HelpCircle className="w-4 h-4 text-slate-500 dark:text-slate-400" /> },
+                    { id: "research", name: "Deep Research", icon: <Search className="w-4 h-4 text-sky-500" /> },
+                    { id: "study", name: "Study Mode", icon: <BookOpen className="w-4 h-4 text-amber-500" /> },
+                    { id: "coach", name: "Study Coach", icon: <GraduationCap className="w-4 h-4 text-[#C96A3D]" /> },
+                    { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-4 h-4 text-emerald-500" /> },
+                    { id: "writing", name: "Writer Desk", icon: <Feather className="w-4 h-4 text-indigo-500" /> },
+                    { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-4 h-4 text-pink-500" /> },
+                    ...(FEATURE_FLAGS.VIDEO_STUDIO_ENABLED
+                      ? [{ id: "video", name: "Video Studio", icon: <Film className="w-4 h-4 text-[#C96A3D]" /> }]
+                      : []),
+                    ...(FEATURE_FLAGS.IMAGE_STUDIO_ENABLED
+                      ? [{ id: "image", name: "Image Studio", icon: <Image className="w-4 h-4 text-[#C96A3D]" /> }]
+                      : []),
+                    { id: "reels", name: "Reel Studio", icon: <Clapperboard className="w-4 h-4 text-[#C96A3D]" /> },
+                    { id: "builder", name: "App Builder", icon: <Code2 className="w-4 h-4 text-[#C96A3D]" /> },
+                    { id: "agent", name: "Agent Mode", icon: <Cpu className="w-4 h-4 text-[#C96A3D]" /> },
+                  ];
+                  const activeModeLabel =
+                    modeRows.find((m) => m.id === activeMode)?.name || "General Chat";
+
+                  const renderSubmenuHeader = (title: string, backTo: typeof plusSubmenu = "root") => (
+                    <div className="flex items-center gap-1.5 px-2 pb-1.5 mb-1 border-b border-slate-200/70 dark:border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => setPlusSubmenu(backTo)}
+                        aria-label="Back"
+                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <span className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {title}
+                      </span>
+                    </div>
+                  );
+
+                  const rowClass =
+                    "w-full flex items-center justify-between gap-2.5 min-h-[38px] px-3 py-2 rounded-lg text-[13px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors cursor-pointer text-left";
+
+                  return (
+                    <div
+                      role="menu"
+                      aria-label="Composer tools and attachments"
+                      className="absolute bottom-full left-0 mb-2.5 w-[272px] max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto scrollbar-thin bg-white dark:bg-[#1b1b1d] border border-slate-200/90 dark:border-white/[0.1] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.5)] p-1.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+                    >
+                      {plusSubmenu === "root" && (
+                        <div className="space-y-0.5">
+                          <div id="nexa-tour-files">
+                            <button
+                              type="button"
+                              onClick={() => setPlusSubmenu("upload")}
+                              className={rowClass}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                                <span className="truncate font-medium">Upload &amp; capture</span>
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                          </div>
+
+                          <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+
+                          <button
+                            type="button"
+                            id="composer-style-toggle"
+                            onClick={() => {
                               setShowUploadOptions(false);
+                              setIsStyleModalOpen(true);
                             }}
-                          />
-                          <FileText className="w-5 h-5 text-sky-500 mb-1" />
-                          <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-tight">Document</span>
-                        </label>
-
-                        {/* Image Upload Option */}
-                        <label className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:bg-[#C96A3D]/5 dark:hover:bg-[#C96A3D]/5 hover:border-[#C96A3D]/25 dark:hover:border-[#C96A3D]/25 cursor-pointer transition-all active:scale-95 text-center min-h-[64px]">
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept=".png,.jpg,.jpeg,.webp,.gif"
-                            onChange={(e) => {
-                              handleFileInputChange(e);
-                              setShowUploadOptions(false);
-                            }}
-                          />
-                          <Image className="w-5 h-5 text-[#C96A3D] mb-1" />
-                          <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-tight">Image</span>
-                        </label>
-
-                        {/* Take Photo Option (Camera Snapshot) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowUploadOptions(false);
-                            if (!permissions.camera) {
-                              setPendingCameraTrigger(true);
-                              setShowPermissionsModal(true);
-                            } else {
-                              setShowCamera(true);
-                            }
-                          }}
-                          className="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:bg-[#C96A3D]/5 dark:hover:bg-[#C96A3D]/5 hover:border-[#C96A3D]/25 dark:hover:border-[#C96A3D]/25 cursor-pointer transition-all active:scale-95 text-center min-h-[64px]"
-                        >
-                          <Camera className="w-5 h-5 text-emerald-500 mb-1" />
-                          <span className="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-tight">Take Photo</span>
-                        </button>
-
-                        {/* More Actions Toggle Option */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowInputMoreActions(!showInputMoreActions);
-                          }}
-                          className={`flex flex-col items-center justify-center p-2 rounded-xl border transition-all active:scale-95 text-center min-h-[64px] cursor-pointer ${
-                            showInputMoreActions
-                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:bg-[#C96A3D]/5 hover:border-[#C96A3D]/25 text-slate-650 dark:text-slate-300"
-                          }`}
-                          title="More Actions"
-                        >
-                          <MoreVertical className={`w-5 h-5 mb-1 transition-transform ${showInputMoreActions ? "rotate-90 text-[#C96A3D]" : "text-slate-400"}`} />
-                          <span className="text-[9px] font-bold leading-tight">More modes</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Smart Answers, Cross-Chat Memory & Canvas inside + Menu */}
-                    <div id="imbris-plus-smart-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          Smart Answers &amp; Workspace
-                        </span>
-                        <span className="text-[10.5px] text-slate-400 tabular-nums whitespace-nowrap">
-                          {memories.filter((m) => m.enabled).length} memories
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <button
-                          type="button"
-                          id="plus-menu-tldr-btn"
-                          aria-pressed={smartToolbarPrefs.autoTldr}
-                          onClick={() => handleToggleSmartPref("autoTldr")}
-                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                            smartToolbarPrefs.autoTldr
-                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                          }`}
-                          title="Start replies with a 3-bullet TL;DR summary"
-                        >
-                          <div className="w-full flex items-center justify-between gap-1">
-                            <ListCollapse className="w-3.5 h-3.5 shrink-0" />
-                            <span className="text-[10px] font-semibold">
-                              {smartToolbarPrefs.autoTldr ? "On" : "Off"}
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
-                            Auto TL;DR
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          id="plus-menu-compare-btn"
-                          aria-pressed={smartToolbarPrefs.compareTable}
-                          onClick={() => handleToggleSmartPref("compareTable")}
-                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                            smartToolbarPrefs.compareTable
-                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                          }`}
-                          title="Format comparisons as sortable tables"
-                        >
-                          <div className="w-full flex items-center justify-between gap-1">
-                            <Table2 className="w-3.5 h-3.5 shrink-0" />
-                            <span className="text-[10px] font-semibold">
-                              {smartToolbarPrefs.compareTable ? "On" : "Off"}
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
-                            Compare
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          id="plus-menu-visual-btn"
-                          aria-pressed={smartToolbarPrefs.visualAnswer}
-                          onClick={() => handleToggleSmartPref("visualAnswer")}
-                          className={`flex flex-col items-start justify-center gap-1 min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                            smartToolbarPrefs.visualAnswer
-                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                          }`}
-                          title="Include diagrams, flowcharts, or visual Canvas cards"
-                        >
-                          <div className="w-full flex items-center justify-between gap-1">
-                            <Shapes className="w-3.5 h-3.5 shrink-0" />
-                            <span className="text-[10px] font-semibold">
-                              {smartToolbarPrefs.visualAnswer ? "On" : "Off"}
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] font-semibold whitespace-nowrap">
-                            Visual
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                        <button
-                          type="button"
-                          id="plus-menu-memory-btn"
-                          onClick={() => {
-                            setShowUploadOptions(false);
-                            setShowInputMoreActions(false);
-                            setIsMemoryModalOpen(true);
-                          }}
-                          className={`flex items-center justify-between gap-2 min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                            memories.some((m) => m.enabled)
-                              ? "border-[#C96A3D]/45 bg-[#C96A3D]/8 text-slate-900 dark:text-white"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Brain className="w-4 h-4 shrink-0 text-[#C96A3D]" />
-                            <span className="text-[11px] font-semibold truncate">
-                              Memory
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-                            {memories.filter((m) => m.enabled).length}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          id="plus-menu-canvas-btn"
-                          onClick={() => {
-                            setShowUploadOptions(false);
-                            setShowInputMoreActions(false);
-                            handleQuickToolbarCanvas();
-                          }}
-                          className={`flex items-center justify-between gap-2 min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                            isCanvasOpen
-                              ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                              : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <PanelRightOpen className="w-4 h-4 shrink-0 text-[#C96A3D]" />
-                            <span className="text-[11px] font-semibold truncate">
-                              Canvas
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-                            {isCanvasOpen
-                              ? "Viewing"
-                              : canvasArtifacts.length > 0
-                              ? canvasArtifacts.length
-                              : "Open"}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 8s Video & Code-to-Image Quick Toggles inside + Menu */}
-                    <div id="imbris-plus-video-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveMode(activeMode === "video" ? "general" : "video");
-                          setShowInputMoreActions(false);
-                          setShowUploadOptions(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                          activeMode === "video"
-                            ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Film className="w-4 h-4 shrink-0 text-[#C96A3D]" />
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-semibold truncate">
-                              Imbris Video Studio
-                            </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              Free AI Video + Audio + Code Reels
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
-                          {activeMode === "video" ? "On" : "Off"}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        id="imbris-plus-code-to-image-btn"
-                        onClick={() => {
-                          setActiveMode(activeMode === "image" ? "general" : "image");
-                          setShowInputMoreActions(false);
-                          setShowUploadOptions(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                          activeMode === "image"
-                            ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/35"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Image className="w-4 h-4 shrink-0 text-[#C96A3D]" />
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-semibold truncate">
-                              Image Studio
-                            </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              Free AI Photos + Code Diagrams
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
-                          {activeMode === "image" ? "On" : "Off"}
-                        </span>
-                      </button>
-                    </div>
-
-                    {/* Project Space Switcher inside + Menu */}
-                    <div id="imbris-plus-space-section" className="pt-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                          Project Space
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowUploadOptions(false);
-                            setShowPlusSpacePicker(false);
-                            setEditingSpace(null);
-                            setIsSpaceModalOpen(true);
-                          }}
-                          className="flex items-center gap-1 text-[10.5px] font-bold text-[#C96A3D] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <Plus className="w-3 h-3" />
-                          New Space
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowPlusSpacePicker((prev) => !prev)}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                          activeChatSpace
-                            ? "border-[#C96A3D]/40 bg-[#C96A3D]/8 text-slate-900 dark:text-white"
-                            : "border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/30 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/35"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-400"}`} />
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-semibold truncate">
-                              {activeChatSpace ? activeChatSpace.name : "No Space assigned"}
-                            </div>
-                            {activeChatSpace && (
-                              <div className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                {activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length}/{activeChatSpace.knowledgeDocs.length} docs active
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${showPlusSpacePicker ? "rotate-180 text-[#C96A3D]" : ""}`} />
-                      </button>
-
-                      <AnimatePresence>
-                        {showPlusSpacePicker && (
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.15 }}
-                            className="overflow-hidden space-y-2 pt-1"
+                            className={rowClass}
                           >
-                            <div className="max-h-36 overflow-y-auto space-y-1 scrollbar-thin">
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Feather className={`w-4 h-4 shrink-0 ${writingStylePreset !== "normal" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span className="truncate">Writing style</span>
+                            </span>
+                            <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[96px]">
+                              <span className={`truncate ${writingStylePreset !== "normal" ? "text-[#C96A3D] font-medium" : ""}`}>
+                                {activeStyleLabel}
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="composer-routing-toggle"
+                            onClick={() => setPlusSubmenu("routing")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Zap className={`w-4 h-4 shrink-0 ${routingProfile !== "auto" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span className="truncate">Routing</span>
+                            </span>
+                            <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0">
+                              <span className={routingProfile !== "auto" ? "text-[#C96A3D] font-medium" : ""}>
+                                {routingLabel}
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="composer-plan-toggle"
+                            role="menuitemcheckbox"
+                            aria-checked={planMode}
+                            onClick={() => setPlanMode((v) => !v)}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <ListChecks className={`w-4 h-4 shrink-0 ${planMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span className="truncate">Plan &amp; execute</span>
+                            </span>
+                            <span
+                              className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                planMode ? "bg-[#C96A3D] justify-end" : "bg-slate-200 dark:bg-white/[0.15] justify-start"
+                              }`}
+                            >
+                              <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="composer-compare-toggle"
+                            role="menuitemcheckbox"
+                            aria-checked={compareMode}
+                            onClick={() => setCompareMode((v) => !v)}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Columns2 className={`w-4 h-4 shrink-0 ${compareMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span className="truncate">Side-by-side compare</span>
+                            </span>
+                            <span
+                              className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                compareMode ? "bg-[#C96A3D] justify-end" : "bg-slate-200 dark:bg-white/[0.15] justify-start"
+                              }`}
+                            >
+                              <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+                            </span>
+                          </button>
+
+                          <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+
+                          <div id="nexa-tour-modes">
+                            <button
+                              type="button"
+                              onClick={() => setPlusSubmenu("modes")}
+                              className={rowClass}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <LayoutGrid className={`w-4 h-4 shrink-0 ${activeMode !== "general" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                                <span className="truncate">Modes &amp; studios</span>
+                              </span>
+                              <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[92px]">
+                                {activeMode !== "general" && (
+                                  <span className="truncate text-[#C96A3D] font-medium">
+                                    {activeModeLabel}
+                                  </span>
+                                )}
+                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                              </span>
+                            </button>
+                          </div>
+
+                          <div id="imbris-plus-smart-section">
+                            <button
+                              type="button"
+                              onClick={() => setPlusSubmenu("answers")}
+                              className={rowClass}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <Sliders className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                                <span className="truncate">Answer options</span>
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                          </div>
+
+                          <div id="imbris-plus-space-section">
+                            <button
+                              type="button"
+                              onClick={() => setPlusSubmenu("workspace")}
+                              className={rowClass}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                                <span className="truncate">Workspace</span>
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {plusSubmenu === "upload" && (
+                        <div className="space-y-0.5">
+                          {renderSubmenuHeader("Upload & capture")}
+                          <label className={rowClass}>
+                            <span className="flex items-center gap-2.5">
+                              <FileText className="w-4 h-4 text-sky-500 shrink-0" />
+                              <span>Document</span>
+                            </span>
+                            <span className="text-[11px] text-slate-400">PDF, DOC, TXT</span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept=".pdf,.docx,.doc,.ppt,.pptx,.txt"
+                              onChange={(e) => {
+                                handleFileInputChange(e);
+                                setShowUploadOptions(false);
+                              }}
+                            />
+                          </label>
+                          <label className={rowClass}>
+                            <span className="flex items-center gap-2.5">
+                              <Image className="w-4 h-4 text-[#C96A3D] shrink-0" />
+                              <span>Image</span>
+                            </span>
+                            <span className="text-[11px] text-slate-400">PNG, JPG</span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept=".png,.jpg,.jpeg,.webp,.gif"
+                              onChange={(e) => {
+                                handleFileInputChange(e);
+                                setShowUploadOptions(false);
+                              }}
+                            />
+                          </label>
+                          <label className={rowClass}>
+                            <span className="flex items-center gap-2.5">
+                              <Film className="w-4 h-4 text-[#C96A3D] shrink-0" />
+                              <span>Video</span>
+                            </span>
+                            <span className="text-[11px] text-slate-400">MP4, MOV</span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+                              onChange={(e) => {
+                                handleFileInputChange(e);
+                                setShowUploadOptions(false);
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowUploadOptions(false);
+                              if (!permissions.camera) {
+                                setPendingCameraTrigger(true);
+                                setShowPermissionsModal(true);
+                              } else {
+                                setShowCamera(true);
+                              }
+                            }}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Camera className="w-4 h-4 text-emerald-500 shrink-0" />
+                              <span>Take photo</span>
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
+                      {plusSubmenu === "routing" && (
+                        <div className="space-y-0.5" id="nexa-tour-engines">
+                          {renderSubmenuHeader("Routing & engine")}
+                          {(
+                            [
+                              { id: "auto", label: "Auto", desc: "Smart routing" },
+                              { id: "fast", label: "Fast", desc: "Lowest latency" },
+                              { id: "balanced", label: "Balanced", desc: "Quality & speed" },
+                              { id: "deep", label: "Deep", desc: "Hard reasoning" },
+                            ] as Array<{ id: RoutingProfile; label: string; desc: string }>
+                          ).map((opt) => {
+                            const selected = routingProfile === opt.id;
+                            return (
                               <button
+                                key={opt.id}
                                 type="button"
                                 onClick={() => {
-                                  handleAssignSessionSpace(activeSession.id, null);
-                                  setShowPlusSpacePicker(false);
-                                  setShowUploadOptions(false);
+                                  setRoutingProfile(opt.id);
+                                  safeStorage.setItem("imbris_routing_profile", opt.id);
                                 }}
-                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer ${
-                                  !activeChatSpace
-                                    ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-semibold"
-                                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                                }`}
+                                className={rowClass}
                               >
-                                <span className="truncate">No Space (Standard Chat)</span>
-                                {!activeChatSpace && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                                <span className="min-w-0">
+                                  <span className={`font-medium ${selected ? "text-[#C96A3D]" : ""}`}>
+                                    {opt.label}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400 ml-1.5">
+                                    · {opt.desc}
+                                  </span>
+                                </span>
+                                {selected && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
                               </button>
+                            );
+                          })}
 
-                              {spaces.length === 0 ? (
-                                <p className="px-2 py-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                  No Spaces yet. Click + New Space to attach shared instructions and docs.
-                                </p>
-                              ) : (
-                                spaces.map((sp) => {
-                                  const isSelected = activeChatSpace?.id === sp.id;
-                                  const enabledDocs = sp.knowledgeDocs.filter((d) => d.enabled).length;
-                                  return (
-                                    <div
-                                      key={sp.id}
-                                      className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors ${
-                                        isSelected
-                                          ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                                      }`}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          handleAssignSessionSpace(activeSession.id, sp.id);
-                                          setShowPlusSpacePicker(false);
-                                          setShowUploadOptions(false);
-                                        }}
-                                        className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left cursor-pointer"
-                                      >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <FolderKanban className="w-3.5 h-3.5 shrink-0" />
-                                          <span className="text-[11px] font-semibold truncate">{sp.name}</span>
-                                        </div>
-                                        <span className="text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
-                                          {enabledDocs}d
-                                        </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setShowPlusSpacePicker(false);
-                                          setShowUploadOptions(false);
-                                          setEditingSpace(sp);
-                                          setIsSpaceModalOpen(true);
-                                        }}
-                                        className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/50 dark:hover:bg-slate-700/60 cursor-pointer shrink-0"
-                                        title={`Edit ${sp.name}`}
-                                      >
-                                        <Sliders className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                  );
-                                })
-                              )}
-                            </div>
-
-                            {activeChatSpace && (
-                              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 space-y-1.5">
-                                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400">
-                                  <span>Active Space Docs</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setShowPlusSpacePicker(false);
-                                      setShowUploadOptions(false);
-                                      setEditingSpace(activeChatSpace);
-                                      setIsSpaceModalOpen(true);
-                                    }}
-                                    className="text-[#C96A3D] hover:underline cursor-pointer normal-case font-semibold"
-                                  >
-                                    Edit Space & Docs
-                                  </button>
-                                </div>
-                                {activeChatSpace.knowledgeDocs.length === 0 ? (
-                                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                                    No docs yet. Click Edit Space & Docs to add files or notes.
-                                  </p>
-                                ) : (
-                                  <div className="max-h-24 overflow-y-auto space-y-1 scrollbar-thin">
-                                    {activeChatSpace.knowledgeDocs.map((doc) => (
-                                      <label
-                                        key={doc.id}
-                                        className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-[11px]"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={doc.enabled}
-                                          onChange={() =>
-                                            handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
-                                          }
-                                          className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
-                                        />
-                                        <span
-                                          className={`truncate ${
-                                            doc.enabled
-                                              ? "text-slate-700 dark:text-slate-200 font-medium"
-                                              : "text-slate-400 line-through"
-                                          }`}
-                                        >
-                                          {doc.title}
-                                        </span>
-                                      </label>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-
-                    <AnimatePresence>
-                      {showInputMoreActions && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.2 }}
-                          className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800/60 overflow-hidden"
-                        >
-                          {/* Category B: Change Imbris Intelligence Mode */}
-                          <div id="nexa-tour-modes">
-                            <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2 flex justify-between items-center">
-                              <span>Imbris Intelligence Modes</span>
-                              <span className="text-[9px] uppercase text-[#C96A3D] font-mono font-bold bg-[#C96A3D]/10 px-1.5 py-0.5 rounded">
-                                {activeMode}
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              {[
-                                { id: "general", name: "General Chat", icon: <HelpCircle className="w-3.5 h-3.5 text-indigo-500" /> },
-                                { id: "research", name: "Deep Research", icon: <Search className="w-3.5 h-3.5 text-blue-500" /> },
-                                { id: "study", name: "Study Mode", icon: <BookOpen className="w-3.5 h-3.5 text-amber-500" /> },
-                                { id: "factcheck", name: "Fact Checker", icon: <CheckCircle className="w-3.5 h-3.5 text-[#C96A3D]" /> },
-                                { id: "writing", name: "Writer Desk", icon: <Feather className="w-3.5 h-3.5 text-emerald-500" /> },
-                                { id: "quiz", name: "Quiz Engine", icon: <Brain className="w-3.5 h-3.5 text-pink-500" /> },
-                                { id: "video", name: "Video Studio", icon: <Film className="w-3.5 h-3.5 text-[#C96A3D]" /> },
-                                { id: "image", name: "Code to Image", icon: <Image className="w-3.5 h-3.5 text-[#C96A3D]" /> },
-                              ].map((m) => {
-                                const isActive = activeMode === m.id;
-                                return (
-                                  <button
-                                    key={m.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveMode(m.id as any);
-                                      setShowUploadOptions(false);
-                                      setShowInputMoreActions(false);
-                                    }}
-                                    className={`flex items-center gap-2 p-2 rounded-xl text-left cursor-pointer transition-all active:scale-95 border ${
-                                      isActive
-                                        ? "border-[#C96A3D] bg-[#C96A3D]/5 text-[#C96A3D] font-bold"
-                                        : "border-slate-100 dark:border-slate-800/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                                    }`}
-                                  >
-                                    <div className="shrink-0">{m.icon}</div>
-                                    <span className="text-[10.5px] font-bold truncate leading-none">{m.name}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                          <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+                          <div className="px-3 py-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                            Engine override
                           </div>
-
-                          {/* Category C: Active Model Engine Override */}
-                          <div id="nexa-tour-engines">
-                            <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550 mb-2 flex justify-between items-center">
-                              <span>Direct Engine Override</span>
-                              <span className="text-[9px] uppercase text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                {activeSession?.selectedEngineId ? activeSession.selectedEngineId : "Auto Routing"}
-                              </span>
-                            </div>
-                            <div className="space-y-1.5">
+                          {[
+                            { id: undefined, name: "Default (Auto)" },
+                            { id: "core", name: "Core Engine" },
+                            { id: "reasoning", name: "Reasoning Engine" },
+                            { id: "vision", name: "Vision Engine" },
+                            { id: "language", name: "Language Tech" },
+                          ].map((eng) => {
+                            const isActive = activeSession?.selectedEngineId === eng.id;
+                            return (
                               <button
+                                key={eng.id || "auto"}
                                 type="button"
                                 onClick={() => {
                                   setSessions((prev) =>
-                                    prev.map((s) => (s.id === activeSessionId ? { ...s, selectedEngineId: undefined } : s))
+                                    prev.map((s) =>
+                                      s.id === activeSessionId
+                                        ? { ...s, selectedEngineId: eng.id as any }
+                                        : s
+                                    )
                                   );
                                   setShowUploadOptions(false);
-                                  setShowInputMoreActions(false);
                                 }}
-                                className={`w-full flex items-center justify-center gap-2 p-1.5 rounded-xl text-center cursor-pointer transition-all active:scale-95 border ${
-                                  !activeSession?.selectedEngineId
-                                    ? "border-emerald-550 bg-emerald-500/5 text-emerald-600 dark:text-emerald-400 font-bold"
-                                    : "border-slate-100 dark:border-slate-800/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                                }`}
+                                className={rowClass}
                               >
-                                <Sparkles className="w-3.5 h-3.5 text-emerald-500 animate-spin-slow" />
-                                <span className="text-[10.5px] font-bold">Imbris Auto-Routing</span>
+                                <span className={isActive ? "text-[#C96A3D] font-medium" : ""}>
+                                  {eng.name}
+                                </span>
+                                {isActive && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
                               </button>
-
-                              <div className="grid grid-cols-2 gap-2">
-                                {[
-                                  { id: "core", name: "Core Engine", icon: <Cpu className="w-3.5 h-3.5 text-blue-500" /> },
-                                  { id: "reasoning", name: "Reasoning Engine", icon: <Database className="w-3.5 h-3.5 text-indigo-500" /> },
-                                  { id: "vision", name: "Vision Engine", icon: <Image className="w-3.5 h-3.5 text-emerald-500" /> },
-                                  { id: "language", name: "Language Tech", icon: <Feather className="w-3.5 h-3.5 text-sky-500" /> },
-                                ].map((eng) => {
-                                  const isActive = activeSession?.selectedEngineId === eng.id;
-                                  return (
-                                    <button
-                                      key={eng.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setSessions((prev) =>
-                                          prev.map((s) => (s.id === activeSessionId ? { ...s, selectedEngineId: eng.id as any } : s))
-                                        );
-                                        setShowUploadOptions(false);
-                                        setShowInputMoreActions(false);
-                                      }}
-                                      className={`flex items-center gap-2 p-2 rounded-xl text-left cursor-pointer transition-all active:scale-95 border ${
-                                        isActive
-                                          ? "border-[#C96A3D] bg-[#C96A3D]/5 text-[#C96A3D] font-bold"
-                                          : "border-slate-100 dark:border-slate-800/40 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                                      }`}
-                                    >
-                                      <div className="shrink-0">{eng.icon}</div>
-                                      <span className="text-[10.5px] font-bold truncate leading-none">{eng.name}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </div>
-                        </motion.div>
+                            );
+                          })}
+                        </div>
                       )}
-                    </AnimatePresence>
-                  </div>
-                )}
-              </div>
 
-              {speechSupported && (
-                <button
-                  id="nexa-voice-button"
-                  type="button"
-                  onClick={toggleListening}
-                  className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center shrink-0 w-10 h-10 outline-none cursor-pointer group active:scale-95 ${
-                    isComposerMultiLine ? "order-3" : "order-2"
-                  } ${
-                    voiceState === "listening"
-                      ? "bg-rose-500/10 border border-rose-500/20 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
-                      : voiceState === "processing"
-                      ? "bg-amber-500/10 border border-amber-500/20"
-                      : voiceState === "speaking"
-                      ? "bg-emerald-500/10 border border-emerald-500/20 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
-                      : "text-slate-400 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                  }`}
-                  title={
-                    voiceState === "idle"
-                      ? "Start Voice Mode Conversation"
-                      : voiceState === "listening"
-                      ? "Stop Voice Mode"
-                      : voiceState === "processing"
-                      ? "Imbris is thinking..."
-                      : "Stop AI voice playback"
-                  }
-                >
-                  {/* Glowing background ring for Listening State */}
-                  {voiceState === "listening" && (
-                    <>
-                      <motion.div
-                        className="absolute inset-0 rounded-xl bg-rose-500/20 border border-rose-500/40"
-                        animate={{ scale: [1, 1.2, 1], opacity: [0.6, 0.2, 0.6] }}
-                        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                      />
-                      <motion.div
-                        className="absolute -inset-1 rounded-xl bg-rose-500/10 blur-sm"
-                        animate={{ opacity: [0.2, 0.6, 0.2] }}
-                        transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-                      />
-                    </>
-                  )}
+                      {plusSubmenu === "modes" && (
+                        <div className="space-y-0.5">
+                          {renderSubmenuHeader("Modes & studios")}
+                          {modeRows.map((m) => {
+                            const isActive = activeMode === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveMode(m.id as any);
+                                  setShowUploadOptions(false);
+                                }}
+                                className={rowClass}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <span className="shrink-0">{m.icon}</span>
+                                  <span className={`truncate ${isActive ? "text-[#C96A3D] font-medium" : ""}`}>
+                                    {m.name}
+                                  </span>
+                                </span>
+                                {isActive && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
 
-                  {/* Rotating Spinner for Processing State */}
-                  {voiceState === "processing" && (
-                    <div className="absolute inset-1.5 rounded-xl border-2 border-dashed border-[#C96A3D]/30 border-t-[#C96A3D] animate-spin" />
-                  )}
+                      {plusSubmenu === "answers" && (
+                        <div className="space-y-0.5">
+                          {renderSubmenuHeader("Answer options")}
+                          <button
+                            type="button"
+                            id="plus-menu-tldr-btn"
+                            role="menuitemcheckbox"
+                            aria-checked={smartToolbarPrefs.autoTldr}
+                            onClick={() => handleToggleSmartPref("autoTldr")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <ListCollapse className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.autoTldr ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span>Auto TL;DR</span>
+                            </span>
+                            {smartToolbarPrefs.autoTldr && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                          </button>
 
-                  {/* Sound Wave Ripples for Speaking State */}
-                  {voiceState === "speaking" && (
-                    <>
-                      <motion.div
-                        className="absolute inset-0 rounded-xl bg-emerald-500/20 border border-emerald-500/40"
-                        animate={{ scale: [1, 1.15, 1], opacity: [0.5, 0.2, 0.5] }}
-                        transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-                      />
-                      <div className="absolute -top-1 flex items-center gap-0.5 justify-center h-2">
-                        <span className="w-0.5 bg-emerald-500 h-1.5 animate-bounce rounded-full" style={{ animationDelay: "0ms", animationDuration: "0.6s" }}></span>
-                        <span className="w-0.5 bg-emerald-500 h-2.5 animate-bounce rounded-full" style={{ animationDelay: "150ms", animationDuration: "0.5s" }}></span>
-                        <span className="w-0.5 bg-emerald-500 h-1 animate-bounce rounded-full" style={{ animationDelay: "300ms", animationDuration: "0.7s" }}></span>
-                      </div>
-                    </>
-                  )}
+                          <button
+                            type="button"
+                            id="plus-menu-compare-btn"
+                            role="menuitemcheckbox"
+                            aria-checked={smartToolbarPrefs.compareTable}
+                            onClick={() => handleToggleSmartPref("compareTable")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Table2 className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.compareTable ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span>Comparison table</span>
+                            </span>
+                            {smartToolbarPrefs.compareTable && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                          </button>
 
-                  {/* Pulsing bottom waveform when Listening */}
-                  {voiceState === "listening" && (
-                    <div className="absolute -bottom-1 flex items-end gap-0.5 justify-center h-3">
-                      <motion.span
-                        className="w-0.5 bg-rose-500 rounded-full"
-                        animate={{ height: [4, 12, 4] }}
-                        transition={{ duration: 0.6, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" }}
-                      />
-                      <motion.span
-                        className="w-0.5 bg-rose-500 rounded-full"
-                        animate={{ height: [2, 16, 2] }}
-                        transition={{ duration: 0.45, repeat: Infinity, ease: "easeInOut", repeatType: "reverse", delay: 0.15 }}
-                      />
-                      <motion.span
-                        className="w-0.5 bg-rose-500 rounded-full"
-                        animate={{ height: [5, 10, 5] }}
-                        transition={{ duration: 0.7, repeat: Infinity, ease: "easeInOut", repeatType: "reverse", delay: 0.3 }}
-                      />
-                      <motion.span
-                        className="w-0.5 bg-rose-500 rounded-full"
-                        animate={{ height: [3, 14, 3] }}
-                        transition={{ duration: 0.5, repeat: Infinity, ease: "easeInOut", repeatType: "reverse", delay: 0.45 }}
-                      />
+                          <button
+                            type="button"
+                            id="plus-menu-visual-btn"
+                            role="menuitemcheckbox"
+                            aria-checked={smartToolbarPrefs.visualAnswer}
+                            onClick={() => handleToggleSmartPref("visualAnswer")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Shapes className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.visualAnswer ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span>Visual diagrams</span>
+                            </span>
+                            {smartToolbarPrefs.visualAnswer && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                          </button>
+
+                          <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowUploadOptions(false);
+                              setIsPromptLibraryOpen(true);
+                            }}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Slash className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                              <span>Prompt library</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          </button>
+                        </div>
+                      )}
+
+                      {plusSubmenu === "workspace" && (
+                        <div className="space-y-0.5">
+                          {renderSubmenuHeader("Workspace")}
+                          <button
+                            type="button"
+                            onClick={() => setPlusSubmenu("space")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span className="truncate">Project Space</span>
+                            </span>
+                            <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[96px]">
+                              <span className="truncate">
+                                {activeChatSpace ? activeChatSpace.name : "None"}
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="plus-menu-memory-btn"
+                            onClick={() => {
+                              setShowUploadOptions(false);
+                              setIsMemoryModalOpen(true);
+                            }}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Brain className="w-4 h-4 text-[#C96A3D] shrink-0" />
+                              <span>Memory</span>
+                            </span>
+                            <span className="text-[11.5px] text-slate-400 tabular-nums shrink-0">
+                              {enabledMemoriesCount}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="plus-menu-canvas-btn"
+                            onClick={() => {
+                              setShowUploadOptions(false);
+                              handleQuickToolbarCanvas();
+                            }}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <PanelRightOpen className={`w-4 h-4 shrink-0 ${isCanvasOpen ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <span>Canvas</span>
+                            </span>
+                            <span className="text-[11.5px] text-slate-400 tabular-nums shrink-0">
+                              {isCanvasOpen
+                                ? "Open"
+                                : canvasArtifacts.length > 0
+                                ? canvasArtifacts.length
+                                : "View"}
+                            </span>
+                          </button>
+
+                          {activeSession && activeSession.messages.length > 0 && (
+                            <>
+                              <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+                              <div className="px-3 py-2 space-y-2">
+                                <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
+                                  <span>Chat context</span>
+                                  <span className="font-mono tabular-nums">
+                                    {formatCompactTokens(contextUsage.estimatedTokens)} · {contextUsage.pct}%
+                                  </span>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.1] overflow-hidden">
+                                  <div
+                                    className={`h-full transition-all duration-300 ${
+                                      contextUsage.level === "high"
+                                        ? "bg-rose-500"
+                                        : contextUsage.level === "warm"
+                                        ? "bg-amber-500"
+                                        : "bg-[#C96A3D]"
+                                    }`}
+                                    style={{ width: `${Math.max(4, contextUsage.pct)}%` }}
+                                  />
+                                </div>
+                                {activeSession.messages.length >= 4 && (
+                                  <button
+                                    type="button"
+                                    disabled={isCompacting || isLoading || isGenerating}
+                                    onClick={() => {
+                                      setShowUploadOptions(false);
+                                      handleCompactAndContinue();
+                                    }}
+                                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.12] hover:border-[#C96A3D]/60 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isCompacting ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Minimize2 className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{isCompacting ? "Compacting..." : "Compact chat"}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {plusSubmenu === "space" && (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-1 px-2 pb-1.5 mb-1 border-b border-slate-200/70 dark:border-white/[0.08]">
+                            <button
+                              type="button"
+                              onClick={() => setPlusSubmenu("workspace")}
+                              className="inline-flex items-center gap-1 p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                              <span className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100">
+                                Project Space
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowUploadOptions(false);
+                                setEditingSpace(null);
+                                setIsSpaceModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#C96A3D] hover:underline px-1.5 py-1 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              New
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleAssignSessionSpace(activeSession.id, null);
+                              setShowUploadOptions(false);
+                            }}
+                            className={rowClass}
+                          >
+                            <span className={!activeChatSpace ? "font-medium" : ""}>No Space</span>
+                            {!activeChatSpace && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                          </button>
+
+                          {spaces.map((sp) => {
+                            const isSelected = activeChatSpace?.id === sp.id;
+                            return (
+                              <div key={sp.id} className="flex items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleAssignSessionSpace(activeSession.id, sp.id);
+                                    setShowUploadOptions(false);
+                                  }}
+                                  className={`${rowClass} flex-1 min-w-0`}
+                                >
+                                  <span className={`truncate ${isSelected ? "text-[#C96A3D] font-medium" : ""}`}>
+                                    {sp.name}
+                                  </span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowUploadOptions(false);
+                                    setEditingSpace(sp);
+                                    setIsSpaceModalOpen(true);
+                                  }}
+                                  className="p-2 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-white/[0.07] cursor-pointer shrink-0"
+                                  title={`Edit ${sp.name}`}
+                                >
+                                  <Sliders className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })}
+
+                          {activeChatSpace && activeChatSpace.knowledgeDocs.length > 0 && (
+                            <div className="mt-1 pt-1.5 border-t border-slate-200/70 dark:border-white/[0.08] px-2 space-y-1">
+                              <div className="px-1 text-[11px] font-medium text-slate-400">
+                                Active docs
+                              </div>
+                              {activeChatSpace.knowledgeDocs.map((doc) => (
+                                <label
+                                  key={doc.id}
+                                  className="flex items-center gap-2 px-1.5 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/[0.07] cursor-pointer text-[12px]"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={doc.enabled}
+                                    onChange={() =>
+                                      handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
+                                    }
+                                    className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
+                                  />
+                                  <span
+                                    className={`truncate ${
+                                      doc.enabled
+                                        ? "text-slate-700 dark:text-slate-200"
+                                        : "text-slate-400 line-through"
+                                    }`}
+                                  >
+                                    {doc.title}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  )}
-
-                  {/* Core Microphone Icon */}
-                  <Mic
-                    className={`w-5 h-5 transition-all z-10 ${
-                      voiceState === "listening"
-                        ? "text-rose-600 scale-110"
-                        : voiceState === "processing"
-                        ? "text-[#C96A3D]"
-                        : voiceState === "speaking"
-                        ? "text-emerald-500 scale-105"
-                        : "text-slate-400 group-hover:text-[#C96A3D]"
-                    }`}
-                  />
-                </button>
-              )}
+                  );
+                })()}
+              </div>
 
               <div
                 className={`relative flex items-start ${
                   isComposerMultiLine
                     ? "order-1 basis-full w-full"
-                    : "order-3 flex-1 min-w-0 items-center"
+                    : "order-2 flex-1 min-w-0 items-center"
                 }`}
               >
+                <SlashCommandPalette
+                  isOpen={isSlashMenuOpen}
+                  query={slashQuery || ""}
+                  items={filteredSlashPrompts}
+                  activeIndex={slashActiveIndex}
+                  onHoverIndex={setSlashActiveIndex}
+                  onSelect={handleSelectSlashPrompt}
+                  onOpenLibrary={() => setIsPromptLibraryOpen(true)}
+                />
                 <textarea
                   ref={inlineTextareaRef}
                   id="nexa-chat-input"
@@ -7885,7 +9593,41 @@ export default function App() {
                     setInputPrompt(e.target.value);
                     handleUserTyping();
                   }}
+                  onPaste={(e) => {
+                    const text = e.clipboardData?.getData("text/plain") || "";
+                    if (shouldAutoConvertPaste(text)) {
+                      e.preventDefault();
+                      const snippet = buildPastedSnippet(text);
+                      setPastedDrafts((prev) => [...prev, snippet]);
+                    }
+                  }}
                   onKeyDown={(e) => {
+                    if (isSlashMenuOpen && filteredSlashPrompts.length > 0) {
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setSlashActiveIndex((idx) => (idx + 1) % filteredSlashPrompts.length);
+                        return;
+                      }
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setSlashActiveIndex(
+                          (idx) => (idx - 1 + filteredSlashPrompts.length) % filteredSlashPrompts.length
+                        );
+                        return;
+                      }
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        const chosen =
+                          filteredSlashPrompts[slashActiveIndex] || filteredSlashPrompts[0];
+                        if (chosen) handleSelectSlashPrompt(chosen);
+                        return;
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        setInputPrompt("");
+                        return;
+                      }
+                    }
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       handleChatSubmit();
@@ -7903,6 +9645,14 @@ export default function App() {
                       ? "Verify claims with Confidence Indexes..."
                       : activeMode === "video"
                       ? "Describe a video scene (English/Hinglish), attach a start frame, or paste code for a reel..."
+                      : activeMode === "coach"
+                      ? "Enter any chapter or topic for flashcards, exam drill & weak-spot plan..."
+                      : activeMode === "reels"
+                      ? "Describe your Reel, Short, or clip idea for hooks & a shoot-ready script..."
+                      : activeMode === "builder"
+                      ? "Describe the website or interactive app you want to build & preview..."
+                      : activeMode === "agent"
+                      ? "Give Imbris a multi-step goal to plan, research, build & verify..."
                       : activeMode === "image"
                       ? imageOptions.enginePreference === "code"
                         ? "Paste code for a card, Mermaid/data for a diagram, or HTML/SVG..."
@@ -7934,35 +9684,158 @@ export default function App() {
                 )}
               </div>
 
-              <div className="order-4 shrink-0 flex items-center">
+              {/* Right Control Cluster: Think toggle pill + always-visible Mic + circular Live/Send/Stop */}
+              <div className="order-3 shrink-0 flex items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  id="composer-thinking-toggle"
+                  aria-pressed={thinkingPreference === "on"}
+                  onClick={() => {
+                    const next: ThinkingPreference = thinkingPreference === "on" ? "off" : "on";
+                    setThinkingPreference(next);
+                    safeStorage.setItem("imbris_thinking_pref", next);
+                  }}
+                  title={
+                    thinkingPreference === "on"
+                      ? "Think: On (click to turn off)"
+                      : "Think: Off (click to turn on)"
+                  }
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+                    thinkingPreference === "on"
+                      ? "bg-[#C96A3D]/15 dark:bg-[#C96A3D]/20 text-[#C96A3D]"
+                      : "bg-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-700 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Brain className="w-4 h-4 shrink-0" />
+                  <span>Think</span>
+                </button>
+
+                <button
+                  id="nexa-voice-button"
+                  type="button"
+                  disabled={isSharedSession && sharedRole === "viewer"}
+                  onClick={toggleListening}
+                  className={`relative rounded-full transition-all flex items-center justify-center shrink-0 w-9 h-9 outline-none cursor-pointer group active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+                    voiceState === "listening"
+                      ? "bg-rose-500/15 border border-rose-500/30 shadow-[0_0_12px_rgba(239,68,68,0.2)]"
+                      : voiceState === "processing"
+                      ? "bg-[#C96A3D]/15 border border-[#C96A3D]/30"
+                      : voiceState === "speaking"
+                      ? "bg-emerald-500/15 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+                      : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                  }`}
+                  title={
+                    !speechSupported
+                      ? "Voice input (opens Live Voice)"
+                      : voiceState === "idle"
+                      ? "Voice dictation"
+                      : voiceState === "listening"
+                      ? "Stop listening"
+                      : voiceState === "processing"
+                      ? "Imbris is thinking..."
+                      : "Stop AI voice playback"
+                  }
+                  aria-label={!speechSupported ? "Open Live Voice input" : "Voice dictation"}
+                >
+                  {voiceState === "listening" && (
+                    <>
+                      <motion.div
+                        className="absolute inset-0 rounded-full bg-rose-500/20 border border-rose-500/40"
+                        animate={{ scale: [1, 1.22, 1], opacity: [0.6, 0.2, 0.6] }}
+                        transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                      />
+                      <div className="absolute -bottom-1 flex items-end gap-0.5 justify-center h-2.5">
+                        <motion.span
+                          className="w-0.5 bg-rose-500 rounded-full"
+                          animate={{ height: [3, 10, 3] }}
+                          transition={{ duration: 0.55, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" }}
+                        />
+                        <motion.span
+                          className="w-0.5 bg-rose-500 rounded-full"
+                          animate={{ height: [2, 12, 2] }}
+                          transition={{ duration: 0.45, repeat: Infinity, ease: "easeInOut", repeatType: "reverse", delay: 0.15 }}
+                        />
+                        <motion.span
+                          className="w-0.5 bg-rose-500 rounded-full"
+                          animate={{ height: [4, 9, 4] }}
+                          transition={{ duration: 0.65, repeat: Infinity, ease: "easeInOut", repeatType: "reverse", delay: 0.3 }}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {voiceState === "processing" && (
+                    <div className="absolute inset-1 rounded-full border-2 border-dashed border-[#C96A3D]/30 border-t-[#C96A3D] animate-spin" />
+                  )}
+
+                  {voiceState === "speaking" && (
+                    <motion.div
+                      className="absolute inset-0 rounded-full bg-emerald-500/20 border border-emerald-500/40"
+                      animate={{ scale: [1, 1.16, 1], opacity: [0.5, 0.2, 0.5] }}
+                      transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                    />
+                  )}
+
+                  <Mic
+                    className={`w-[18px] h-[18px] transition-all z-10 ${
+                      voiceState === "listening"
+                        ? "text-rose-600 scale-105"
+                        : voiceState === "processing"
+                        ? "text-[#C96A3D]"
+                        : voiceState === "speaking"
+                        ? "text-emerald-500"
+                        : ""
+                    }`}
+                  />
+                </button>
+
                 <AnimatePresence mode="wait">
                   {isLoading || isGenerating ? (
                     <motion.button
                       key="stop-btn"
-                      initial={{ opacity: 0, scale: 0.8 }}
+                      initial={{ opacity: 0, scale: 0.85 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ duration: 0.15 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.14 }}
                       type="button"
                       onClick={handleStopGenerating}
-                      className="p-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all shadow-[0_0_15px_rgba(239,68,68,0.5)] border border-red-500/40 flex items-center justify-center shrink-0 cursor-pointer"
-                      title="Stop Generating"
+                      className="w-9 h-9 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors shadow-sm flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-red-500"
+                      title="Stop generating"
+                      aria-label="Stop generating"
                     >
-                      <Square className="w-4 h-4 shrink-0 fill-current text-white" />
+                      <Square className="w-3.5 h-3.5 shrink-0 fill-current text-white" />
+                    </motion.button>
+                  ) : inputPrompt.trim() || attachment ? (
+                    <motion.button
+                      key="send-btn"
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.14 }}
+                      type="submit"
+                      disabled={isSharedSession && sharedRole === "viewer"}
+                      className="w-9 h-9 bg-[#C96A3D] hover:bg-[#b55c32] text-white rounded-full transition-all hover:scale-105 active:scale-95 shrink-0 disabled:opacity-40 disabled:hover:scale-100 cursor-pointer flex items-center justify-center shadow-sm focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                      title="Send message"
+                      aria-label="Send message"
+                    >
+                      <ArrowUp className="w-[18px] h-[18px] shrink-0 stroke-[2.25]" />
                     </motion.button>
                   ) : (
                     <motion.button
-                      key="send-btn"
-                      initial={{ opacity: 0, scale: 0.8 }}
+                      key="live-btn"
+                      id="composer-live-voice-btn"
+                      initial={{ opacity: 0, scale: 0.85 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ duration: 0.15 }}
-                      type="submit"
-                      disabled={(!inputPrompt.trim() && !attachment) || (isSharedSession && sharedRole === "viewer")}
-                      className="p-2.5 bg-[#14213D] hover:bg-[#C96A3D] dark:bg-slate-100 dark:hover:bg-[#C96A3D] dark:hover:text-white dark:text-[#14213D] text-white rounded-xl transition-all hover:scale-105 shrink-0 disabled:opacity-40 disabled:hover:scale-100 cursor-pointer flex items-center justify-center"
-                      title="Send Message"
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.14 }}
+                      type="button"
+                      disabled={isSharedSession && sharedRole === "viewer"}
+                      onClick={() => setIsLiveVoiceOpen(true)}
+                      className="w-9 h-9 bg-[#C96A3D] hover:bg-[#b55c32] text-white rounded-full transition-all hover:scale-105 active:scale-95 shrink-0 disabled:opacity-40 disabled:hover:scale-100 cursor-pointer flex items-center justify-center shadow-sm focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                      title="Live Voice & Camera"
+                      aria-label="Start Live Voice and Camera mode"
                     >
-                      <Send className="w-4 h-4 shrink-0" />
+                      <AudioLines className="w-[18px] h-[18px] shrink-0" />
                     </motion.button>
                   )}
                 </AnimatePresence>
@@ -8055,42 +9928,77 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {speechSupported && (
-                          <button
-                            type="button"
-                            onClick={toggleListening}
-                            className={`p-2 min-w-[40px] min-h-[40px] rounded-xl transition-colors flex items-center justify-center cursor-pointer ${
-                              voiceState === "listening"
-                                ? "bg-rose-500/15 text-rose-500"
-                                : "text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
-                            }`}
-                            title="Voice input"
-                            aria-label="Voice input"
-                          >
-                            <Mic className="w-4 h-4" />
-                          </button>
-                        )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-pressed={thinkingPreference === "on"}
+                          onClick={() => {
+                            const next: ThinkingPreference = thinkingPreference === "on" ? "off" : "on";
+                            setThinkingPreference(next);
+                            safeStorage.setItem("imbris_thinking_pref", next);
+                          }}
+                          title={
+                            thinkingPreference === "on"
+                              ? "Think: On (click to turn off)"
+                              : "Think: Off (click to turn on)"
+                          }
+                          className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            thinkingPreference === "on"
+                              ? "bg-[#C96A3D]/15 dark:bg-[#C96A3D]/20 text-[#C96A3D]"
+                              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          <Brain className="w-4 h-4 shrink-0" />
+                          <span>Think</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={toggleListening}
+                          className={`w-9 h-9 rounded-full transition-colors flex items-center justify-center cursor-pointer ${
+                            voiceState === "listening"
+                              ? "bg-rose-500/15 text-rose-500"
+                              : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                          }`}
+                          title={!speechSupported ? "Voice input (opens Live Voice)" : "Voice input"}
+                          aria-label={!speechSupported ? "Open Live Voice input" : "Voice input"}
+                        >
+                          <Mic className="w-[18px] h-[18px]" />
+                        </button>
 
                         {isLoading || isGenerating ? (
                           <button
                             type="button"
                             onClick={handleStopGenerating}
-                            className="p-2.5 min-w-[40px] min-h-[40px] bg-red-600 hover:bg-red-700 text-white rounded-xl transition-colors flex items-center justify-center cursor-pointer"
-                            title="Stop Generating"
-                            aria-label="Stop Generating"
+                            className="w-9 h-9 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                            title="Stop generating"
+                            aria-label="Stop generating"
                           >
-                            <Square className="w-4 h-4 fill-current text-white" />
+                            <Square className="w-3.5 h-3.5 fill-current text-white" />
+                          </button>
+                        ) : inputPrompt.trim() || attachment ? (
+                          <button
+                            type="submit"
+                            disabled={isSharedSession && sharedRole === "viewer"}
+                            className="w-9 h-9 bg-[#C96A3D] hover:bg-[#b55c32] text-white rounded-full transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center shrink-0"
+                            title="Send message"
+                            aria-label="Send message"
+                          >
+                            <ArrowUp className="w-[18px] h-[18px] stroke-[2.25]" />
                           </button>
                         ) : (
                           <button
-                            type="submit"
-                            disabled={(!inputPrompt.trim() && !attachment) || (isSharedSession && sharedRole === "viewer")}
-                            className="p-2.5 min-w-[40px] min-h-[40px] bg-[#14213D] hover:bg-[#C96A3D] dark:bg-slate-100 dark:hover:bg-[#C96A3D] dark:hover:text-white dark:text-[#14213D] text-white rounded-xl transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center"
-                            title="Send Message"
-                            aria-label="Send Message"
+                            type="button"
+                            disabled={isSharedSession && sharedRole === "viewer"}
+                            onClick={() => {
+                              setIsComposerExpanded(false);
+                              setIsLiveVoiceOpen(true);
+                            }}
+                            className="w-9 h-9 bg-[#C96A3D] hover:bg-[#b55c32] text-white rounded-full transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center shrink-0"
+                            title="Live Voice & Camera"
+                            aria-label="Start Live Voice and Camera mode"
                           >
-                            <Send className="w-4 h-4" />
+                            <AudioLines className="w-[18px] h-[18px]" />
                           </button>
                         )}
                       </div>
@@ -8107,23 +10015,26 @@ export default function App() {
               {/* Desktop Split-Pane Canvas Workspace */}
               {isCanvasOpen && activeCanvasArtifact && (
                 <aside className="hidden lg:flex lg:flex-col flex-1 min-w-0 min-h-0 h-full overflow-hidden">
-                  <CanvasWorkspace
-                    artifact={activeCanvasArtifact}
-                    artifacts={canvasArtifacts}
-                    theme={settings.theme}
-                    isExpanded={isCanvasExpanded}
-                    isBusy={isLoading || isGenerating}
-                    onSelectArtifact={setActiveCanvasArtifactId}
-                    onUpdateCode={handleUpdateCanvasCode}
-                    onResetCode={handleResetCanvasCode}
-                    onToggleExpand={() => setIsCanvasExpanded((prev) => !prev)}
-                    onClose={() => {
-                      setIsCanvasOpen(false);
-                      setIsCanvasExpanded(false);
-                    }}
-                    onRequestAiEdit={handleRequestCanvasAiEdit}
-                    onRequestAiFix={handleRequestCanvasAiFix}
-                  />
+                  <Suspense fallback={LazyPanelFallback}>
+                    <CanvasWorkspace
+                      artifact={activeCanvasArtifact}
+                      artifacts={canvasArtifacts}
+                      theme={settings.theme}
+                      isExpanded={isCanvasExpanded}
+                      isBusy={isLoading || isGenerating}
+                      onSelectArtifact={setActiveCanvasArtifactId}
+                      onUpdateCode={handleUpdateCanvasCode}
+                      onResetCode={handleResetCanvasCode}
+                      onToggleExpand={() => setIsCanvasExpanded((prev) => !prev)}
+                      onClose={() => {
+                        setIsCanvasOpen(false);
+                        setIsCanvasExpanded(false);
+                      }}
+                      onRequestAiEdit={handleRequestCanvasAiEdit}
+                      onRequestAiFix={handleRequestCanvasAiFix}
+                      onRestoreVersion={handleRestoreCanvasVersion}
+                    />
+                  </Suspense>
                 </aside>
               )}
 
@@ -8133,27 +10044,174 @@ export default function App() {
                   className="fixed inset-0 z-50 lg:hidden flex flex-col bg-white dark:bg-[#0e1628]"
                   style={{ paddingTop: "env(safe-area-inset-top)" }}
                 >
-                  <CanvasWorkspace
-                    artifact={activeCanvasArtifact}
-                    artifacts={canvasArtifacts}
-                    theme={settings.theme}
-                    isExpanded={false}
-                    isBusy={isLoading || isGenerating}
-                    onSelectArtifact={setActiveCanvasArtifactId}
-                    onUpdateCode={handleUpdateCanvasCode}
-                    onResetCode={handleResetCanvasCode}
-                    onToggleExpand={() => {}}
-                    onClose={() => {
-                      setIsCanvasOpen(false);
-                      setIsCanvasExpanded(false);
-                    }}
-                    onRequestAiEdit={handleRequestCanvasAiEdit}
-                    onRequestAiFix={handleRequestCanvasAiFix}
-                  />
+                  <Suspense fallback={LazyPanelFallback}>
+                    <CanvasWorkspace
+                      artifact={activeCanvasArtifact}
+                      artifacts={canvasArtifacts}
+                      theme={settings.theme}
+                      isExpanded={false}
+                      isBusy={isLoading || isGenerating}
+                      onSelectArtifact={setActiveCanvasArtifactId}
+                      onUpdateCode={handleUpdateCanvasCode}
+                      onResetCode={handleResetCanvasCode}
+                      onToggleExpand={() => {}}
+                      onClose={() => {
+                        setIsCanvasOpen(false);
+                        setIsCanvasExpanded(false);
+                      }}
+                      onRequestAiEdit={handleRequestCanvasAiEdit}
+                      onRequestAiFix={handleRequestCanvasAiFix}
+                      onRestoreVersion={handleRestoreCanvasVersion}
+                    />
+                  </Suspense>
                 </div>
               )}
+
+              {/* Shared Chat Files & Media Drawer */}
+              <ChatContentDrawer
+                isOpen={isContentDrawerOpen && currentView === "chat"}
+                onClose={() => setIsContentDrawerOpen(false)}
+                session={activeSession}
+                onSaveToSpace={(item) =>
+                  setSaveToSpaceRequest({
+                    title: item.title,
+                    content: item.content,
+                    type: item.type,
+                  })
+                }
+              />
             </div>
           )}
+
+          {/* Isolated Ephemeral Incognito Workspace */}
+          <AnimatePresence>
+            {isIncognitoOpen && (
+              <Suspense fallback={LazyPanelFallback}>
+                <IncognitoWorkspace
+                  user={user}
+                  onExit={() => setIsIncognitoOpen(false)}
+                />
+              </Suspense>
+            )}
+          </AnimatePresence>
+
+          {/* View / Edit Pasted Draft Card Modal */}
+          {editingPastedDraft && (
+            <Suspense fallback={null}>
+              <PastedSnippetModal
+                snippet={editingPastedDraft}
+                editable
+                onSave={(id, nextContent) => {
+                  setPastedDrafts((prev) =>
+                    prev.map((item) =>
+                      item.id === id ? buildPastedSnippet(nextContent, id) : item
+                    )
+                  );
+                }}
+                onClose={() => setEditingPastedDraft(null)}
+              />
+            </Suspense>
+          )}
+
+          {/* Slash Command Prompt Library Modal (Synced) */}
+          {isPromptLibraryOpen && (
+            <Suspense fallback={null}>
+              <PromptLibraryModal
+                isOpen={isPromptLibraryOpen}
+                onClose={() => setIsPromptLibraryOpen(false)}
+                customPrompts={customPrompts}
+                isGuest={!user || Boolean(user.isGuest)}
+                syncStatusText={promptSyncStatus}
+                onSavePrompts={handleSaveCustomPrompts}
+                onInsertPrompt={handleSelectSlashPrompt}
+              />
+            </Suspense>
+          )}
+
+          {/* Writing Styles & Custom Tone Cloning Modal */}
+          {isStyleModalOpen && (
+            <Suspense fallback={null}>
+              <WritingStyleModal
+                isOpen={isStyleModalOpen}
+                onClose={() => setIsStyleModalOpen(false)}
+                activePreset={writingStylePreset}
+                activeCustomStyleId={activeCustomStyleId}
+                customStyles={customWritingStyles}
+                onSelectPreset={handleSelectWritingStyle}
+                onSaveCustomStyles={handleSaveCustomStyles}
+              />
+            </Suspense>
+          )}
+
+          {/* Hands-Free Live Voice & Camera Conversation Mode */}
+          {isLiveVoiceOpen && (
+            <Suspense fallback={null}>
+              <LiveVoiceCameraModal
+                isOpen={isLiveVoiceOpen}
+                onClose={() => setIsLiveVoiceOpen(false)}
+                userId={user?.uid}
+                userEmail={user?.email}
+                voiceId={settings.voiceSetting}
+                voiceLanguage={settings.voiceLanguage}
+                voiceSpeed={settings.voiceSpeed}
+                onChangeVoice={(nextVoiceId) => handleUpdateSettings({ voiceSetting: nextVoiceId })}
+                onChangeLanguage={(nextLanguage) => handleUpdateSettings({ voiceLanguage: nextLanguage })}
+                onLogTurn={(userText, aiText, imageDataUrl) => {
+                  const targetChatId = activeSessionId;
+                  if (!targetChatId) return;
+                  const nowMs = Date.now();
+                  const liveUserMsg: Message = {
+                    id: `live-u-${nowMs}`,
+                    role: "user",
+                    content: userText,
+                    timestamp: new Date(nowMs).toISOString(),
+                    attachment: imageDataUrl
+                      ? {
+                          name: "live-camera.jpg",
+                          type: "image",
+                          size: `${Math.max(1, Math.round((imageDataUrl.length * 0.75) / 1024))} KB`,
+                          dataUrl: imageDataUrl,
+                        }
+                      : undefined,
+                  };
+                  const liveAiMsg: Message = {
+                    id: `live-a-${nowMs + 1}`,
+                    role: "assistant",
+                    content: aiText,
+                    timestamp: new Date(nowMs + 1).toISOString(),
+                    engineId: "core",
+                    routingTierUsed: "fast",
+                  };
+                  setSessions((prev) =>
+                    prev.map((s) =>
+                      s.id === targetChatId
+                        ? {
+                            ...s,
+                            messages: [...s.messages, liveUserMsg, liveAiMsg],
+                            updatedAt: new Date(nowMs + 1).toISOString(),
+                          }
+                        : s
+                    )
+                  );
+                  syncMessageSummaryToSupabase(targetChatId, liveUserMsg);
+                  syncMessageSummaryToSupabase(targetChatId, liveAiMsg);
+                }}
+              />
+            </Suspense>
+          )}
+
+          {/* Save Message or Drawer Document to Project Space Modal */}
+          <SaveToSpaceModal
+            request={saveToSpaceRequest}
+            spaces={spaces}
+            activeSpaceId={activeSession?.spaceId}
+            onClose={() => setSaveToSpaceRequest(null)}
+            onConfirm={handleConfirmSaveToSpace}
+            onCreateNewSpace={() => {
+              setEditingSpace(null);
+              setIsSpaceModalOpen(true);
+            }}
+          />
 
           {/* Premium Undo Toast Notification */}
           <AnimatePresence>
@@ -8193,8 +10251,10 @@ export default function App() {
       />
 
       {/* Settings Modal */}
-      <SettingsModal
-        isOpen={showSettings}
+      {showSettings && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={showSettings}
         onClose={() => {
           setShowSettings(false);
           setSettingsFocusSection(null);
@@ -8253,94 +10313,124 @@ export default function App() {
           setShowPremium(true);
         }}
       />
+        </Suspense>
+      )}
 
-      <AboutModal
-        isOpen={showAboutModal}
-        onClose={() => setShowAboutModal(false)}
-        onOpenFeedback={() => setIsFeedbackOpen(true)}
-      />
+      {showAboutModal && (
+        <Suspense fallback={null}>
+          <AboutModal
+            isOpen={showAboutModal}
+            onClose={() => setShowAboutModal(false)}
+            onOpenFeedback={() => setIsFeedbackOpen(true)}
+          />
+        </Suspense>
+      )}
 
-      <ChatSearchModal
-        isOpen={isSearchModalOpen}
-        sessions={sessions}
-        activeSessionId={activeSessionId}
-        seedQuery={searchModalSeed}
-        onClose={() => setIsSearchModalOpen(false)}
-        onSelectSession={(id) => {
-          setActiveSessionId(id);
-          setCurrentView("chat");
-          setIsMobileSidebarOpen(false);
-        }}
-        onRecordSearchQuery={handleAddSearchQuery}
-      />
+      {isSearchModalOpen && (
+        <Suspense fallback={null}>
+          <ChatSearchModal
+            isOpen={isSearchModalOpen}
+            sessions={sessions}
+            activeSessionId={activeSessionId}
+            seedQuery={searchModalSeed}
+            onClose={() => setIsSearchModalOpen(false)}
+            onSelectSession={(id) => {
+              setActiveSessionId(id);
+              setCurrentView("chat");
+              setIsMobileSidebarOpen(false);
+            }}
+            onRecordSearchQuery={handleAddSearchQuery}
+          />
+        </Suspense>
+      )}
 
-      <SpaceModal
-        isOpen={isSpaceModalOpen}
-        editingSpace={editingSpace}
-        onClose={() => {
-          setIsSpaceModalOpen(false);
-          setEditingSpace(null);
-        }}
-        onSave={handleSaveSpace}
-        onDelete={handleDeleteSpace}
-      />
+      {isSpaceModalOpen && (
+        <Suspense fallback={null}>
+          <SpaceModal
+            isOpen={isSpaceModalOpen}
+            editingSpace={editingSpace}
+            onClose={() => {
+              setIsSpaceModalOpen(false);
+              setEditingSpace(null);
+            }}
+            onSave={handleSaveSpace}
+            onDelete={handleDeleteSpace}
+          />
+        </Suspense>
+      )}
 
-      <MemoryManagerModal
-        isOpen={isMemoryModalOpen}
-        onClose={() => setIsMemoryModalOpen(false)}
-        memories={memories}
-        onAddMemory={handleAddMemory}
-        onUpdateMemory={handleUpdateMemory}
-        onDeleteMemory={handleDeleteMemory}
-        legacyPersonalizationNotes={settings.personalizationNotes}
-        onImportLegacyNotes={() => {
-          if (settings.personalizationNotes?.trim()) {
-            handleAddMemory(
-              settings.personalizationNotes.trim(),
-              inferMemoryCategory(settings.personalizationNotes),
-              "manual"
-            );
-            setCustomToast({
-              title: "Notes Imported",
-              message: "Your settings notes are now saved in Cross-Chat Memory.",
-              type: "success",
-            });
-          }
-        }}
-      />
+      {isMemoryModalOpen && (
+        <Suspense fallback={null}>
+          <MemoryManagerModal
+            isOpen={isMemoryModalOpen}
+            onClose={() => setIsMemoryModalOpen(false)}
+            memories={memories}
+            onAddMemory={handleAddMemory}
+            onUpdateMemory={handleUpdateMemory}
+            onDeleteMemory={handleDeleteMemory}
+            legacyPersonalizationNotes={settings.personalizationNotes}
+            onImportLegacyNotes={() => {
+              if (settings.personalizationNotes?.trim()) {
+                handleAddMemory(
+                  settings.personalizationNotes.trim(),
+                  inferMemoryCategory(settings.personalizationNotes),
+                  "manual"
+                );
+                setCustomToast({
+                  title: "Notes Imported",
+                  message: "Your settings notes are now saved in Cross-Chat Memory.",
+                  type: "success",
+                });
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Premium Waitlist Modal */}
-      <PremiumModal
-        isOpen={showPremium}
-        onClose={() => {
-          setShowPremium(false);
-          setPremiumFeatureContext("general");
-        }}
-        user={user}
-        source={premiumSource}
-        featureContext={premiumFeatureContext}
-        onOpenAuth={() => setShowAuth(true)}
-      />
+      {showPremium && (
+        <Suspense fallback={null}>
+          <PremiumModal
+            isOpen={showPremium}
+            onClose={() => {
+              setShowPremium(false);
+              setPremiumFeatureContext("general");
+            }}
+            user={user}
+            source={premiumSource}
+            featureContext={premiumFeatureContext}
+            onOpenAuth={() => setShowAuth(true)}
+          />
+        </Suspense>
+      )}
 
       {/* Camera Capture Modal */}
-      <CameraModal
-        isOpen={showCamera}
-        onClose={() => setShowCamera(false)}
-        onCapture={(file) => setAttachment(file)}
-      />
+      {showCamera && (
+        <Suspense fallback={null}>
+          <CameraModal
+            isOpen={showCamera}
+            onClose={() => setShowCamera(false)}
+            onCapture={(file) => setAttachment(file)}
+          />
+        </Suspense>
+      )}
 
       {/* Permissions Popout Modal */}
-      <PermissionsModal
-        isOpen={showPermissionsModal}
-        onClose={() => {
-          setShowPermissionsModal(false);
-          setPendingUploadFile(null);
-          setPendingCameraTrigger(false);
-          setPendingMicrophoneTrigger(false);
-        }}
-        onGrantComplete={handleGrantComplete}
-        initialStates={permissions}
-      />
+      {showPermissionsModal && (
+        <Suspense fallback={null}>
+          <PermissionsModal
+            isOpen={showPermissionsModal}
+            onClose={() => {
+              setShowPermissionsModal(false);
+              setPendingUploadFile(null);
+              setPendingCameraTrigger(false);
+              setPendingMicrophoneTrigger(false);
+            }}
+            onGrantComplete={handleGrantComplete}
+            initialStates={permissions}
+          />
+        </Suspense>
+      )}
 
       {/* Admin Unlock Key Modal */}
       {showAdminUnlock && (
@@ -8515,31 +10605,41 @@ export default function App() {
       </AnimatePresence>
 
       {/* Modern Glassmorphic Feedback Modal */}
-      <FeedbackModal
-        isOpen={isFeedbackOpen}
-        onClose={() => setIsFeedbackOpen(false)}
-        user={user}
-      />
+      {isFeedbackOpen && (
+        <Suspense fallback={null}>
+          <FeedbackModal
+            isOpen={isFeedbackOpen}
+            onClose={() => setIsFeedbackOpen(false)}
+            user={user}
+          />
+        </Suspense>
+      )}
 
       {/* Real-time Collaborative Shared Conversations Modals */}
-      <ShareModal
-        isOpen={showShareModal}
-        onClose={() => setShowShareModal(false)}
-        chatId={activeSessionId || activeSession?.id || "session-default"}
-        userEmail={user?.email || "guest@nexa.ai"}
-        userName={user?.fullName || "Guest Collaborator"}
-        sessionTitle={activeSession?.title}
-        messages={activeSession?.messages}
-        onShareEnabled={(newConfig) => {
-          console.log("[Nexa App] Collaborative sharing enabled from modal:", newConfig);
-          setIsSharedSession(true);
-          setSharedRole('owner');
-          setSharedParticipants(newConfig.participants || []);
-        }}
-      />
+      {showShareModal && (
+        <Suspense fallback={null}>
+          <ShareModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            chatId={activeSessionId || activeSession?.id || "session-default"}
+            userEmail={user?.email || "guest@nexa.ai"}
+            userName={user?.fullName || "Guest Collaborator"}
+            sessionTitle={activeSession?.title}
+            messages={activeSession?.messages}
+            onShareEnabled={(newConfig) => {
+              console.log("[Nexa App] Collaborative sharing enabled from modal:", newConfig);
+              setIsSharedSession(true);
+              setSharedRole('owner');
+              setSharedParticipants(newConfig.participants || []);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <JoinModal
-        isOpen={showJoinModal}
+      {showJoinModal && (
+        <Suspense fallback={null}>
+          <JoinModal
+            isOpen={showJoinModal}
         onClose={() => setShowJoinModal(false)}
         userEmail={user?.email || "guest@nexa.ai"}
         userName={user?.fullName || "Guest Collaborator"}
@@ -8654,6 +10754,8 @@ export default function App() {
           playUiSound("success");
         }}
       />
+        </Suspense>
+      )}
 
       {/* Vercel Analytics tracking tag */}
       <Analytics />

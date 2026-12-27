@@ -1,7 +1,7 @@
 {
   "name": "imbris-desktop",
   "version": "1.0.2",
-  "description": "Imbris Intelligence Windows Desktop Application",
+  "description": "Imbris Windows Desktop Application",
   "main": "main.js",
   "author": "Mayank Technologies",
   "license": "Apache-2.0",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.mayanktechnologies.imbris",
-    "productName": "Imbris Intelligence",
+    "productName": "Imbris",
     "compression": "normal",
     "directories": {
       "buildResources": "assets",
@@ -61,7 +61,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Imbris Intelligence",
+      "shortcutName": "Imbris",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
       "installerHeaderIcon": "assets/icon.ico"

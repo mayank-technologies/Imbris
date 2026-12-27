@@ -571,7 +571,7 @@ export function compileBlenderPythonScript(spec: VideoSceneSpec): string {
   );
 
   return `"""
-Imbris Intelligence — Generated Blender 3D Animation Script (${spec.durationSec}s @ ${fps}fps)
+Imbris — Generated Blender 3D Animation Script (${spec.durationSec}s @ ${fps}fps)
 Scene: ${spec.title}
 Environment: ${spec.environment}
 Run inside Blender Scripting tab or via: blender --background --python scene.py --render-anim

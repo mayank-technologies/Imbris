@@ -8,6 +8,8 @@ import type {
   LibraryImageItem,
   LibraryVideoItem,
   MediaLibraryState,
+  ReelProject,
+  StudyPack,
 } from "../types";
 import { safeStorage } from "./storage";
 
@@ -17,8 +19,12 @@ export function createEmptyLibraryState(): MediaLibraryState {
   return {
     images: [],
     videos: [],
+    studyPacks: [],
+    reelProjects: [],
     deletedImageIds: [],
     deletedVideoIds: [],
+    deletedStudyIds: [],
+    deletedReelIds: [],
   };
 }
 
@@ -35,11 +41,19 @@ export function loadLibraryForUser(uidKey: string): MediaLibraryState {
     return {
       images: Array.isArray(parsed.images) ? parsed.images : [],
       videos: Array.isArray(parsed.videos) ? parsed.videos : [],
+      studyPacks: Array.isArray(parsed.studyPacks) ? parsed.studyPacks : [],
+      reelProjects: Array.isArray(parsed.reelProjects) ? parsed.reelProjects : [],
       deletedImageIds: Array.isArray(parsed.deletedImageIds)
         ? parsed.deletedImageIds
         : [],
       deletedVideoIds: Array.isArray(parsed.deletedVideoIds)
         ? parsed.deletedVideoIds
+        : [],
+      deletedStudyIds: Array.isArray(parsed.deletedStudyIds)
+        ? parsed.deletedStudyIds
+        : [],
+      deletedReelIds: Array.isArray(parsed.deletedReelIds)
+        ? parsed.deletedReelIds
         : [],
     };
   } catch {
@@ -72,13 +86,17 @@ export function saveLibraryForUser(
   const working: MediaLibraryState = {
     images: [...state.images],
     videos: sanitizedVideos,
+    studyPacks: [...(state.studyPacks || [])],
+    reelProjects: [...(state.reelProjects || [])],
     deletedImageIds: state.deletedImageIds.slice(-300),
     deletedVideoIds: state.deletedVideoIds.slice(-300),
+    deletedStudyIds: (state.deletedStudyIds || []).slice(-300),
+    deletedReelIds: (state.deletedReelIds || []).slice(-300),
   };
 
   // Attempt localStorage write, trimming oldest images/heavy inline frames if quota is exceeded
   let strippedCinematicFrames = false;
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 28; attempt++) {
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.setItem(key, JSON.stringify(working));
@@ -121,6 +139,8 @@ export function hydrateLibraryFromSessions(
 ): MediaLibraryState {
   const deletedImgSet = new Set(current.deletedImageIds);
   const deletedVidSet = new Set(current.deletedVideoIds);
+  const deletedStudySet = new Set(current.deletedStudyIds || []);
+  const deletedReelSet = new Set(current.deletedReelIds || []);
 
   const imageMap = new Map<string, LibraryImageItem>();
   for (const img of current.images) {
@@ -133,6 +153,20 @@ export function hydrateLibraryFromSessions(
   for (const vid of current.videos) {
     if (!deletedVidSet.has(vid.id)) {
       videoMap.set(vid.id, vid);
+    }
+  }
+
+  const studyMap = new Map<string, StudyPack>();
+  for (const sp of current.studyPacks || []) {
+    if (!deletedStudySet.has(sp.id)) {
+      studyMap.set(sp.id, sp);
+    }
+  }
+
+  const reelMap = new Map<string, ReelProject>();
+  for (const rp of current.reelProjects || []) {
+    if (!deletedReelSet.has(rp.id)) {
+      reelMap.set(rp.id, rp);
     }
   }
 
@@ -236,6 +270,15 @@ export function hydrateLibraryFromSessions(
           }
         }
       }
+      const sp = msg.studyPack;
+      if (sp && sp.id && !deletedStudySet.has(sp.id) && !studyMap.has(sp.id)) {
+        studyMap.set(sp.id, { ...sp, sessionId: sp.sessionId || session.id });
+      }
+
+      const rp = msg.reelProject;
+      if (rp && rp.id && !deletedReelSet.has(rp.id) && !reelMap.has(rp.id)) {
+        reelMap.set(rp.id, { ...rp, sessionId: rp.sessionId || session.id });
+      }
     }
   }
 
@@ -248,8 +291,12 @@ export function hydrateLibraryFromSessions(
   return {
     images: sortByRecentDesc(Array.from(imageMap.values())),
     videos: sortByRecentDesc(Array.from(videoMap.values())),
+    studyPacks: sortByRecentDesc(Array.from(studyMap.values())),
+    reelProjects: sortByRecentDesc(Array.from(reelMap.values())),
     deletedImageIds: Array.from(deletedImgSet),
     deletedVideoIds: Array.from(deletedVidSet),
+    deletedStudyIds: Array.from(deletedStudySet),
+    deletedReelIds: Array.from(deletedReelSet),
   };
 }
 
@@ -316,5 +363,57 @@ export function deleteLibraryVideoFromState(
     deletedVideoIds: current.deletedVideoIds.includes(videoId)
       ? current.deletedVideoIds
       : [...current.deletedVideoIds, videoId],
+  };
+}
+
+export function upsertLibraryStudyPack(
+  current: MediaLibraryState,
+  pack: StudyPack
+): MediaLibraryState {
+  const prev = current.studyPacks || [];
+  const filtered = prev.filter((p) => p.id !== pack.id);
+  return {
+    ...current,
+    studyPacks: [pack, ...filtered],
+  };
+}
+
+export function deleteLibraryStudyPack(
+  current: MediaLibraryState,
+  packId: string
+): MediaLibraryState {
+  const prevDeleted = current.deletedStudyIds || [];
+  return {
+    ...current,
+    studyPacks: (current.studyPacks || []).filter((p) => p.id !== packId),
+    deletedStudyIds: prevDeleted.includes(packId)
+      ? prevDeleted
+      : [...prevDeleted, packId],
+  };
+}
+
+export function upsertLibraryReelProject(
+  current: MediaLibraryState,
+  project: ReelProject
+): MediaLibraryState {
+  const prev = current.reelProjects || [];
+  const filtered = prev.filter((r) => r.id !== project.id);
+  return {
+    ...current,
+    reelProjects: [project, ...filtered],
+  };
+}
+
+export function deleteLibraryReelProject(
+  current: MediaLibraryState,
+  projectId: string
+): MediaLibraryState {
+  const prevDeleted = current.deletedReelIds || [];
+  return {
+    ...current,
+    reelProjects: (current.reelProjects || []).filter((r) => r.id !== projectId),
+    deletedReelIds: prevDeleted.includes(projectId)
+      ? prevDeleted
+      : [...prevDeleted, projectId],
   };
 }

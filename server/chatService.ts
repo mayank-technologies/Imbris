@@ -52,6 +52,9 @@ import {
   generateCodeWalkthroughVideoWithAI,
   generateTemplateVideoWithAI,
 } from "./programmaticVideoBuilder.js";
+import { generateImbrisStudyPack } from "./imbrisCoachEngine.js";
+import { generateImbrisReelProject } from "./imbrisReelsEngine.js";
+import { runImbrisAutonomousAgent } from "./agentEngine.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "progress" | "done" | "error";
@@ -735,15 +738,26 @@ export async function fetchUrlMetadataAndContent(url: string): Promise<{
       bodyText: `Static asset of type: ${contentType}`,
     };
   } catch (err: any) {
-    console.error(
-      `[Nexa Link Analyzer] Fetch exception for ${safeHostname}:`,
-      redactSensitiveText(err?.message || err)
-    );
+    const safeMsg = redactSensitiveText(err?.message || "Timeout or network unreachable");
+    const isExpectedFetchSkip =
+      /could not safely resolve|returned no addresses|private|loopback|reserved|timeout|abort|too many redirects|enotfound|eai_again|etimedout/i.test(
+        safeMsg
+      );
+    if (isExpectedFetchSkip) {
+      console.warn(
+        `[Nexa Link Analyzer] Skipped unreachable host ${safeHostname}: ${safeMsg}`
+      );
+    } else {
+      console.error(
+        `[Nexa Link Analyzer] Fetch exception for ${safeHostname}:`,
+        safeMsg
+      );
+    }
     return {
       url,
       type: "webpage-error",
       isPrivateOrError: true,
-      errorMessage: redactSensitiveText(err?.message || "Timeout or network unreachable"),
+      errorMessage: safeMsg,
     };
   }
 }
@@ -773,8 +787,16 @@ export async function handleChatRequest(
       imageOptions,
       videoFormatHint,
       videoOptions,
+      studyCoachOptions,
+      reelOptions,
       memoryItems: rawMemoryItems,
       smartModes: rawSmartModes,
+      enableThinking: rawEnableThinking,
+      writingStylePreset: rawWritingStylePreset,
+      customStyleName: rawCustomStyleName,
+      customStyleSample: rawCustomStyleSample,
+      planMode: rawPlanMode,
+      routingProfile: rawRoutingProfile,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -818,12 +840,12 @@ export async function handleChatRequest(
     );
     const hasAttachments = Boolean(attachment || boundedMessages.some((m: any) => Boolean(m?.attachment)));
 
-    const urlRegex = /(https?:\/\/[^\s<>()]+)/g;
+    const urlRegex = /(https?:\/\/[^\s<>()[\]`]+)/g;
     const rawMatchedUrls = userPrompt.match(urlRegex) || [];
     const detectedUrls = Array.from(
       new Set(
         rawMatchedUrls
-          .map((u: string) => u.replace(/[.,;:!?)'"]+$/, ""))
+          .map((u: string) => u.replace(/[.,;:!?)'"`\]*]+$/, ""))
           .filter(Boolean)
       )
     ).slice(0, 5) as string[];
@@ -901,7 +923,7 @@ ${
     const sourceIntent = classifySourceIntent(userPrompt, mode, engineId, hasUrls);
     const useSearch = sourceIntent.shouldUseSearch;
     const searchAvailable = useSearch ? isSearchGroundingAvailable() : true;
-    const thinkingDepth = determineThinkingDepth(
+    const autoThinkingDepth = determineThinkingDepth(
       userPrompt,
       mode,
       engineId,
@@ -910,6 +932,26 @@ ${
       turboMode,
       engineCheck.isOverride ? engineId : undefined
     );
+    const normalizedRoutingProfile =
+      rawRoutingProfile === "fast" ||
+      rawRoutingProfile === "balanced" ||
+      rawRoutingProfile === "deep"
+        ? rawRoutingProfile
+        : "auto";
+    const thinkingDepth: "low" | "medium" | "high" =
+      normalizedRoutingProfile === "fast"
+        ? "low"
+        : normalizedRoutingProfile === "deep"
+        ? "high"
+        : normalizedRoutingProfile === "balanced"
+        ? "medium"
+        : autoThinkingDepth;
+    const routingTierUsed: "fast" | "balanced" | "deep" =
+      thinkingDepth === "low"
+        ? "fast"
+        : thinkingDepth === "high"
+        ? "deep"
+        : "balanced";
 
     const isQuizRequest =
       mode === "quiz" ||
@@ -1041,6 +1083,14 @@ ${
       spaceContext: sanitizedSpaceContext,
       memoryItems: sanitizedMemoryItems.length > 0 ? sanitizedMemoryItems : undefined,
       smartModes: sanitizedSmartModes,
+      enableThinking: Boolean(rawEnableThinking),
+      writingStylePreset:
+        typeof rawWritingStylePreset === "string" ? rawWritingStylePreset.slice(0, 24) : undefined,
+      customStyleName:
+        typeof rawCustomStyleName === "string" ? rawCustomStyleName.slice(0, 48) : undefined,
+      customStyleSample:
+        typeof rawCustomStyleSample === "string" ? rawCustomStyleSample.slice(0, 1200) : undefined,
+      planMode: Boolean(rawPlanMode),
     });
 
     const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];
@@ -1180,6 +1230,232 @@ ${
       requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
       allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
     };
+
+    // CASE -2: AUTONOMOUS MULTI-STEP AGENT MODE
+    if (mode === "agent") {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 1000)}`)
+            .join("\n")
+        );
+      }
+      const spaceCtx = spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+      const memoryCtx =
+        sanitizedMemoryItems.length > 0
+          ? sanitizedMemoryItems.map((m) => `- ${m.content}`).join("\n")
+          : undefined;
+      const historyLines = Array.isArray(messages)
+        ? messages
+            .slice(-6, -1)
+            .map((m: any) => {
+              const roleLabel = m?.role === "user" ? "User" : "Imbris";
+              const text = String(m?.content || "").replace(/\s+/g, " ").trim().slice(0, 500);
+              return text ? `${roleLabel}: ${text}` : "";
+            })
+            .filter(Boolean)
+            .join("\n")
+        : "";
+
+      try {
+        const agentRes = await runImbrisAutonomousAgent({
+          goal: userPrompt,
+          historyContext: historyLines || undefined,
+          spaceContext: spaceCtx,
+          memoryContext: memoryCtx,
+          personalizationContext,
+          writingStyle,
+          explainLikeIm10,
+          turboMode,
+          engineId,
+          requestedProvider: providerCheck.preference,
+          requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
+          allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+          onDelta: (text) => {
+            options?.onStreamEvent?.({
+              event: "delta",
+              data: { text },
+            });
+          },
+        });
+
+        const agentFollowUps =
+          agentRes.agentRun.status === "completed"
+            ? await generateFollowUpQuestions({
+                userPrompt,
+                assistantText: agentRes.content,
+                mode: "agent",
+                signal: options?.signal,
+              })
+            : undefined;
+
+        const agentPayload = {
+          content: agentRes.content,
+          engineId: engineCheck.isOverride ? engineId : "core",
+          providerUsed: agentRes.providerUsed,
+          modelUsed: agentRes.modelUsed,
+          fallbackUsed: agentRes.fallbackUsed,
+          fallbackFrom: agentRes.fallbackFrom,
+          durationMs: agentRes.durationMs,
+          grounded: agentRes.grounded,
+          groundingUnavailableReason: agentRes.groundingUnavailableReason,
+          usage: agentRes.usage,
+          routingTierUsed: "deep" as const,
+          sources: agentRes.sources.length > 0 ? agentRes.sources : undefined,
+          followUpQuestions: agentFollowUps,
+          agentRun: agentRes.agentRun,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: agentPayload });
+        }
+        return { status: 200, payload: agentPayload };
+      } catch (err: any) {
+        return {
+          status: 502,
+          payload: {
+            error:
+              err?.message ||
+              "Autonomous Agent run encountered an unexpected error. Please try again.",
+          },
+        };
+      }
+    }
+
+    // CASE -1: DAILY AI STUDY & EXAM COACH
+    if (mode === "coach") {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 1000)}`)
+            .join("\n")
+        );
+      }
+      const spaceCtx =
+        spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+
+      try {
+        const coachRes = await generateImbrisStudyPack({
+          prompt: userPrompt,
+          options: studyCoachOptions,
+          explainLikeIm10,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+        });
+
+        const coachPayload = {
+          content: coachRes.content,
+          engineId: "learning",
+          providerUsed: "gemini",
+          modelUsed: coachRes.model,
+          fallbackUsed: coachRes.fallbackUsed,
+          durationMs: coachRes.durationMs,
+          studyPack: coachRes.studyPack,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: coachPayload });
+        }
+        return { status: 200, payload: coachPayload };
+      } catch (err: any) {
+        return {
+          status: 502,
+          payload: {
+            error:
+              err?.message ||
+              "Could not generate your Study Pack right now. Please try again.",
+            isError: true,
+          },
+        };
+      }
+    }
+
+    // CASE -2: REEL & VIDEO SCRIPT EDITOR STUDIO
+    if (mode === "reels") {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 900)}`)
+            .join("\n")
+        );
+      }
+      const spaceCtx =
+        spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+
+      try {
+        const reelRes = await generateImbrisReelProject({
+          prompt: userPrompt,
+          options: reelOptions,
+          spaceInstructionContext: spaceCtx,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+        });
+
+        const reelPayload = {
+          content: reelRes.content,
+          engineId: "vision",
+          providerUsed: "gemini",
+          modelUsed: reelRes.model,
+          fallbackUsed: reelRes.fallbackUsed,
+          durationMs: reelRes.durationMs,
+          reelProject: reelRes.reelProject,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: reelPayload });
+        }
+        return { status: 200, payload: reelPayload };
+      } catch (err: any) {
+        return {
+          status: 502,
+          payload: {
+            error:
+              err?.message ||
+              "Could not generate your Reel script right now. Please try again.",
+            isError: true,
+          },
+        };
+      }
+    }
 
     // CASE 0: 8-SECOND AI STORYBOARD OR IMAGE-TO-VIDEO GENERATION
     if (isVideoRequest) {
@@ -1923,6 +2199,7 @@ ${
               engineId,
               providerUsed: meta.provider,
               modelUsed: meta.model,
+              routingTierUsed,
             },
           });
         }
@@ -1946,7 +2223,23 @@ ${
           signal: options.signal,
         }),
       ]);
-      const enrichedStreamSources = enrichedStream.sources;
+      const streamSnippets = new Map<number, string>();
+      if (Array.isArray(result.groundingSupports)) {
+        for (const sup of result.groundingSupports) {
+          const segText = String(sup?.segmentText || "").replace(/\s+/g, " ").trim();
+          if (!segText || !Array.isArray(sup?.sourceIndices)) continue;
+          for (const rawIdx of sup.sourceIndices) {
+            const enrichedIdx = enrichedStream.rawToEnrichedIndex.get(rawIdx);
+            if (typeof enrichedIdx === "number" && !streamSnippets.has(enrichedIdx)) {
+              streamSnippets.set(enrichedIdx, segText.slice(0, 260));
+            }
+          }
+        }
+      }
+      const enrichedStreamSources = enrichedStream.sources.map((src, sIdx) => {
+        const snippet = streamSnippets.get(sIdx);
+        return snippet ? { ...src, snippet } : src;
+      });
       const annotatedStreamContent = annotateContentWithInlineCitations({
         content: result.text || "",
         sources: enrichedStreamSources,
@@ -1965,6 +2258,7 @@ ${
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
+        routingTierUsed,
         sources: enrichedStreamSources.length > 0 ? enrichedStreamSources : undefined,
         followUpQuestions: streamFollowUps,
       };
@@ -2000,7 +2294,23 @@ ${
         signal: options?.signal,
       }),
     ]);
-    const enrichedSources = enrichedNonStream.sources;
+    const nonStreamSnippets = new Map<number, string>();
+    if (Array.isArray(result.groundingSupports)) {
+      for (const sup of result.groundingSupports) {
+        const segText = String(sup?.segmentText || "").replace(/\s+/g, " ").trim();
+        if (!segText || !Array.isArray(sup?.sourceIndices)) continue;
+        for (const rawIdx of sup.sourceIndices) {
+          const enrichedIdx = enrichedNonStream.rawToEnrichedIndex.get(rawIdx);
+          if (typeof enrichedIdx === "number" && !nonStreamSnippets.has(enrichedIdx)) {
+            nonStreamSnippets.set(enrichedIdx, segText.slice(0, 260));
+          }
+        }
+      }
+    }
+    const enrichedSources = enrichedNonStream.sources.map((src, sIdx) => {
+      const snippet = nonStreamSnippets.get(sIdx);
+      return snippet ? { ...src, snippet } : src;
+    });
     const annotatedContent = annotateContentWithInlineCitations({
       content: result.text || "",
       sources: enrichedSources,
@@ -2021,6 +2331,7 @@ ${
         grounded: result.grounded,
         groundingUnavailableReason: result.groundingUnavailableReason,
         usage: result.usage,
+        routingTierUsed,
         sources: enrichedSources.length > 0 ? enrichedSources : undefined,
         followUpQuestions: nonStreamFollowUps,
       },

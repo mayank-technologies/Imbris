@@ -45,6 +45,9 @@ import {
   ChevronLeft,
   History,
   CornerDownLeft,
+  Volume2,
+  Square,
+  Loader2,
 } from "lucide-react";
 import { AppSettings, ChatSession, GamificationState, SearchHistoryItem, UserProfile } from "../types";
 import { playUiSound } from "../utils/sounds";
@@ -52,6 +55,19 @@ import { BADGES, getLevelAndProgress, INITIAL_GAMIFICATION_STATE } from "../util
 import { isPremiumUser } from "../utils/premium";
 import { safeStorage } from "../utils/storage";
 import { PWAInstallButton } from "./PWAInstallButton";
+import {
+  VOICE_PRESETS,
+  VOICE_LANGUAGE_OPTIONS,
+  resolveNeuralVoiceId,
+  resolveVoiceLanguage,
+} from "../utils/voiceCatalog";
+import {
+  playNeuralVoice,
+  setActiveVoicePlaybackRate,
+  stopNeuralVoice,
+  subscribeNeuralVoice,
+  type NeuralVoiceSnapshot,
+} from "../utils/neuralVoicePlayer";
 
 export type SettingsSectionId =
   | "profile"
@@ -260,7 +276,7 @@ function getBadgeRequirementText(badgeId: string): string {
     case "fact-checker":
       return "Verify a claim in the Fact Checker workspace.";
     default:
-      return "Continue exploring Imbris Intelligence capabilities.";
+      return "Continue exploring Imbris capabilities.";
   }
 }
 
@@ -324,6 +340,25 @@ export function SettingsModal({
   onReRunSearchQuery,
   onOpenPremium,
 }: SettingsModalProps) {
+  const [voicePlayback, setVoicePlayback] = useState<NeuralVoiceSnapshot>({
+    speakerId: null,
+    phase: "idle",
+    error: null,
+  });
+  const [voicePreviewError, setVoicePreviewError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeNeuralVoice(setVoicePlayback);
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen && voicePlayback.speakerId?.startsWith("preview:")) {
+      stopNeuralVoice();
+    }
+  }, [isOpen, voicePlayback.speakerId]);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("general");
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [navSearch, setNavSearch] = useState("");
@@ -611,7 +646,7 @@ export function SettingsModal({
     try {
       const payload = {
         exportedAt: new Date().toISOString(),
-        app: "Imbris Intelligence",
+        app: "Imbris",
         userEmail: user.email,
         conversations: sessions,
       };
@@ -647,176 +682,195 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
-      className="fixed inset-0 z-50 flex flex-col md:flex-row bg-white dark:bg-[#0c1222] text-slate-900 dark:text-slate-100 overflow-hidden"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center md:p-6 bg-black/55 backdrop-blur-[2px]"
     >
-      {/* Left Navigation Rail */}
-      <aside
-        className={`${
-          mobileShowDetail ? "hidden md:flex" : "flex"
-        } w-full md:w-[272px] lg:w-[288px] shrink-0 h-full flex-col border-r border-slate-200/80 dark:border-slate-800/90 bg-slate-50/70 dark:bg-[#090e1a] select-none`}
-      >
-        {/* Top Back to App + Search */}
-        <div className="px-4 pt-4 pb-3 space-y-3 shrink-0">
+      {/* Centered Floating Settings Popup */}
+      <div className="relative w-full h-full md:h-[min(86vh,720px)] md:max-w-[960px] flex flex-col md:rounded-2xl border-0 md:border md:border-slate-200/90 md:dark:border-white/[0.1] bg-white dark:bg-[#1b1b1d] text-slate-900 dark:text-slate-100 md:shadow-[0_24px_80px_rgba(0,0,0,0.45)] overflow-hidden">
+        {/* Unified Top Header Bar */}
+        <header className="flex items-center justify-between px-5 md:px-6 h-13 border-b border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1b1b1d] shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {mobileShowDetail ? (
+              <button
+                type="button"
+                onClick={() => setMobileShowDetail(false)}
+                className="md:hidden inline-flex items-center gap-1 py-1 px-1.5 -ml-1.5 rounded-lg text-[14px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.08] cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4 shrink-0" />
+                <span>Settings</span>
+              </button>
+            ) : (
+              <h2 className="md:hidden text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
+                Settings
+              </h2>
+            )}
+            {mobileShowDetail && (
+              <span className="md:hidden text-[14px] font-semibold text-slate-900 dark:text-white truncate">
+                · {activeNavMeta.label}
+              </span>
+            )}
+            <h2 className="hidden md:block text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
+              Settings
+            </h2>
+          </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-2.5 px-2.5 py-2 -ml-1.5 rounded-xl text-[13.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+            aria-label="Close settings"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Back to app</span>
+            <X className="w-[18px] h-[18px]" />
           </button>
+        </header>
 
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={navSearch}
-              onChange={(e) => setNavSearch(e.target.value)}
-              placeholder="Search"
-              aria-label="Search settings"
-              className="w-full h-10 pl-10 pr-8 rounded-full text-[13px] bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] transition-colors"
-            />
-            {navSearch && (
-              <button
-                type="button"
-                onClick={() => setNavSearch("")}
-                aria-label="Clear settings search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Scrollable Navigation Sections */}
-        <nav
-          aria-label="Settings sections"
-          className="flex-1 overflow-y-auto px-3 pb-6 space-y-5 scrollbar-thin"
-        >
-          {/* Profile Section */}
-          {showProfileInNav && (
-            <div className="space-y-1">
-              <div className="px-3 pt-1 pb-1 text-[12px] font-medium text-slate-400 dark:text-slate-500">
-                Profile
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSelectNav("profile")}
-                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
-                  activeSection === "profile"
-                    ? "bg-slate-200/75 dark:bg-slate-800/80 text-slate-950 dark:text-white"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {user.isGuest ? (
-                    <span className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 flex items-center justify-center font-semibold text-[11px] shrink-0">
-                      G
-                    </span>
-                  ) : user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.fullName}
-                      className="w-6 h-6 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                    />
-                  ) : (
-                    <span className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-semibold text-[11px] shrink-0">
-                      {(user.fullName?.[0] || "U").toUpperCase()}
-                    </span>
-                  )}
-                  <span className="text-[13.5px] font-medium truncate">
-                    {user.isGuest ? "Guest User" : user.fullName}
-                  </span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            </div>
-          )}
-
-          {/* Account, App, Data & Privacy Groups */}
-          {visibleGroups.map(({ group, items }) => (
-            <div key={group} className="space-y-0.5">
-              <div className="px-3 pb-1 text-[12px] font-medium text-slate-400 dark:text-slate-500">
-                {group}
-              </div>
-              {items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeSection === item.id;
-                return (
+        {/* Two-Column Popup Body */}
+        <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+          {/* Left Navigation Rail */}
+          <aside
+            className={`${
+              mobileShowDetail ? "hidden md:flex" : "flex"
+            } w-full md:w-[232px] lg:w-[244px] shrink-0 h-full flex-col border-r border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#171719] select-none`}
+          >
+            {/* Compact Search Input */}
+            <div className="px-3 pt-3.5 pb-2.5 shrink-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={navSearch}
+                  onChange={(e) => setNavSearch(e.target.value)}
+                  placeholder="Search"
+                  aria-label="Search settings"
+                  className="w-full h-9 pl-9 pr-8 rounded-lg text-[13px] bg-white dark:bg-[#232326] border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#C96A3D] transition-colors"
+                />
+                {navSearch && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleSelectNav(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
-                      isActive
-                        ? "bg-slate-200/75 dark:bg-slate-800/80 text-slate-950 dark:text-white font-medium"
-                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
+                    onClick={() => setNavSearch("")}
+                    aria-label="Clear settings search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Scrollable Navigation Sections */}
+            <nav
+              aria-label="Settings sections"
+              className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-3 scrollbar-thin"
+            >
+              {/* Profile Section */}
+              {showProfileInNav && (
+                <div className="space-y-0.5 pb-2.5 border-b border-slate-200/70 dark:border-white/[0.07]">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNav("profile")}
+                    className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                      activeSection === "profile"
+                        ? "bg-slate-200/80 dark:bg-white/[0.1] text-slate-950 dark:text-white"
+                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-white/[0.06]"
                     }`}
                   >
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive
-                          ? "text-slate-900 dark:text-white"
-                          : "text-slate-500 dark:text-slate-400"
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      {user.isGuest ? (
+                        <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 flex items-center justify-center font-semibold text-[10px] shrink-0">
+                          G
+                        </span>
+                      ) : user.avatarUrl ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.fullName}
+                          className="w-5 h-5 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-semibold text-[10px] shrink-0">
+                          {(user.fullName?.[0] || "U").toUpperCase()}
+                        </span>
+                      )}
+                      <span className="text-[13px] font-medium truncate">
+                        {user.isGuest ? "Guest User" : user.fullName}
+                      </span>
+                    </div>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
-                );
-              })}
-            </div>
-          ))}
+                </div>
+              )}
 
-          {!showProfileInNav && visibleGroups.length === 0 && (
-            <div className="px-3 py-8 text-center space-y-2">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                No matching settings found.
-              </p>
-              <button
-                type="button"
-                onClick={() => setNavSearch("")}
-                className="text-xs font-medium text-[#C96A3D] hover:underline cursor-pointer"
-              >
-                Clear search
-              </button>
-            </div>
-          )}
-        </nav>
-      </aside>
+              {/* Account, App, Data & Privacy Groups */}
+              {visibleGroups.map(({ group, items }, gIdx) => (
+                <div
+                  key={group}
+                  className={`space-y-0.5 ${
+                    gIdx < visibleGroups.length - 1
+                      ? "pb-2.5 border-b border-slate-200/70 dark:border-white/[0.07]"
+                      : ""
+                  }`}
+                >
+                  <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    {group}
+                  </div>
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectNav(item.id)}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                          isActive
+                            ? "bg-slate-200/80 dark:bg-white/[0.1] text-slate-950 dark:text-white font-medium"
+                            : "text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-white/[0.06]"
+                        }`}
+                      >
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive
+                              ? "text-slate-900 dark:text-white"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
 
-      {/* Right Detail Content Area */}
-      <main
-        className={`${
-          mobileShowDetail ? "flex" : "hidden md:flex"
-        } flex-1 flex-col min-w-0 h-full bg-white dark:bg-[#0c1222] overflow-hidden`}
-      >
-        {/* Mobile Detail Header */}
-        <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMobileShowDetail(false)}
-            className="inline-flex items-center gap-1.5 py-1.5 px-2 -ml-1 rounded-lg text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              {!showProfileInNav && visibleGroups.length === 0 && (
+                <div className="px-3 py-8 text-center space-y-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No matching settings found.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setNavSearch("")}
+                    className="text-xs font-medium text-[#C96A3D] hover:underline cursor-pointer"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              )}
+            </nav>
+          </aside>
+
+          {/* Right Detail Content Area */}
+          <main
+            className={`${
+              mobileShowDetail ? "flex" : "hidden md:flex"
+            } flex-1 flex-col min-w-0 h-full bg-white dark:bg-[#1b1b1d] overflow-hidden`}
           >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Settings</span>
-          </button>
-          <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate">
-            {activeNavMeta.label}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[12.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white py-1.5 px-2 rounded-lg cursor-pointer"
-          >
-            Done
-          </button>
-        </div>
-
-        {/* Scrollable Pane Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-7 md:px-12 md:py-10">
-          <div className="max-w-2xl mx-auto w-full">
+            {/* Scrollable Pane Body */}
+            <div className="flex-1 overflow-y-auto px-5 py-6 md:px-9 md:py-7 scrollbar-thin">
+              <div className="max-w-2xl w-full">
             {/* ==================== PROFILE ==================== */}
             {activeSection === "profile" && (
               <section className="space-y-8">
@@ -1121,7 +1175,7 @@ export function SettingsModal({
                       <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {user.isGuest
                           ? "Sign in to save your chats, badges, and preferences across devices."
-                          : "Sign out of Imbris Intelligence on this browser."}
+                          : "Sign out of Imbris on this browser."}
                       </div>
                     </div>
                     {user.isGuest ? (
@@ -1332,6 +1386,218 @@ export function SettingsModal({
                     </select>
                   </div>
 
+                  {/* Voice & Natural Speech */}
+                  <div className="py-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
+                          Imbris voice
+                        </div>
+                        <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                          Natural voice used in Live Mode, Read Aloud, and Voice Chat.
+                        </div>
+                      </div>
+                      <select
+                        aria-label="Voice language"
+                        value={resolveVoiceLanguage(settings.voiceLanguage)}
+                        onChange={(e) => onUpdateSettings({ voiceLanguage: e.target.value })}
+                        className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
+                      >
+                        {VOICE_LANGUAGE_OPTIONS.map((opt) => (
+                          <option key={opt.code} value={opt.code}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden bg-slate-50/50 dark:bg-[#0d1426]/60">
+                      {VOICE_PRESETS.map((preset) => {
+                        const activeVoiceId = resolveNeuralVoiceId(settings.voiceSetting);
+                        const isSelected = activeVoiceId === preset.id;
+                        const previewKey = `preview:${preset.id}`;
+                        const isPreviewActive = voicePlayback.speakerId === previewKey;
+                        const isPreviewLoading = isPreviewActive && voicePlayback.phase === "loading";
+                        const isPreviewSpeaking = isPreviewActive && voicePlayback.phase === "speaking";
+                        const activeLang = resolveVoiceLanguage(settings.voiceLanguage);
+
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
+                              isSelected
+                                ? "bg-[#C96A3D]/[0.06] dark:bg-[#C96A3D]/[0.12]"
+                                : "hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoicePreviewError(null);
+                                onUpdateSettings({ voiceSetting: preset.id });
+                              }}
+                              className="flex-1 min-w-0 text-left flex items-center gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] rounded-lg"
+                            >
+                              <span
+                                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                  isSelected
+                                    ? "border-[#C96A3D] bg-[#C96A3D]"
+                                    : "border-slate-300 dark:border-slate-600"
+                                }`}
+                              >
+                                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-[13px] font-medium text-slate-900 dark:text-white truncate">
+                                  {preset.label}
+                                </div>
+                                <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
+                                  {preset.gender === "male" ? "Male" : "Female"}
+                                  <span aria-hidden="true"> · </span>
+                                  {preset.description}
+                                </div>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoicePreviewError(null);
+                                if (isPreviewActive) {
+                                  stopNeuralVoice();
+                                } else {
+                                  onUpdateSettings({ voiceSetting: preset.id });
+                                  playNeuralVoice({
+                                    speakerId: previewKey,
+                                    text: preset.previewText[activeLang],
+                                    voiceId: preset.id,
+                                    language: activeLang,
+                                    speed: settings.voiceSpeed || 1.0,
+                                    onError: (msg) => setVoicePreviewError(msg),
+                                  });
+                                }
+                              }}
+                              aria-label={isPreviewActive ? `Stop ${preset.label} preview` : `Preview ${preset.label}`}
+                              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                                isPreviewActive
+                                  ? "border-[#C96A3D] bg-[#C96A3D] text-white"
+                                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
+                              }`}
+                            >
+                              {isPreviewLoading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : isPreviewSpeaking ? (
+                                <Square className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Volume2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isPreviewLoading ? "Loading" : isPreviewSpeaking ? "Stop" : "Preview"}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {voicePreviewError && (
+                      <p className="text-[12px] text-amber-600 dark:text-amber-400">
+                        {voicePreviewError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                      <div>
+                        <div className="text-[13px] font-medium text-slate-900 dark:text-white">
+                          Speaking speed
+                        </div>
+                        <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                          Adjust how fast Imbris reads aloud.
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 min-w-[180px]">
+                        <input
+                          type="range"
+                          min={0.85}
+                          max={1.25}
+                          step={0.05}
+                          value={settings.voiceSpeed || 1.0}
+                          onChange={(e) => {
+                            const nextSpeed = Number(e.target.value);
+                            onUpdateSettings({ voiceSpeed: nextSpeed });
+                            setActiveVoicePlaybackRate(nextSpeed);
+                          }}
+                          aria-label="Speaking speed"
+                          className="flex-1 accent-[#C96A3D] cursor-pointer"
+                        />
+                        <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300 tabular-nums w-10 text-right">
+                          {(settings.voiceSpeed || 1.0).toFixed(2)}x
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 pt-1">
+                      <div>
+                        <div className="text-[13px] font-medium text-slate-900 dark:text-white">
+                          Auto-play replies
+                        </div>
+                        <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                          Automatically speak new assistant answers using the selected voice.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.voiceAutoPlay !== false}
+                        onClick={() =>
+                          onUpdateSettings({ voiceAutoPlay: !(settings.voiceAutoPlay !== false) })
+                        }
+                        className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                          settings.voiceAutoPlay !== false
+                            ? "bg-[#C96A3D]"
+                            : "bg-slate-300 dark:bg-slate-700"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                            settings.voiceAutoPlay !== false ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Follow-up Suggestions */}
+                  <div className="py-4 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
+                        Follow-up suggestions
+                      </div>
+                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                        Show quick next-question chips under the latest reply.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.showFollowUps !== false}
+                      onClick={() =>
+                        onUpdateSettings({ showFollowUps: !(settings.showFollowUps !== false) })
+                      }
+                      className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                        settings.showFollowUps !== false
+                          ? "bg-[#C96A3D]"
+                          : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                          settings.showFollowUps !== false ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   {/* Default AI Mode */}
                   <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -1513,7 +1779,7 @@ export function SettingsModal({
                       App installation
                     </h3>
                     <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
-                      Install Imbris Intelligence as a standalone app on Android, iOS, or desktop.
+                      Install Imbris as a standalone app on Android, iOS, or desktop.
                     </p>
                   </div>
                   <PWAInstallButton variant="settings" />
@@ -2409,9 +2675,11 @@ export function SettingsModal({
                 </div>
               </section>
             )}
-          </div>
+              </div>
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

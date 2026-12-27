@@ -325,6 +325,6 @@ function getBadgeRequirementText(badgeId: string): string {
     case "fact-checker":
       return "Evaluate a social claim or search update in the Fact Checker workspace module.";
     default:
-      return "Interact with other educational and semantic modules inside Imbris Intelligence.";
+      return "Interact with other educational and semantic modules inside Imbris.";
   }
 }

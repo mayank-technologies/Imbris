@@ -1,4 +1,4 @@
-# IMBRIS INTELLIGENCE — Deployment & Operations Guide
+# IMBRIS — Deployment & Operations Guide
 
 Developed under Mayank Technologies. This guide covers environment configuration, database hardening, runtime topologies (Node/Express vs. Vercel Serverless), AI provider operations, and production verification.
 
@@ -106,7 +106,7 @@ Imbris ships with two server execution models:
 
 ## 6. Android App (PWA & Google Play Store TWA)
 
-Imbris Intelligence is configured as an installable Progressive Web App (`vite-plugin-pwa` + Workbox) ready for both direct Android installation and Google Play Store packaging via Trusted Web Activity (TWA).
+Imbris is configured as an installable Progressive Web App (`vite-plugin-pwa` + Workbox) ready for both direct Android installation and Google Play Store packaging via Trusted Web Activity (TWA).
 
 1. **Direct Android Install**:
    - Visit your deployed HTTPS origin in Android Chrome.

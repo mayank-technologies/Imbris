@@ -392,7 +392,7 @@ function escapeJsonForScript(value: unknown): string {
 }
 
 function buildBridgeScript(instanceId: string): string {
-  return `<script>
+  return `<script data-imbris-bridge="true">
 (function() {
   var INSTANCE_ID = ${escapeJsonForScript(instanceId)};
   function postToHost(type, payload) {
@@ -1199,3 +1199,80 @@ ${mdHtml}
 </body>
 </html>`;
 }
+
+export interface StandaloneBundleOptions {
+  code: string;
+  language: CanvasLanguage;
+  theme: "light" | "dark";
+  title?: string;
+  renderedMermaidSvg?: string;
+}
+
+/**
+ * Packages any Canvas artifact into a clean, ready-to-open standalone .html file
+ * (stripping the internal host postMessage bridge script so it runs cleanly anywhere).
+ */
+export function buildStandaloneHtmlBundle({
+  code,
+  language,
+  theme,
+  title,
+  renderedMermaidSvg,
+}: StandaloneBundleOptions): string {
+  const safeTitle = escapeHtmlText((title || "Imbris App").trim().slice(0, 80));
+
+  if (language === "mermaid" && renderedMermaidSvg) {
+    const isDark = theme === "dark";
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: ${isDark ? "#0b1120" : "#f8fafc"}; display: grid; place-items: center; padding: 24px; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    svg { max-width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+${renderedMermaidSvg}
+</body>
+</html>`;
+  }
+
+  const built = buildSandboxedPreviewHtml({
+    code,
+    language,
+    theme,
+    backdrop: "auto",
+    instanceId: "standalone",
+  });
+
+  // Remove the internal preview postMessage bridge script
+  const withoutBridge = built.replace(
+    /<script\s+data-imbris-bridge="true">[\s\S]*?<\/script>\s*/i,
+    ""
+  );
+
+  // Ensure document has a readable <title>
+  if (!/<title[^>]*>[\s\S]*?<\/title>/i.test(withoutBridge)) {
+    if (/<head[^>]*>/i.test(withoutBridge)) {
+      return withoutBridge.replace(
+        /<head[^>]*>/i,
+        (m) => `${m}\n  <title>${safeTitle}</title>`
+      );
+    }
+  }
+
+  return withoutBridge;
+}
+
+function escapeHtmlText(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+

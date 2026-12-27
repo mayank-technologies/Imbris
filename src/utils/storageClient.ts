@@ -8,11 +8,12 @@ import { DocumentAttachment } from "../components/DocPreview";
 
 export const AVATAR_BUCKET = "avatars";
 export const CHAT_ATTACHMENTS_BUCKET = "chat-attachments";
+export const IMBRIS_MEDIA_BUCKET = "imbris-media";
 
 // 5 MB limit for profile avatars
 export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
-// 20 MB limit for chat attachments
-export const MAX_ATTACHMENT_SIZE_BYTES = 20 * 1024 * 1024;
+// 50 MB limit for chat attachments (supports short HD videos)
+export const MAX_ATTACHMENT_SIZE_BYTES = 50 * 1024 * 1024;
 
 export const ALLOWED_AVATAR_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
 export const ALLOWED_AVATAR_MIME_TYPES = [
@@ -23,6 +24,7 @@ export const ALLOWED_AVATAR_MIME_TYPES = [
 ];
 
 export const ALLOWED_ATTACHMENT_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"];
+export const ALLOWED_ATTACHMENT_VIDEO_EXTENSIONS = ["mp4", "webm", "mov"];
 export const ALLOWED_ATTACHMENT_DOC_EXTENSIONS = ["pdf", "docx", "doc", "txt", "ppt", "pptx"];
 
 // In-memory signed URL cache with TTL to avoid redundant network calls

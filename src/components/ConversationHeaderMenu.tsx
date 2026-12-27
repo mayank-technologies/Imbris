@@ -256,7 +256,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
       )
       .join("\n\n----------------------------------------\n\n");
 
-    const header = `IMBRIS INTELLIGENCE CONVERSATION EXPORT\n`;
+    const header = `IMBRIS CONVERSATION EXPORT\n`;
     const meta = `Title: ${activeSession.title}\nMode: ${activeSession.mode.toUpperCase()} Workspace\nID: ${activeSession.id}\nExported At: ${new Date().toLocaleString()}\n========================================\n\n`;
     
     const blob = new Blob([header + meta + content], { type: "text/plain;charset=utf-8" });
@@ -282,7 +282,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
 
     const meta = `# ${activeSession.title}\n\n* **Workspace Mode:** \`${activeSession.mode.toUpperCase()}\`\n* **Conversation ID:** \`${activeSession.id}\`\n* **Exported At:** ${new Date().toLocaleString()}\n\n---\n\n`;
     
-    const blob = new Blob([meta + messagesMd + `\n\n*Generated via Imbris Intelligence*`], { type: "text/markdown;charset=utf-8" });
+    const blob = new Blob([meta + messagesMd + `\n\n*Generated via Imbris*`], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -419,7 +419,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
             ${messagesHtml}
           </div>
           <div class="footer">
-            Generated and compiled dynamically via Imbris Intelligence Workspace
+            Generated and compiled dynamically via Imbris Workspace
           </div>
           <script>
             window.onload = function() {

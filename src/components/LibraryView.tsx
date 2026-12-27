@@ -4,12 +4,15 @@
  */
 
 import React, { useEffect, useRef, useState } from "react";
+import { FEATURE_FLAGS } from "../config/featureFlags";
 import {
   ArrowLeft,
+  Clapperboard,
   Download,
   Eye,
   FileCode2,
   Film,
+  GraduationCap,
   Image as ImageIcon,
   Images,
   Loader2,
@@ -23,12 +26,19 @@ import type {
   LibraryImageItem,
   LibraryVideoItem,
   MessageVideoGeneration,
+  ReelProject,
+  StudyGoalProfile,
+  StudyPack,
 } from "../types";
 import {
   VideoGenerationCard,
   getCachedRenderedVideo,
   setCachedRenderedVideo,
 } from "./VideoGenerationCard";
+import { StudyCoachCard } from "./StudyCoachCard";
+import { ReelScriptCard } from "./ReelScriptCard";
+import { countDueFlashcards } from "../utils/studyCoachStorage";
+import { downloadReelSrtFile, recalcLocalSceneTimings } from "../utils/reelExport";
 import {
   downloadBlenderScript,
   downloadVideoBlob,
@@ -41,14 +51,24 @@ import { renderCinematicVideoToBlob } from "../utils/cinematicVideoRenderer";
 interface LibraryViewProps {
   images: LibraryImageItem[];
   videos: LibraryVideoItem[];
+  studyPacks?: StudyPack[];
+  reelProjects?: ReelProject[];
+  studyGoalProfile?: StudyGoalProfile;
   onDeleteImage: (id: string) => void;
   onDeleteVideo: (id: string) => void;
+  onDeleteStudyPack?: (id: string) => void;
+  onUpdateStudyPack?: (next: StudyPack) => void;
+  onRecordStudyReview?: (cardsDelta?: number) => void;
+  onAskStudyCoach?: (prompt: string) => void;
+  onDeleteReelProject?: (id: string) => void;
+  onUpdateReelProject?: (next: ReelProject) => void;
+  onOpenReelInVideoStudio?: (prompt: string) => void;
   onUpdateVideoMime?: (id: string, mimeType: string) => void;
   onAnimateImage?: (image: LibraryImageItem, prompt: string) => Promise<LibraryVideoItem | void>;
   onClose: () => void;
 }
 
-type LibraryTab = "images" | "videos";
+type LibraryTab = "images" | "videos" | "study" | "reels";
 
 const ANIMATE_PRESETS = [
   "Cinematic camera push with glowing warm embers",
@@ -86,15 +106,32 @@ function svgToDataUri(svg: string | undefined): string {
 export function LibraryView({
   images,
   videos,
+  studyPacks = [],
+  reelProjects = [],
+  studyGoalProfile,
   onDeleteImage,
   onDeleteVideo,
+  onDeleteStudyPack,
+  onUpdateStudyPack,
+  onRecordStudyReview,
+  onAskStudyCoach,
+  onDeleteReelProject,
+  onUpdateReelProject,
+  onOpenReelInVideoStudio,
   onUpdateVideoMime,
   onAnimateImage,
   onClose,
 }: LibraryViewProps) {
-  const [activeTab, setActiveTab] = useState<LibraryTab>("images");
+  const defaultTab: LibraryTab = FEATURE_FLAGS.IMAGE_STUDIO_ENABLED
+    ? "images"
+    : FEATURE_FLAGS.VIDEO_STUDIO_ENABLED
+    ? "videos"
+    : "study";
+  const [activeTab, setActiveTab] = useState<LibraryTab>(defaultTab);
   const [previewImage, setPreviewImage] = useState<LibraryImageItem | null>(null);
   const [previewVideo, setPreviewVideo] = useState<LibraryVideoItem | null>(null);
+  const [previewStudyId, setPreviewStudyId] = useState<string | null>(null);
+  const [previewReelId, setPreviewReelId] = useState<string | null>(null);
   const [animateTargetImage, setAnimateTargetImage] = useState<LibraryImageItem | null>(null);
   const [animatePrompt, setAnimatePrompt] = useState<string>(ANIMATE_PRESETS[0]);
   const [isAnimatingImage, setIsAnimatingImage] = useState<boolean>(false);
@@ -105,11 +142,22 @@ export function LibraryView({
   const [videoRenderTick, setVideoRenderTick] = useState(0);
   const downloadAbortRef = useRef<AbortController | null>(null);
 
+  const previewStudy = previewStudyId
+    ? studyPacks.find((p) => p.id === previewStudyId) || null
+    : null;
+  const previewReel = previewReelId
+    ? reelProjects.find((r) => r.id === previewReelId) || null
+    : null;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (animateTargetImage && !isAnimatingImage) {
           setAnimateTargetImage(null);
+        } else if (previewStudyId) {
+          setPreviewStudyId(null);
+        } else if (previewReelId) {
+          setPreviewReelId(null);
         } else if (previewImage) {
           setPreviewImage(null);
         } else if (previewVideo) {
@@ -119,7 +167,14 @@ export function LibraryView({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [animateTargetImage, isAnimatingImage, previewImage, previewVideo]);
+  }, [
+    animateTargetImage,
+    isAnimatingImage,
+    previewImage,
+    previewVideo,
+    previewStudyId,
+    previewReelId,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -309,9 +364,21 @@ export function LibraryView({
               Media Library
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-              <span>{images.length} {images.length === 1 ? "image" : "images"}</span>
+              {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && (
+                <>
+                  <span>{images.length} {images.length === 1 ? "image" : "images"}</span>
+                  <span aria-hidden="true" className="mx-1.5">·</span>
+                </>
+              )}
+              {FEATURE_FLAGS.VIDEO_STUDIO_ENABLED && (
+                <>
+                  <span>{videos.length} {videos.length === 1 ? "video" : "videos"}</span>
+                  <span aria-hidden="true" className="mx-1.5">·</span>
+                </>
+              )}
+              <span>{studyPacks.length} {studyPacks.length === 1 ? "study pack" : "study packs"}</span>
               <span aria-hidden="true" className="mx-1.5">·</span>
-              <span>{videos.length} {videos.length === 1 ? "video" : "videos"}</span>
+              <span>{reelProjects.length} {reelProjects.length === 1 ? "reel" : "reels"}</span>
             </p>
           </div>
         </div>
@@ -333,36 +400,72 @@ export function LibraryView({
           role="tablist"
           aria-label="Library Media Categories"
         >
+          {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "images"}
+              onClick={() => setActiveTab("images")}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                activeTab === "images"
+                  ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-[#C96A3D]" />
+              <span>Images</span>
+              <span className="font-mono text-[11px] opacity-75">{images.length}</span>
+            </button>
+          )}
+
+          {FEATURE_FLAGS.VIDEO_STUDIO_ENABLED && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "videos"}
+              onClick={() => setActiveTab("videos")}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                activeTab === "videos"
+                  ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Video className="w-3.5 h-3.5 text-[#C96A3D]" />
+              <span>Videos</span>
+              <span className="font-mono text-[11px] opacity-75">{videos.length}</span>
+            </button>
+          )}
+
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "images"}
-            onClick={() => setActiveTab("images")}
+            aria-selected={activeTab === "study"}
+            onClick={() => setActiveTab("study")}
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-              activeTab === "images"
+              activeTab === "study"
                 ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <ImageIcon className="w-3.5 h-3.5 text-[#C96A3D]" />
-            <span>Images</span>
-            <span className="font-mono text-[11px] opacity-75">{images.length}</span>
+            <GraduationCap className="w-3.5 h-3.5 text-[#C96A3D]" />
+            <span>Study Packs</span>
+            <span className="font-mono text-[11px] opacity-75">{studyPacks.length}</span>
           </button>
 
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "videos"}
-            onClick={() => setActiveTab("videos")}
+            aria-selected={activeTab === "reels"}
+            onClick={() => setActiveTab("reels")}
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-              activeTab === "videos"
+              activeTab === "reels"
                 ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <Video className="w-3.5 h-3.5 text-[#C96A3D]" />
-            <span>Videos</span>
-            <span className="font-mono text-[11px] opacity-75">{videos.length}</span>
+            <Clapperboard className="w-3.5 h-3.5 text-[#C96A3D]" />
+            <span>Reels</span>
+            <span className="font-mono text-[11px] opacity-75">{reelProjects.length}</span>
           </button>
         </div>
       </div>
@@ -478,6 +581,172 @@ export function LibraryView({
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : activeTab === "study" ? (
+          studyPacks.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
+                <GraduationCap className="w-6 h-6 text-slate-400" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                No study packs yet
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                Switch to Study Coach in chat to generate daily flashcards, revision checklists, and exam drills. Your progress saves here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-6">
+              {studyPacks.map((pack) => {
+                const due = countDueFlashcards(pack);
+                const doneChecks = (pack.checklist || []).filter((c) => c.done).length;
+                return (
+                  <div
+                    key={pack.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] p-4 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <p className="text-[11px] font-medium text-[#C96A3D] flex items-center gap-1.5">
+                        <span>{pack.examTag}</span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 capitalize">
+                          {pack.difficulty}
+                        </span>
+                      </p>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2">
+                        {pack.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                        {pack.summary}
+                      </p>
+                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
+                        {due} due · {(pack.flashcards || []).length} cards ·{" "}
+                        {doneChecks}/{(pack.checklist || []).length} done
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {formatLibraryDate(pack.createdAt)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewStudyId(pack.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C96A3D] hover:bg-[#b55c32] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Revise</span>
+                        </button>
+                        {onDeleteStudyPack && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (previewStudyId === pack.id) setPreviewStudyId(null);
+                              onDeleteStudyPack(pack.id);
+                            }}
+                            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 cursor-pointer"
+                            title="Delete study pack"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : activeTab === "reels" ? (
+          reelProjects.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
+                <Clapperboard className="w-6 h-6 text-slate-400" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                No reel scripts yet
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                Switch to Reel Studio in chat to draft A/B/C hooks, scene-by-scene timelines, and 9:16 teleprompter scripts with .srt export.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-6">
+              {reelProjects.map((project) => {
+                const timed = recalcLocalSceneTimings(project.scenes || []);
+                const totalSec = timed[timed.length - 1]?.endSec || project.durationSec;
+                const activeHook =
+                  project.hooks.find((h) => h.id === project.selectedHookId) ||
+                  project.hooks[0];
+                return (
+                  <div
+                    key={project.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] p-4 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <p className="text-[11px] font-medium text-[#C96A3D] flex items-center gap-1.5">
+                        <span>{project.platform}</span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          {totalSec}s
+                        </span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {project.tone}
+                        </span>
+                      </p>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2">
+                        {project.title}
+                      </h4>
+                      {activeHook && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 italic">
+                          “{activeHook.text}”
+                        </p>
+                      )}
+                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
+                        {timed.length} scenes · {project.hooks.length} hooks
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {formatLibraryDate(project.createdAt)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReelId(project.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C96A3D] hover:bg-[#b55c32] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Clapperboard className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadReelSrtFile(project)}
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-600 dark:text-slate-300 cursor-pointer"
+                          title="Download .srt captions"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                        {onDeleteReelProject && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (previewReelId === project.id) setPreviewReelId(null);
+                              onDeleteReelProject(project.id);
+                            }}
+                            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 cursor-pointer"
+                            title="Delete reel script"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -933,6 +1202,67 @@ export function LibraryView({
                 }}
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Study Pack & Reel Project Preview Modals */}
+      {previewStudy && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
+          onClick={() => setPreviewStudyId(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewStudy.title}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <StudyCoachCard
+              pack={previewStudy}
+              goalProfile={studyGoalProfile}
+              onUpdatePack={(next) => onUpdateStudyPack?.(next)}
+              onRecordReview={onRecordStudyReview}
+              onAskCoach={
+                onAskStudyCoach
+                  ? (prompt) => {
+                      setPreviewStudyId(null);
+                      onClose();
+                      onAskStudyCoach(prompt);
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        </div>
+      )}
+
+      {previewReel && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5"
+          onClick={() => setPreviewReelId(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewReel.title}
+        >
+          <div
+            className="w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ReelScriptCard
+              project={previewReel}
+              onUpdateProject={(next) => onUpdateReelProject?.(next)}
+              onOpenInVideoStudio={
+                onOpenReelInVideoStudio
+                  ? (prompt) => {
+                      setPreviewReelId(null);
+                      onClose();
+                      onOpenReelInVideoStudio(prompt);
+                    }
+                  : undefined
+              }
+            />
           </div>
         </div>
       )}

@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Imbris Intelligence',
+          name: 'Imbris',
           short_name: 'Imbris',
           description:
-            'Imbris Intelligence is a modern AI assistant platform featuring multi-engine task routing, grounded web search, deep research, and interactive study modes.',
+            'Imbris is a modern AI assistant platform featuring multi-engine task routing, grounded web search, deep research, and interactive study modes.',
           start_url: '/',
           scope: '/',
           display: 'standalone',

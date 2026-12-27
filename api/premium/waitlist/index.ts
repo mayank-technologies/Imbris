@@ -138,7 +138,7 @@ export default async function handler(req: any, res: any) {
           </tr>
           <tr>
             <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
-              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
+              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris. All rights reserved.</p>
               <p style="margin: 5px 0 0 0; font-size: 11px; color: #cbd5e1; line-height: 16px;">If you did not sign up for this waitlist, please ignore this email.</p>
             </td>
           </tr>

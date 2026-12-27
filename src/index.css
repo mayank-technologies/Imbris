@@ -128,5 +128,8 @@ table.markdown-table tr:last-child td {
   border-bottom: none;
 }
 
-
-
+/* Smooth 60fps scrolling on long conversations by skipping off-screen layout/paint */
+.imbris-msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}

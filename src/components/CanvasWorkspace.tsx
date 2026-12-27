@@ -7,10 +7,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
+  GitCompare,
+  History,
+  Link2,
+  Loader2,
   Maximize2,
   Minimize2,
   Monitor,
@@ -18,21 +25,28 @@ import {
   Play,
   RotateCw,
   Send,
+  Share2,
   Smartphone,
   Sparkles,
   Sun,
+  Tablet,
   Undo2,
   Wand2,
   Wrench,
   X,
+  ZoomIn,
+  ZoomOut,
+  Image as ImageIcon,
 } from "lucide-react";
 import { CanvasArtifact } from "../types";
 import {
   buildSandboxedPreviewHtml,
+  buildStandaloneHtmlBundle,
   getCanvasLanguageLabel,
   sanitizeArtifactFilename,
 } from "../utils/canvasArtifacts";
 import { copyToClipboard } from "../utils/storage";
+import { computeLineDiff } from "../utils/lineDiff";
 
 interface CanvasWorkspaceProps {
   artifact: CanvasArtifact;
@@ -47,6 +61,7 @@ interface CanvasWorkspaceProps {
   onClose: () => void;
   onRequestAiEdit: (artifact: CanvasArtifact, instruction: string) => void;
   onRequestAiFix: (artifact: CanvasArtifact, errorMessage: string) => void;
+  onRestoreVersion?: (artifact: CanvasArtifact) => void;
 }
 
 export function CanvasWorkspace({
@@ -62,17 +77,26 @@ export function CanvasWorkspace({
   onClose,
   onRequestAiEdit,
   onRequestAiFix,
+  onRestoreVersion,
 }: CanvasWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<"preview" | "code">("preview");
-  const [viewportMode, setViewportMode] = useState<"desktop" | "mobile">("desktop");
+  const [activeTab, setActiveTab] = useState<"preview" | "code" | "diff">("preview");
+  const [viewportMode, setViewportMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [backdropMode, setBackdropMode] = useState<"auto" | "light" | "dark">("auto");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [copied, setCopied] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [isFrameLoading, setIsFrameLoading] = useState(true);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState(artifact.code);
   const [aiPrompt, setAiPrompt] = useState("");
+  const [diagramZoom, setDiagramZoom] = useState(1);
+  const [renderedMermaidSvg, setRenderedMermaidSvg] = useState<string>("");
+  const [mermaidError, setMermaidError] = useState<string | null>(null);
+  const [isMermaidRendering, setIsMermaidRendering] = useState(false);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
@@ -82,6 +106,9 @@ export function CanvasWorkspace({
   useEffect(() => {
     setEditDraft(artifact.code);
     setRuntimeError(null);
+    setShareUrl(null);
+    setShareError(null);
+    setShareCopied(false);
   }, [artifact.id, artifact.code]);
 
   // Debounced live preview sync while editing in Code tab
@@ -113,6 +140,55 @@ export function CanvasWorkspace({
     setRuntimeError(null);
   }, [srcDoc]);
 
+  const isDiagramKind = artifact.language === "mermaid" || artifact.language === "svg";
+  const effectiveDiagramDark =
+    backdropMode === "auto" ? theme === "dark" : backdropMode === "dark";
+
+  // Reset zoom when switching artifacts
+  useEffect(() => {
+    setDiagramZoom(1);
+  }, [artifact.id]);
+
+  // Bundled zero-CDN Mermaid renderer (works offline + crisp SVG/PNG export)
+  useEffect(() => {
+    if (artifact.language !== "mermaid" || activeTab !== "preview") return;
+    let cancelled = false;
+    setIsMermaidRendering(true);
+    setMermaidError(null);
+    setRuntimeError(null);
+
+    (async () => {
+      try {
+        const mermaidMod = await import("mermaid");
+        const mermaid = mermaidMod.default;
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: effectiveDiagramDark ? "dark" : "default",
+        });
+        const renderId = `imbris-mmd-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const result = await mermaid.render(renderId, artifact.code.trim());
+        if (!cancelled) {
+          setRenderedMermaidSvg(result.svg);
+          setIsFrameLoading(false);
+          setIsMermaidRendering(false);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          const msg = err?.message || "Invalid Mermaid diagram syntax.";
+          setMermaidError(msg);
+          setRuntimeError(msg);
+          setIsFrameLoading(false);
+          setIsMermaidRendering(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [artifact.language, artifact.code, activeTab, effectiveDiagramDark, reloadNonce]);
+
   // Listen to strictly validated error/ready events from the sandboxed iframe
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -143,6 +219,20 @@ export function CanvasWorkspace({
   }, [instanceId]);
 
   const isDirty = editDraft !== artifact.originalCode;
+  const currentIdx = useMemo(
+    () => artifacts.findIndex((a) => a.id === artifact.id),
+    [artifacts, artifact.id]
+  );
+  const previousArtifact = currentIdx > 0 ? artifacts[currentIdx - 1] : null;
+  const isViewingOlderVersion =
+    artifacts.length > 1 && currentIdx >= 0 && currentIdx < artifacts.length - 1;
+  const diffResult = useMemo(() => {
+    if (activeTab !== "diff") return null;
+    const baseCode = previousArtifact
+      ? previousArtifact.code
+      : artifact.originalCode;
+    return computeLineDiff(baseCode, editDraft);
+  }, [activeTab, previousArtifact, artifact.originalCode, editDraft]);
   const lineCount = useMemo(() => Math.max(1, editDraft.split("\n").length), [editDraft]);
   const lineNumbers = useMemo(
     () => Array.from({ length: lineCount }, (_, idx) => idx + 1),
@@ -155,16 +245,24 @@ export function CanvasWorkspace({
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const handleDownload = () => {
-    const filename = sanitizeArtifactFilename(artifact.title, artifact.language);
-    const mimeType =
-      artifact.language === "html"
-        ? "text/html;charset=utf-8"
-        : artifact.language === "svg"
-        ? "image/svg+xml;charset=utf-8"
-        : "text/plain;charset=utf-8";
+  const getStandaloneHtml = (): string =>
+    buildStandaloneHtmlBundle({
+      code: editDraft,
+      language: artifact.language,
+      theme,
+      title: artifact.title,
+      renderedMermaidSvg: artifact.language === "mermaid" ? renderedMermaidSvg : undefined,
+    });
 
-    const blob = new Blob([editDraft], { type: mimeType });
+  const handleDownload = () => {
+    const baseName = sanitizeArtifactFilename(artifact.title, artifact.language).replace(
+      /\.[^.]+$/,
+      ""
+    );
+    const filename = `${baseName || "imbris-app"}.html`;
+    const standaloneHtml = getStandaloneHtml();
+
+    const blob = new Blob([standaloneHtml], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -175,7 +273,113 @@ export function CanvasWorkspace({
     URL.revokeObjectURL(url);
 
     setDownloaded(true);
-    setTimeout(() => setDownloaded(false), 1500);
+    setTimeout(() => setDownloaded(false), 1600);
+  };
+
+  const handleSharePreview = async () => {
+    if (isSharing) return;
+    setIsSharing(true);
+    setShareError(null);
+    setShareCopied(false);
+
+    try {
+      const standaloneHtml = getStandaloneHtml();
+      const resp = await fetch("/api/preview/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: artifact.title || "Imbris App",
+          html: standaloneHtml,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.success || !data?.url) {
+        setShareError(data?.error || "Could not create a shareable preview link.");
+        return;
+      }
+      const absoluteUrl = `${window.location.origin}${data.url}`;
+      setShareUrl(absoluteUrl);
+      copyToClipboard(absoluteUrl);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setShareError("Network error while creating share link.");
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const getExportableSvgMarkup = (): string | null => {
+    if (artifact.language === "mermaid" && renderedMermaidSvg) {
+      return renderedMermaidSvg;
+    }
+    if (artifact.language === "svg") {
+      return editDraft
+        .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+        .replace(/javascript:/gi, "");
+    }
+    return null;
+  };
+
+  const handleExportSvg = () => {
+    const svg = getExportableSvgMarkup();
+    if (!svg) return;
+    const base = sanitizeArtifactFilename(artifact.title, artifact.language).replace(/\.[^.]+$/, "");
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${base}.svg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPng = () => {
+    const svg = getExportableSvgMarkup();
+    if (!svg) return;
+    const base = sanitizeArtifactFilename(artifact.title, artifact.language).replace(/\.[^.]+$/, "");
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svg, "image/svg+xml");
+    const svgEl = doc.documentElement;
+    const vb = svgEl.getAttribute("viewBox")?.split(/\s+/).map(Number);
+    const w = Math.max(400, Number(svgEl.getAttribute("width")) || (vb && vb[2]) || 960);
+    const h = Math.max(240, Number(svgEl.getAttribute("height")) || (vb && vb[3]) || 600);
+    svgEl.setAttribute("width", String(w));
+    svgEl.setAttribute("height", String(h));
+    const serialized = new XMLSerializer().serializeToString(svgEl);
+    const svgBlob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = effectiveDiagramDark ? "#0e1628" : "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = `${base}.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(pngUrl);
+        }, "image/png");
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
   };
 
   const handleCycleBackdrop = () => {
@@ -251,22 +455,50 @@ export function CanvasWorkspace({
               <span>{langLabel}</span>
               <span aria-hidden="true">·</span>
               {artifacts.length > 1 ? (
-                <select
-                  aria-label="Select artifact version"
-                  value={artifact.id}
-                  onChange={(e) => onSelectArtifact(e.target.value)}
-                  className="bg-transparent border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#C96A3D] cursor-pointer"
-                >
-                  {artifacts.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                      className="bg-white dark:bg-[#0e1628] text-slate-900 dark:text-slate-100"
-                    >
-                      v{item.version} · {item.title.slice(0, 24)}
-                    </option>
-                  ))}
-                </select>
+                <div className="inline-flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 rounded-md px-0.5 py-0.5 bg-white dark:bg-[#0e1628]">
+                  <button
+                    type="button"
+                    disabled={currentIdx <= 0}
+                    onClick={() => {
+                      if (currentIdx > 0) onSelectArtifact(artifacts[currentIdx - 1].id);
+                    }}
+                    aria-label="Previous version"
+                    title="Previous version"
+                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                  <select
+                    aria-label="Select artifact version"
+                    value={artifact.id}
+                    onChange={(e) => onSelectArtifact(e.target.value)}
+                    className="bg-transparent px-1 py-0 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                  >
+                    {artifacts.map((item, idx) => (
+                      <option
+                        key={item.id}
+                        value={item.id}
+                        className="bg-white dark:bg-[#0e1628] text-slate-900 dark:text-slate-100"
+                      >
+                        v{item.version} / {artifacts.length} · {idx === artifacts.length - 1 ? "Latest" : item.title.slice(0, 18)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={currentIdx >= artifacts.length - 1}
+                    onClick={() => {
+                      if (currentIdx < artifacts.length - 1) {
+                        onSelectArtifact(artifacts[currentIdx + 1].id);
+                      }
+                    }}
+                    aria-label="Next version"
+                    title="Next version"
+                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                </div>
               ) : (
                 <span className="font-mono">v{artifact.version}</span>
               )}
@@ -283,9 +515,9 @@ export function CanvasWorkspace({
           </div>
         </div>
 
-        {/* Right: Segmented Preview/Code Switcher + Compact Actions */}
+        {/* Right: Segmented Preview/Code/Diff Switcher + Compact Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Segmented Preview | Code Tabs */}
+          {/* Segmented Preview | Code | Diff Tabs */}
           <div
             className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
             role="tablist"
@@ -319,11 +551,26 @@ export function CanvasWorkspace({
               <Code2 className="w-3.5 h-3.5" />
               <span>Code</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "diff"}
+              onClick={() => setActiveTab("diff")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === "diff"
+                  ? "bg-white dark:bg-[#16213b] text-slate-900 dark:text-white shadow-2xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+              title="Compare changes against previous version"
+            >
+              <GitCompare className="w-3.5 h-3.5" />
+              <span>Diff</span>
+            </button>
           </div>
 
           {activeTab === "preview" && (
             <>
-              {/* Desktop vs Mobile Device Frame Toggle */}
+              {/* Desktop vs Tablet vs Mobile Device Frame Toggle */}
               <div className="hidden sm:inline-flex items-center p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] shrink-0">
                 <button
                   type="button"
@@ -337,6 +584,19 @@ export function CanvasWorkspace({
                   aria-label="Desktop preview width"
                 >
                   <Monitor className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewportMode("tablet")}
+                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                    viewportMode === "tablet"
+                      ? "bg-slate-100 dark:bg-slate-800 text-[#C96A3D]"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white"
+                  }`}
+                  title="Tablet viewport (768px)"
+                  aria-label="Tablet preview width"
+                >
+                  <Tablet className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -400,13 +660,36 @@ export function CanvasWorkspace({
             )}
           </button>
 
-          {/* Download File */}
+          {/* Share Live Preview Link */}
           <button
             type="button"
+            id="canvas-share-preview-btn"
+            onClick={handleSharePreview}
+            disabled={isSharing}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[#C96A3D] hover:bg-[#b55c32] text-white text-[11.5px] font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60 whitespace-nowrap"
+            title="Create a shareable live preview link"
+            aria-label="Share live preview link"
+          >
+            {isSharing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : shareCopied && shareUrl ? (
+              <Check className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="hidden sm:inline">
+              {isSharing ? "Sharing..." : shareCopied && shareUrl ? "Copied" : "Share"}
+            </span>
+          </button>
+
+          {/* Download Standalone HTML App */}
+          <button
+            type="button"
+            id="canvas-download-html-btn"
             onClick={handleDownload}
             className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
-            title="Download file"
-            aria-label="Download artifact file"
+            title="Download standalone .html app"
+            aria-label="Download standalone HTML app"
           >
             {downloaded ? (
               <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -443,24 +726,121 @@ export function CanvasWorkspace({
         </div>
       </header>
 
+      {/* Inline Share Link Bar */}
+      {(shareUrl || shareError) && (
+        <div
+          className={`flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b text-xs shrink-0 ${
+            shareError
+              ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300"
+              : "bg-[#C96A3D]/8 dark:bg-[#C96A3D]/12 border-[#C96A3D]/25 text-slate-700 dark:text-slate-200"
+          }`}
+        >
+          {shareError ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{shareError}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Link2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+              <span className="font-mono text-[11px] truncate flex-1">{shareUrl}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!shareUrl) return;
+                  copyToClipboard(shareUrl);
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 1800);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] text-[11px] font-medium hover:border-[#C96A3D] cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                {shareCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{shareCopied ? "Copied" : "Copy"}</span>
+              </button>
+              <a
+                href={shareUrl || "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#C96A3D] hover:bg-[#b55c32] text-white text-[11px] font-semibold shrink-0 whitespace-nowrap"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>Open</span>
+              </a>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShareUrl(null);
+              setShareError(null);
+            }}
+            aria-label="Dismiss share bar"
+            className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Mobile Version Switcher Row when > 1 versions on narrow viewports */}
       {artifacts.length > 1 && (
         <div className="flex sm:hidden items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0b1120]/60 text-[11px]">
           <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums">
-            {langLabel} · v{artifact.version}
+            {langLabel} · v{artifact.version}/{artifacts.length}
           </span>
-          <select
-            aria-label="Select artifact version on mobile"
-            value={artifact.id}
-            onChange={(e) => onSelectArtifact(e.target.value)}
-            className="bg-white dark:bg-[#0e1628] border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-200 max-w-[180px]"
-          >
-            {artifacts.map((item) => (
-              <option key={item.id} value={item.id}>
-                v{item.version} · {item.title.slice(0, 22)}
-              </option>
-            ))}
-          </select>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={currentIdx <= 0}
+              onClick={() => currentIdx > 0 && onSelectArtifact(artifacts[currentIdx - 1].id)}
+              aria-label="Previous version"
+              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-35"
+            >
+              <ChevronLeft className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              disabled={currentIdx >= artifacts.length - 1}
+              onClick={() =>
+                currentIdx < artifacts.length - 1 && onSelectArtifact(artifacts[currentIdx + 1].id)
+              }
+              aria-label="Next version"
+              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-35"
+            >
+              <ChevronRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Restore Older Version Banner */}
+      {isViewingOlderVersion && (
+        <div className="flex items-center justify-between gap-3 px-3 sm:px-4 py-2 border-b border-amber-200 dark:border-amber-900/50 bg-amber-50/90 dark:bg-amber-950/30 text-xs shrink-0">
+          <div className="flex items-center gap-2 min-w-0 text-amber-800 dark:text-amber-200">
+            <History className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate font-medium">
+              Viewing older version v{artifact.version} of {artifacts.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectArtifact(artifacts[artifacts.length - 1].id)}
+              className="text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Go to latest
+            </button>
+            {onRestoreVersion && (
+              <button
+                type="button"
+                onClick={() => onRestoreVersion({ ...artifact, code: editDraft })}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <Undo2 className="w-3 h-3" />
+                <span>Restore v{artifact.version}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -501,38 +881,177 @@ export function CanvasWorkspace({
       {/* Main Stage: Sandboxed Live Preview OR Editable Code */}
       <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
         {activeTab === "preview" ? (
-          <div
-            className={`flex-1 min-h-0 w-full h-full flex justify-center overflow-auto ${
-              viewportMode === "mobile"
-                ? "p-4 sm:p-6 bg-slate-100/80 dark:bg-[#080d1a]"
-                : "bg-white dark:bg-[#0e1628]"
-            }`}
-          >
+          artifact.language === "mermaid" ? (
             <div
-              className={`relative h-full transition-all duration-200 ${
-                viewportMode === "mobile"
-                  ? "w-full max-w-[390px] rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0e1628] shadow-sm"
-                  : "w-full"
+              className={`relative flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden ${
+                effectiveDiagramDark ? "bg-[#0e1628]" : "bg-white"
               }`}
             >
-              {isFrameLoading && (
-                <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 pointer-events-none">
-                  <RotateCw className="w-3 h-3 animate-spin text-[#C96A3D]" />
-                  <span>Rendering</span>
+              {/* Diagram Zoom & Export Toolbar */}
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0b1120] text-[11px] shrink-0">
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDiagramZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+                    title="Zoom out"
+                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiagramZoom(1)}
+                    title="Reset zoom"
+                    className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    {Math.round(diagramZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiagramZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+                    title="Zoom in"
+                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!renderedMermaidSvg}
+                    onClick={handleExportSvg}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>SVG</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!renderedMermaidSvg}
+                    onClick={handleExportPng}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ImageIcon className="w-3 h-3" />
+                    <span>PNG</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-6">
+                {isMermaidRendering ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-slate-500">
+                    <RotateCw className="w-3.5 h-3.5 animate-spin text-[#C96A3D]" />
+                    <span>Rendering diagram...</span>
+                  </div>
+                ) : mermaidError ? (
+                  <div className="max-w-md text-center text-xs text-rose-500 leading-relaxed">
+                    {mermaidError}
+                  </div>
+                ) : (
+                  <div
+                    className="origin-center transition-transform duration-150"
+                    style={{ transform: `scale(${diagramZoom})` }}
+                    dangerouslySetInnerHTML={{ __html: renderedMermaidSvg }}
+                  />
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              className={`flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden ${
+                viewportMode === "mobile" || viewportMode === "tablet"
+                  ? "bg-slate-100/80 dark:bg-[#080d1a]"
+                  : "bg-white dark:bg-[#0e1628]"
+              }`}
+            >
+              {isDiagramKind && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0b1120] text-[11px] shrink-0">
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setDiagramZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+                      title="Zoom out"
+                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiagramZoom(1)}
+                      title="Reset zoom"
+                      className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      {Math.round(diagramZoom * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiagramZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+                      title="Zoom in"
+                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleExportSvg}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>SVG</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPng}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3 h-3" />
+                      <span>PNG</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
-              <iframe
-                ref={iframeRef}
-                key={instanceId}
-                title={`Preview: ${artifact.title}`}
-                sandbox="allow-scripts"
-                srcDoc={srcDoc}
-                onLoad={() => setIsFrameLoading(false)}
-                className="w-full h-full border-0 block bg-transparent"
-              />
+              <div
+                className={`flex-1 min-h-0 w-full flex justify-center overflow-auto ${
+                  viewportMode === "mobile" || viewportMode === "tablet" ? "p-4 sm:p-6" : ""
+                }`}
+              >
+                <div
+                  className={`relative h-full transition-all duration-200 ${
+                    viewportMode === "mobile"
+                      ? "w-full max-w-[390px] rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0e1628] shadow-sm"
+                      : viewportMode === "tablet"
+                      ? "w-full max-w-[768px] rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0e1628] shadow-sm"
+                      : "w-full"
+                  }`}
+                  style={
+                    artifact.language === "svg" && diagramZoom !== 1
+                      ? { transform: `scale(${diagramZoom})`, transformOrigin: "top center" }
+                      : undefined
+                  }
+                >
+                  {isFrameLoading && (
+                    <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 pointer-events-none">
+                      <RotateCw className="w-3 h-3 animate-spin text-[#C96A3D]" />
+                      <span>Rendering</span>
+                    </div>
+                  )}
+
+                  <iframe
+                    ref={iframeRef}
+                    key={instanceId}
+                    title={`Preview: ${artifact.title}`}
+                    sandbox="allow-scripts"
+                    srcDoc={srcDoc}
+                    onLoad={() => setIsFrameLoading(false)}
+                    className="w-full h-full border-0 block bg-transparent"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          )
         ) : (
           <div className="flex-1 min-h-0 flex flex-col bg-slate-950 text-slate-100">
             {/* Compact Editor Sub-toolbar */}
@@ -598,6 +1117,68 @@ export function CanvasWorkspace({
                 aria-label="Artifact source code editor"
                 className="flex-1 min-w-0 h-full p-3 bg-slate-950 text-slate-100 font-mono text-xs leading-6 resize-none outline-none overflow-auto select-text whitespace-pre"
               />
+            </div>
+          </div>
+        )}
+
+        {activeTab === "diff" && diffResult && (
+          <div className="flex-1 min-h-0 flex flex-col bg-[#f8fafc] dark:bg-[#11151e] text-slate-800 dark:text-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#0d111a] text-[11px] shrink-0">
+              <div className="flex items-center gap-2 font-medium">
+                <GitCompare className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                <span>
+                  {previousArtifact
+                    ? `Comparing v${previousArtifact.version} → v${artifact.version}`
+                    : `Comparing original → current edits (v${artifact.version})`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 font-mono tabular-nums">
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  +{diffResult.addedCount}
+                </span>
+                <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                  -{diffResult.removedCount}
+                </span>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-6 select-text">
+              {diffResult.addedCount === 0 && diffResult.removedCount === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-500 dark:text-slate-400">
+                  <GitCompare className="w-6 h-6 mb-2 opacity-50" />
+                  <p className="text-xs font-medium">No differences detected.</p>
+                  <p className="text-[11px] mt-1 opacity-80">
+                    {previousArtifact
+                      ? `v${artifact.version} matches v${previousArtifact.version} identically.`
+                      : "Edit code in the Code tab or ask Imbris to modify it to see a diff."}
+                  </p>
+                </div>
+              ) : (
+                <div className="min-w-max py-2">
+                  {diffResult.lines.map((line, i) => (
+                    <div
+                      key={i}
+                      className={`flex items-stretch whitespace-pre ${
+                        line.kind === "add"
+                          ? "bg-emerald-500/12 text-emerald-900 dark:text-emerald-200"
+                          : line.kind === "remove"
+                          ? "bg-rose-500/12 text-rose-900 dark:text-rose-200"
+                          : "text-slate-700 dark:text-slate-300"
+                      }`}
+                    >
+                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-slate-800/60">
+                        {line.oldLineNo ?? ""}
+                      </span>
+                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-slate-800/60">
+                        {line.newLineNo ?? ""}
+                      </span>
+                      <span className="w-5 text-center select-none shrink-0 font-bold opacity-75">
+                        {line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}
+                      </span>
+                      <span className="pr-4 flex-1">{line.text || " "}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

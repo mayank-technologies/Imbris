@@ -14,9 +14,18 @@ import { createClient } from "@supabase/supabase-js";
 import { getProviderAvailability } from "./server/aiProvider.js";
 import { providerRegistry } from "./server/providerRegistry.js";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
+import { handleTtsRequest } from "./server/ttsService.js";
+import { attachLiveAudioSession } from "./server/liveAudioBridge.js";
+import {
+  createSharedPreview,
+  getSharedPreviewById,
+  renderSharedPreviewViewerHtml,
+  sanitizeDownloadFilename,
+} from "./server/previewShareStore.js";
 import { generateImageToVideoPlanWithAI } from "./server/videoStoryboardBuilder.js";
 import { generateImbrisNeuralImage } from "./server/imbrisImageEngine.js";
 import { regenerateCinematicBeat } from "./server/imbrisVideoEngine.js";
+import { rewriteReelSceneWithAI } from "./server/imbrisReelsEngine.js";
 import {
   applyApiCorsAndOriginGuard,
   applySecurityHeadersMiddleware,
@@ -107,6 +116,7 @@ async function startServer() {
       cleanPath === "/users_db.json" ||
       cleanPath === "/feedback_db.json" ||
       cleanPath === "/shared_chats_db.json" ||
+      cleanPath === "/shared_previews_db.json" ||
       cleanPath.startsWith("/.env") ||
       cleanPath.startsWith("/.git")
     ) {
@@ -140,6 +150,12 @@ async function startServer() {
     windowMs: 60 * 1000,
     maxRequests: 45,
   });
+  const ttsLimiter = createRateLimiter({
+    id: "tts",
+    windowMs: 60 * 1000,
+    maxRequests: 35,
+    message: "Too many voice playback requests. Please wait a moment.",
+  });
   const feedbackWriteLimiter = createRateLimiter({
     id: "feedback-write",
     windowMs: 10 * 60 * 1000,
@@ -172,6 +188,12 @@ async function startServer() {
     id: "share-diagnostics",
     windowMs: 5 * 60 * 1000,
     maxRequests: 20,
+  });
+  const previewShareLimiter = createRateLimiter({
+    id: "preview-share",
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 30,
+    message: "Too many shared preview links created. Please wait a moment.",
   });
 
   const requireAdminAuth = createRequireAdminMiddleware(() => getSupabaseServer());
@@ -543,7 +565,7 @@ async function startServer() {
           </tr>
           <tr>
             <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0;">
-              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris Intelligence. All rights reserved.</p>
+              <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 18px;">&copy; 2026 Imbris. All rights reserved.</p>
               <p style="margin: 5px 0 0 0; font-size: 11px; color: #cbd5e1; line-height: 16px;">If you did not sign up for this waitlist, please ignore this email.</p>
             </td>
           </tr>
@@ -1006,6 +1028,41 @@ async function startServer() {
     }
   });
 
+  // Inline AI scene rewrite for Reel & Video Script Editor Studio
+  app.post("/api/reels/rewrite-scene", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const { scene, instruction, tone, language, topic } = req.body || {};
+      if (!scene || typeof scene !== "object" || typeof scene.voiceover !== "string") {
+        return res.status(400).json({ error: "A valid scene object with voiceover is required." });
+      }
+
+      const rewritten = await rewriteReelSceneWithAI({
+        scene,
+        instruction: typeof instruction === "string" ? instruction : "Make this scene punchier",
+        tone: typeof tone === "string" ? tone : undefined,
+        language: language === "english" ? "english" : "hinglish",
+        topic: typeof topic === "string" ? topic : undefined,
+        signal: abortController.signal,
+      });
+
+      if (abortController.signal.aborted || res.writableEnded) return;
+      return res.status(200).json(rewritten);
+    } catch (err: any) {
+      if (abortController.signal.aborted || res.writableEnded) return;
+      console.error("[Imbris Reel Rewrite Error]", redactSensitiveText(err?.message || err));
+      return res.status(502).json({
+        error: err?.message || "Could not rewrite scene right now. Please try again.",
+      });
+    }
+  });
+
   // Free Image-to-Video Motion Plan Generator (accepts chat or Library image dataUrl/base64)
   app.post("/api/video/animate-image", chatLimiter, async (req, res) => {
     const abortController = new AbortController();
@@ -1100,6 +1157,71 @@ async function startServer() {
       }
       return res.status(500).json({ error: "Failed to generate title.", title: "New Chat" });
     }
+  });
+
+  // Natural Human-Like Neural Text-to-Speech (gemini-3.8-flash-tts on v1beta)
+  app.post("/api/tts", ttsLimiter, async (req, res) => {
+    try {
+      const { status, payload } = await handleTtsRequest(req.body);
+      if (res.writableEnded) {
+        return;
+      }
+      return res.status(status).json(payload);
+    } catch (err: any) {
+      console.error("[Imbris Express TTS Error]", redactSensitiveText(err?.message || err));
+      if (res.writableEnded) {
+        return;
+      }
+      return res.status(500).json({ error: "Failed to synthesize speech." });
+    }
+  });
+
+  // --- SHAREABLE APP PREVIEW LINKS (strictly sandboxed iframe viewer) ---
+  app.post("/api/preview/share", previewShareLimiter, (req, res) => {
+    const result = createSharedPreview({
+      title: req.body?.title,
+      html: req.body?.html,
+    });
+    if (result.ok === false) {
+      const errRes = result as { ok: false; status: number; error: string };
+      return res.status(errRes.status).json({ success: false, error: errRes.error });
+    }
+    return res.json({
+      success: true,
+      id: result.record.id,
+      title: result.record.title,
+      url: `/preview/${result.record.id}`,
+      downloadUrl: `/api/preview/share/${result.record.id}/download`,
+    });
+  });
+
+  app.get("/api/preview/share/:id/download", (req, res) => {
+    const record = getSharedPreviewById(req.params.id);
+    if (!record) {
+      return res.status(404).send("Preview not found.");
+    }
+    const filename = sanitizeDownloadFilename(record.title);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.send(record.html);
+  });
+
+  app.get("/preview/:id", (req, res) => {
+    const record = getSharedPreviewById(req.params.id);
+    if (!record) {
+      return res.status(404).type("html").send(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Preview not found</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif}a{color:#C96A3D}</style></head><body><div style="text-align:center;padding:24px"><h1>Preview not found</h1><p>This shared preview link may have expired or been removed.</p><p><a href="/">Back to Imbris</a></p></div></body></html>`
+      );
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com data:; img-src * data: blob:; media-src * data: blob:; connect-src 'none'; frame-ancestors 'self';"
+    );
+    return res.send(renderSharedPreviewViewerHtml(record));
   });
 
   // --- SHARED CONVERSATIONS ENDPOINTS ---
@@ -2480,6 +2602,7 @@ async function startServer() {
 
   // WebSocket upgrade and connection setup (Origin validation + maxPayload)
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+  const liveWss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 
   server.on("upgrade", (request, socket, head) => {
     const wsProtocol = String(request.headers["sec-websocket-protocol"] || "");
@@ -2493,9 +2616,28 @@ async function startServer() {
       socket.destroy();
       return;
     }
+
+    let pathname = "/";
+    try {
+      pathname = new URL(request.url || "/", "http://127.0.0.1").pathname;
+    } catch {
+      pathname = "/";
+    }
+
+    if (pathname === "/ws/live") {
+      liveWss.handleUpgrade(request, socket, head, (ws) => {
+        liveWss.emit("connection", ws, request);
+      });
+      return;
+    }
+
     wss.handleUpgrade(request, socket, head, (ws) => {
       wss.emit("connection", ws, request);
     });
+  });
+
+  liveWss.on("connection", (ws, request) => {
+    attachLiveAudioSession(ws, request.url);
   });
 
   wss.on("connection", (ws: any) => {

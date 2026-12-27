@@ -556,7 +556,18 @@ export async function validatePublicUrlWithDns(
       return { safe: true, url: parsed };
     }
 
-    const records = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    let records: Array<{ address: string; family: number }> = [];
+    try {
+      records = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    } catch (lookupErr: any) {
+      const code = String(lookupErr?.code || "");
+      if (code === "EAI_AGAIN" || code === "ETIMEOUT" || code === "ESERVFAIL" || code === "ENOTFOUND") {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        records = await dns.promises.lookup(hostname, { all: true });
+      } else {
+        throw lookupErr;
+      }
+    }
     if (!Array.isArray(records) || records.length === 0) {
       return { safe: false, reason: "Domain resolution returned no addresses." };
     }
@@ -571,10 +582,11 @@ export async function validatePublicUrlWithDns(
     }
 
     return { safe: true, url: parsed };
-  } catch {
+  } catch (err: any) {
+    const code = err?.code ? ` (${String(err.code)})` : "";
     return {
       safe: false,
-      reason: "Could not safely resolve target hostname.",
+      reason: `Could not safely resolve target hostname${code}.`,
     };
   }
 }

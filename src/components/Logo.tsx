@@ -40,7 +40,7 @@ export function Logo({
   const logoImg = animate ? (
     <motion.img
       src="/assets/aistudio/image_64354eec.png"
-      alt="Imbris Intelligence emblem"
+      alt="Imbris emblem"
       draggable={false}
       initial={{ scale: 0.78, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
@@ -50,7 +50,7 @@ export function Logo({
   ) : (
     <img
       src="/assets/aistudio/image_64354eec.png"
-      alt="Imbris Intelligence emblem"
+      alt="Imbris emblem"
       draggable={false}
       className={`w-full h-full object-contain select-none transition-[filter] duration-200 ${imageFilterClass}`}
     />

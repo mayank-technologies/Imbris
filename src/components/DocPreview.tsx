@@ -4,17 +4,21 @@
  */
 
 import React from "react";
-import { FileText, Image, Paperclip, X, Eye, FilePieChart } from "lucide-react";
+import { FileText, Image, Film, X, FilePieChart, Loader2, AlertCircle } from "lucide-react";
 
 export interface DocumentAttachment {
   name: string;
-  type: string; // "pdf" | "docx" | "image" | "txt"
+  type: string; // "pdf" | "docx" | "image" | "video" | "txt"
   size: string;
   dataUrl?: string; // base64
   textPreview?: string;
   unreadableReason?: string;
   storagePath?: string;
   signedUrl?: string;
+  mimeType?: string;
+  previewUrl?: string; // local object URL for video previews before/without cloud upload
+  isUploading?: boolean;
+  uploadNotice?: string;
 }
 
 interface DocPreviewProps {
@@ -25,6 +29,17 @@ interface DocPreviewProps {
   setDragActive: (active: boolean) => void;
 }
 
+function isSafePreviewUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.startsWith("https://") ||
+    url.startsWith("http://") ||
+    url.startsWith("blob:") ||
+    url.startsWith("data:image/") ||
+    url.startsWith("data:video/")
+  );
+}
+
 export function DocPreview({
   attachment,
   onUpload,
@@ -32,7 +47,6 @@ export function DocPreview({
   dragActive,
   setDragActive,
 }: DocPreviewProps) {
-  // Translate system byte count
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return "0 Bytes";
     const k = 1024;
@@ -56,12 +70,14 @@ export function DocPreview({
     const textExtensions = new Set([
       "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "css",
       "js", "jsx", "ts", "tsx", "py", "java", "c", "cpp", "h", "go", "rs",
-      "sql", "yaml", "yml", "toml", "ini", "env", "log", "sh"
+      "sql", "yaml", "yml", "toml", "ini", "env", "log", "sh",
     ]);
     let systemType = "txt";
 
     if (["jpg", "jpeg", "png", "webp", "gif"].includes(fileType)) {
       systemType = "image";
+    } else if (["mp4", "webm", "mov"].includes(fileType)) {
+      systemType = "video";
     } else if (fileType === "pdf") {
       systemType = "pdf";
     } else if (["docx", "doc"].includes(fileType)) {
@@ -70,6 +86,28 @@ export function DocPreview({
       systemType = "ppt";
     } else if (!textExtensions.has(fileType) && file.type && !file.type.startsWith("text/")) {
       systemType = fileType || "file";
+    }
+
+    if (systemType === "video") {
+      const maxVideoBytes = 50 * 1024 * 1024;
+      if (file.size > maxVideoBytes) {
+        onUpload({
+          name: file.name,
+          type: "video",
+          size: formatBytes(file.size),
+          mimeType: file.type || "video/mp4",
+          unreadableReason: `${file.name} (${formatBytes(file.size)}) exceeds the 50 MB video upload limit.`,
+        });
+        return;
+      }
+      onUpload({
+        name: file.name,
+        type: "video",
+        size: formatBytes(file.size),
+        mimeType: file.type || `video/${fileType === "mov" ? "quicktime" : fileType}`,
+        previewUrl: URL.createObjectURL(file),
+      });
+      return;
     }
 
     const maxInlineBytes = 10 * 1024 * 1024;
@@ -92,6 +130,7 @@ export function DocPreview({
           type: systemType,
           size: formatBytes(file.size),
           dataUrl: e.target?.result as string,
+          mimeType: file.type || undefined,
         });
       };
       reader.onerror = () => {
@@ -111,6 +150,7 @@ export function DocPreview({
           type: systemType,
           size: formatBytes(file.size),
           textPreview: textStr.substring(0, 15000),
+          mimeType: file.type || "text/plain",
         });
       };
       reader.readAsText(file);
@@ -134,16 +174,21 @@ export function DocPreview({
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    if (e.target.files && e.target.files[0]) {
-      processFile(e.target.files[0]);
-    }
-  };
-
   if (!attachment) {
     return null;
   }
+
+  const videoSrc = isSafePreviewUrl(attachment.signedUrl)
+    ? attachment.signedUrl
+    : isSafePreviewUrl(attachment.previewUrl)
+    ? attachment.previewUrl
+    : undefined;
+
+  const imageSrc = isSafePreviewUrl(attachment.dataUrl)
+    ? attachment.dataUrl
+    : isSafePreviewUrl(attachment.signedUrl)
+    ? attachment.signedUrl
+    : undefined;
 
   return (
     <div
@@ -158,49 +203,86 @@ export function DocPreview({
       }`}
       id="nexa-doc-upload-dropzone"
     >
-      <div className="flex items-center justify-between p-4 bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 shrink-0">
+      <div className="flex items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xs">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 shrink-0">
             {attachment.type === "image" ? (
               <Image className="w-5 h-5 text-[#C96A3D]" />
+            ) : attachment.type === "video" ? (
+              <Film className="w-5 h-5 text-[#C96A3D]" />
             ) : attachment.type === "pdf" ? (
               <FileText className="w-5 h-5 text-rose-500" />
             ) : (
-              <FilePieChart className="w-5 h-5 text-indigo-500" />
+              <FilePieChart className="w-5 h-5 text-slate-500 dark:text-slate-400" />
             )}
           </div>
-          <div className="min-w-0 text-left">
-            <h5 className="text-sm font-bold text-[#14213D] dark:text-slate-200 truncate pr-4">
+          <div className="min-w-0 text-left flex-1">
+            <h5 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate pr-2">
               {attachment.name}
             </h5>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-md uppercase">
+            <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
+              <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded uppercase">
                 {attachment.type}
               </span>
-              <span className="text-[10px] text-slate-400 font-normal">{attachment.size}</span>
+              <span className="text-[10.5px] text-slate-400 font-normal">
+                {attachment.size}
+              </span>
+              {attachment.isUploading && (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#C96A3D]">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Uploading...
+                </span>
+              )}
+              {!attachment.isUploading && attachment.storagePath && (
+                <span className="text-[10.5px] font-medium text-emerald-600 dark:text-emerald-400">
+                  Saved privately
+                </span>
+              )}
             </div>
+            {(attachment.uploadNotice || attachment.unreadableReason) && (
+              <p className="mt-1 inline-flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400 leading-snug">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{attachment.uploadNotice || attachment.unreadableReason}</span>
+              </p>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          {attachment.type === "image" && attachment.dataUrl && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {attachment.type === "image" && imageSrc && (
             <div
               className="p-0.5 rounded-xl shrink-0 select-none overflow-hidden"
-              title="Image ready for vision analysis"
+              title="Image ready for analysis"
             >
               <img
-                src={attachment.dataUrl}
+                src={imageSrc}
                 alt={attachment.name || "Attached image preview"}
                 className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
               />
             </div>
           )}
+          {attachment.type === "video" && videoSrc && (
+            <div
+              className="p-0.5 rounded-xl shrink-0 select-none overflow-hidden"
+              title="Video preview"
+            >
+              <video
+                src={videoSrc}
+                muted
+                playsInline
+                preload="metadata"
+                className="w-14 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-slate-950"
+              />
+            </div>
+          )}
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               onClear();
             }}
-            className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors"
-            title="Delete File"
+            className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+            title="Remove File"
+            aria-label="Remove attached file"
           >
             <X className="w-4 h-4" />
           </button>

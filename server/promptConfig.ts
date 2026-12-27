@@ -36,10 +36,15 @@ export interface BuildInstructionOptions {
     compareTable?: boolean;
     visualAnswer?: boolean;
   };
+  enableThinking?: boolean;
+  writingStylePreset?: string;
+  customStyleName?: string;
+  customStyleSample?: string;
+  planMode?: boolean;
 }
 
 /**
- * Centralized system instruction builder for Imbris Intelligence.
+ * Centralized system instruction builder for Imbris.
  * Composes additive, non-conflicting sections across personality, reasoning,
  * accuracy, mode specialization, URL context, search grounding, attachments, and preferences.
  */
@@ -92,6 +97,7 @@ CODING & TECHNICAL CRAFT:
 - If the user asks for copy-paste / copyable format ("copy paste format me do", "copyable format", "code block me do", "copy karne layak do"), place ONLY the requested content cleanly inside a Markdown fenced code block (\`\`\`) without extra greeting or chatter; if they specify "sirf copy paste format", output only the code block.
 - Format code, SQL, JSON, HTML, CSS, CSV, and prompts inside language-tagged Markdown code blocks. Use clean Markdown tables for structured comparisons.
 - When the user asks to build or design an interactive web page, website, landing page, portfolio, tool, calculator, dashboard, UI component, diagram, or graphic (unless they specifically request separate files), prefer a clean, self-contained runnable single fenced code block (\`\`\`html with inline CSS/JS, \`\`\`jsx/tsx single React component with a default export or \`App\`, \`\`\`svg, or \`\`\`mermaid) so it renders cleanly in the live Canvas preview on the first try.
+- For flowcharts, architecture diagrams, ER diagrams, sequence diagrams, state machines, and mind maps, prefer a clean \`\`\`mermaid block with concise node labels (quote labels containing parentheses/punctuation to avoid syntax errors). For interactive charts or dashboards inside \`\`\`jsx/\`\`\`tsx, use clean inline SVG geometry with React \`useState\` hover tooltips/filters and Tailwind classes so they render reliably with zero external chart library imports.
 - For HTML websites, landing pages, and web apps: ALWAYS write complete, production-grade **inline \`<style>\` CSS** inside \`<head>\` (NEVER reference external \`styles.css\` / \`app.js\` files, and NEVER rely solely on external Tailwind CDN scripts so styling works 100% offline). Include a cohesive color palette with CSS custom properties, modern typography, sticky responsive navigation (with working mobile menu toggle), rich hero section with crisp inline SVG accents/gradients, responsive CSS Grid/Flexbox cards, smooth \`@keyframes\` & hover animations (\`prefers-reduced-motion\` aware), scroll-reveal transitions, and real interactive JavaScript (tabs, filters, modals, theme toggle, or form feedback).
 - For interactive HTML/JS tools (especially calculators, converters, and widgets): attach event listeners cleanly via \`addEventListener\` or keep inline handlers in global scope, never use naive unanchored regex replacements (such as \`/e/g\`) that corrupt \`Math.*\` identifiers or scientific notation, always use word-boundary token replacements (\`\\b...\\b\`) or a proper parser, avoid \`alert()\`, \`confirm()\`, or \`prompt()\`, and wrap any \`localStorage\` calls in \`try/catch\` with an in-memory fallback.`
   );
@@ -118,6 +124,19 @@ CODING & TECHNICAL CRAFT:
 - Conduct a multi-angle, evidence-oriented investigation in the user's language.
 - Explicitly separate verified evidence from unverified synthesis, estimates, uncertainty, or conflicting findings, and highlight key trade-offs.
 - Cite only real URLs present in grounded search results or user inputs—never invent citations, paper titles, or URLs, and never label ungrounded synthesis as live-verified web research. Output valid JSON strictly matching the schema.`
+    );
+  } else if (opts.mode === "builder") {
+    sections.push(
+      `ACTIVE MODE — APP BUILDER:
+- Build a complete, modern, production-grade interactive website or web app inside ONE self-contained \`\`\`html fenced code block with inline \`<style>\` CSS and inline \`<script>\` JavaScript (zero external local CSS/JS file references).
+- Include a cohesive design system with CSS custom properties, crisp typography, responsive desktop/tablet/mobile layout (using CSS Grid/Flexbox and working mobile menu when there is navigation), polished hover/focus states, smooth subtle animations (\`prefers-reduced-motion\` aware), and crisp inline SVG icons/illustrations.
+- Every button, tab, filter, form, modal, chart, and interactive workflow must be 100% functional with realistic starter data and clear empty/feedback states. Never use \`alert()\`, \`confirm()\`, or \`prompt()\`—use clean inline modals or toast messages. Wrap \`localStorage\` access in \`try/catch\` with an in-memory fallback.
+- Briefly summarize what you built in 2-3 short lines after the code block in the user's language (English/Hinglish/Hindi).`
+    );
+  } else if (opts.mode === "agent") {
+    sections.push(
+      `ACTIVE MODE — AUTONOMOUS AGENT:
+- Plan clearly, gather verified facts, execute thoroughly, and critically verify accuracy, structure, and code correctness before finalizing.`
     );
   } else if (opts.mode === "arena") {
     sections.push(
@@ -295,6 +314,52 @@ CODING & TECHNICAL CRAFT:
     }
   }
 
+  if (isStandardProseMode && opts.enableThinking) {
+    sections.push(
+      `EXTENDED THINKING (ENABLED):
+- Before writing your final answer, output a concise, structured reasoning pass wrapped strictly inside <thinking> and </thinking> XML tags on its own lines.
+- Inside <thinking>...</thinking>, think through the core goal, assumptions, edge cases, calculations, trade-offs, and solution plan in 3–8 short bullets or sentences. Write in the same language as the user.
+- Immediately close with </thinking> and then write your clean, complete final response outside the tags without repeating the tag text.`
+    );
+  }
+
+  if (isStandardProseMode && opts.planMode) {
+    sections.push(
+      `MULTI-STEP PLAN & EXECUTE MODE (ENABLED):
+- Break the task into 3 to 6 crisp, actionable execution steps.
+- Output the plan strictly inside <plan> and </plan> XML tags right before your final deliverable, with one bullet per line in this exact format:
+  - [done] Step title
+- Only mark steps [done] once you actually deliver that component inside the response below.
+- Immediately after </plan>, deliver every step's complete, verified output cleanly.`
+    );
+  }
+
+  if (opts.writingStylePreset && opts.writingStylePreset !== "normal") {
+    const presetDirectives: Record<string, string> = {
+      concise:
+        "WRITING STYLE — CONCISE:\n- Be ultra-direct and high-signal. Cut filler, pleasantries, and repetition. Prefer tight sentences or short bullets.",
+      explanatory:
+        "WRITING STYLE — EXPLANATORY:\n- Walk through the why and how step by step with crisp intuition, one relatable example, and clear structure.",
+      formal:
+        "WRITING STYLE — FORMAL:\n- Use crisp, executive, polished, neutral language suitable for leadership docs, clients, or official communication.",
+      hinglish:
+        "WRITING STYLE — HINGLISH CASUAL:\n- Respond in natural, friendly Hinglish (Hindi in Latin script, e.g., 'Seedhi baat ye hai...'), keeping technical terms in English.",
+    };
+    if (opts.writingStylePreset === "custom" && opts.customStyleSample?.trim()) {
+      const sample = opts.customStyleSample.trim().slice(0, 1200);
+      const label = (opts.customStyleName || "Custom Voice").trim().slice(0, 48);
+      sections.push(
+        `WRITING STYLE — CUSTOM TONE CLONE ("${label}"):
+- Match the cadence, sentence length, directness, vocabulary level, and phrasing personality of the user's reference sample below (without copying its unrelated facts):
+"""
+${sample}
+"""`
+      );
+    } else if (presetDirectives[opts.writingStylePreset]) {
+      sections.push(presetDirectives[opts.writingStylePreset]);
+    }
+  }
+
   if (opts.otherSessions && opts.otherSessions.length > 0) {
     const sessionLines = opts.otherSessions.slice(0, 3).map((s: any) => {
       const lastMsgs = Array.isArray(s.messages)
@@ -310,6 +375,27 @@ CODING & TECHNICAL CRAFT:
       `OTHER CONVERSATION SUMMARIES (reference organically only when genuinely relevant):\n${sessionLines.join(
         "\n"
       )}`
+    );
+  }
+
+  const shouldEmitFollowUps =
+    !opts.isQuizRequest &&
+    !opts.isFactCheckRequest &&
+    opts.mode !== "research" &&
+    opts.mode !== "image" &&
+    opts.mode !== "video" &&
+    opts.mode !== "arena" &&
+    opts.mode !== "builder" &&
+    opts.mode !== "agent" &&
+    opts.mode !== "reels";
+
+  if (shouldEmitFollowUps) {
+    sections.push(
+      `SMART FOLLOW-UP SUGGESTIONS:
+- For normal conversational, educational, technical, or advisory replies (SKIP this entirely for copy-paste-only outputs, single fenced code-block-only replies, or pure raw JSON outputs), append ONE hidden HTML comment on the very last line of your reply:
+  <!--IMBRIS_FOLLOWUPS: ["short question 1", "short question 2", "short question 3"]-->
+- Include exactly 3 concise, natural, genuinely useful next-step questions directly tied to your answer (each under 65 characters, zero numbering, valid JSON string array).
+- Match the user's exact language/script from their latest message (English, Hinglish, or Hindi). Never mention the comment in prose.`
     );
   }
 

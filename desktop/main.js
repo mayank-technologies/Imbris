@@ -138,7 +138,7 @@ function buildOfflineHtml() {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Imbris Intelligence</title>
+<title>Imbris</title>
 <style>
   body {
     margin: 0;
@@ -171,7 +171,7 @@ function buildOfflineHtml() {
 <body>
   <div class="card">
     <h1>Unable to connect to Imbris</h1>
-    <p>Check your internet connection and click Retry to reload your Imbris Intelligence workspace.</p>
+    <p>Check your internet connection and click Retry to reload your Imbris workspace.</p>
     <button onclick="window.location.href='${IMBRIS_URL}'">Retry</button>
   </div>
 </body>
@@ -234,7 +234,7 @@ function createMainWindow() {
     minWidth: 880,
     minHeight: 580,
     show: false,
-    title: "Imbris Intelligence",
+    title: "Imbris",
     backgroundColor: "#0C1222",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "assets", "icon.ico"),

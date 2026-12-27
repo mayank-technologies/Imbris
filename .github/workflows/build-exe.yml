@@ -121,9 +121,9 @@ jobs:
           NOTES_FILE="$(mktemp "${RUNNER_TEMP}/win-release-notes-XXXXXX.md")"
 
           printf '%s\n' \
-            "Automated Windows Desktop (.exe) build of Imbris Intelligence by GitHub Actions." \
+            "Automated Windows Desktop (.exe) build of Imbris by GitHub Actions." \
             "" \
-            "- **Setup Installer**: Installs Imbris Intelligence with Start Menu, Desktop shortcut, and \`imbris://\` login support" \
+            "- **Setup Installer**: Installs Imbris with Start Menu, Desktop shortcut, and \`imbris://\` login support" \
             "- **Portable EXE**: Standalone Windows executable that runs directly without installation" \
             "- **Workflow Run Number**: ${GITHUB_RUN_NUMBER}" \
             "- **Source Commit SHA**: \`${GITHUB_SHA}\`" \

@@ -9,13 +9,12 @@ import {
   X,
   Zap,
   Search,
-  BookOpen,
   FileText,
-  Image as ImageIcon,
   Palette,
   Brain,
   Globe,
   Star,
+  Share2,
   MessageSquare,
   Smile,
   Camera,
@@ -310,57 +309,42 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
 
   const premiumFeatures = [
     {
+      icon: <Share2 className="w-5 h-5 text-[#C96A3D]" />,
+      title: "Share Chat & Collaboration",
+      desc: "Share conversations via secure links or access codes and collaborate with others in real time.",
+      isExclusive: true,
+      badge: "Live Exclusive",
+    },
+    {
       icon: <Zap className="w-5 h-5 text-amber-500" />,
-      title: "Faster AI Responses",
-      desc: "Get significantly faster response speeds across all query engines."
+      title: "Faster Priority AI",
+      desc: "Get priority queueing and faster response speeds across Chat, Study Coach, and Reel Studio.",
+      badge: "Coming Soon",
     },
     {
       icon: <Search className="w-5 h-5 text-rose-500" />,
       title: "Unlimited Deep Research",
-      desc: "Research without limits using our ultra-advanced recursive AI reasoning model."
-    },
-    {
-      icon: <BookOpen className="w-5 h-5 text-emerald-500" />,
-      title: "Advanced Study Mode",
-      desc: "Smarter learning modules, personalized revision paths and rich practice exam prep."
+      desc: "Run extended multi-step recursive research sessions without daily limits.",
+      badge: "Coming Soon",
     },
     {
       icon: <FileText className="w-5 h-5 text-indigo-500" />,
-      title: "Higher Document Limits",
-      desc: "Upload larger documents, PDFs, spreadsheet directories for instant comprehensive AI analysis."
-    },
-    {
-      icon: <ImageIcon className="w-5 h-5 text-pink-500" />,
-      title: "Enhanced Image Understanding",
-      desc: "Analyze high-resolution screenshots, intricate flowcharts, diagrams, and hand-written formulas."
-    },
-    {
-      icon: <Palette className="w-5 h-5 text-purple-500" />,
-      title: "AI Image Generator",
-      desc: "Generate spectacular production-ready AI images directly from intuitive prompts.",
-      isExclusive: true,
-      badge: "✨ Premium Exclusive",
-      subfeats: [
-        "Photorealistic", "Anime Art", "Cartoon Style", "Cinematic Artwork",
-        "Fantasy Art", "Concept Art", "Character Design", "Logos", "Wallpapers",
-        "Posters", "Product Mockups", "Social Media", "Landscapes", "Portraits", "HD Quality", "Multiple Ratios"
-      ]
-    },
-    {
-      icon: <Brain className="w-5 h-5 text-[#C96A3D]" />,
-      title: "Long-Term Memory",
-      desc: "Imbris remembers your context, unique voice, and preferences across separate conversations."
+      title: "Higher File & Cloud Limits",
+      desc: "Go beyond the 50 MB per-file upload cap with expanded private cloud storage.",
+      badge: "Coming Soon",
     },
     {
       icon: <Globe className="w-5 h-5 text-cyan-500" />,
-      title: "Priority Access",
-      desc: "Instantly lock down access to newly developed high-performance models before public release."
+      title: "Priority Model Access",
+      desc: "Unlock new flagship AI models and higher-capacity reasoning engines before public rollout.",
+      badge: "Coming Soon",
     },
     {
       icon: <Star className="w-5 h-5 text-yellow-500" />,
       title: "Early Access",
-      desc: "Test experimental AI features, custom companion interactions, and beta productivity tools."
-    }
+      desc: "Be first to try upcoming Imbris Companion personas and experimental creator workflows.",
+      badge: "Coming Soon",
+    },
   ];
 
   const companionFeatures = [
@@ -475,22 +459,6 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                       {feat.desc}
                     </p>
                   </div>
-
-                  {feat.subfeats && (
-                    <div className="mt-4 pt-3 border-t border-dashed border-slate-200/60 dark:border-slate-800/60">
-                      <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Supported Categories:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {feat.subfeats.map((sub, sidx) => (
-                          <span
-                            key={sidx}
-                            className="text-[9px] font-semibold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800/80 text-slate-600 dark:text-slate-400 font-mono"
-                          >
-                            • {sub}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -631,7 +599,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                         </div>
                       )}
                       <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
-                        Thank you for joining. We'll notify you as soon as Imbris Premium launches.
+                        Thank you for joining. Your spot is reserved in the queue — Premium features unlock when Premium launches.
                       </p>
                     </>
                   )}

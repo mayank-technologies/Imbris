@@ -71,6 +71,14 @@ export function calculateActiveSpaceChars(docs: SpaceKnowledgeDoc[]): number {
     .reduce((sum, d) => sum + d.content.trim().length, 0);
 }
 
+export function sortSpaceDocsByPriority(docs: SpaceKnowledgeDoc[]): SpaceKnowledgeDoc[] {
+  return [...docs].sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    return 0;
+  });
+}
+
 export function buildSpaceContextPayload(
   space?: ProjectSpace | null
 ): SpaceContextPayload | undefined {
@@ -83,7 +91,10 @@ export function buildSpaceContextPayload(
   let remainingBudget = SPACE_CONTEXT_CHAR_BUDGET;
   const knowledgeDocs: Array<{ title: string; type?: string; content: string }> = [];
 
-  for (const doc of space.knowledgeDocs || []) {
+  // Pinned enabled docs always claim priority inside the context budget
+  const prioritized = sortSpaceDocsByPriority(space.knowledgeDocs || []);
+
+  for (const doc of prioritized) {
     if (!doc.enabled) continue;
     if (remainingBudget <= 0) break;
     const trimmed = (doc.content || "").trim();
@@ -91,7 +102,7 @@ export function buildSpaceContextPayload(
     const chunk = trimmed.slice(0, remainingBudget);
     remainingBudget -= chunk.length;
     knowledgeDocs.push({
-      title: doc.title || "Untitled Note",
+      title: doc.pinned ? `[Pinned] ${doc.title || "Untitled Note"}` : doc.title || "Untitled Note",
       type: doc.type || "note",
       content: chunk,
     });
@@ -105,8 +116,27 @@ export function buildSpaceContextPayload(
   };
 }
 
+export function createSpaceDocFromText(
+  title: string,
+  content: string,
+  type: string = "note",
+  options?: { pinned?: boolean; pageCount?: number }
+): SpaceKnowledgeDoc {
+  const trimmed = content.trim().slice(0, SPACE_CONTEXT_CHAR_BUDGET);
+  return {
+    id: `sdoc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: (title || "Saved Note").trim().slice(0, 120),
+    type,
+    size: formatBytesCompact(new Blob([trimmed]).size),
+    content: trimmed,
+    enabled: true,
+    pinned: options?.pinned ?? false,
+    pageCount: options?.pageCount,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 function extractReadablePdfTextHeuristic(rawBinaryText: string): string {
-  // Extract uncompressed PDF text operator strings inside parentheses: (text) Tj / [(text)] TJ
   const fragments: string[] = [];
   const parenRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|'|")/g;
   let match: RegExpExecArray | null;
@@ -124,6 +154,42 @@ function extractReadablePdfTextHeuristic(rawBinaryText: string): string {
     }
   }
   return fragments.join(" ").replace(/\s+/g, " ").trim();
+}
+
+async function extractPdfTextWithPdfJs(
+  buffer: ArrayBuffer
+): Promise<{ text: string; pageCount: number }> {
+  const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const workerMod = await import("pdfjs-dist/legacy/build/pdf.worker.mjs?url");
+  if (pdfjsLib.GlobalWorkerOptions && workerMod?.default) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+  }
+
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+  const pdf = await loadingTask.promise;
+  const maxPages = Math.min(pdf.numPages, 40);
+  const pages: string[] = [];
+  let charTotal = 0;
+
+  for (let p = 1; p <= maxPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const pageStr = content.items
+      .map((item: any) => (typeof item?.str === "string" ? item.str : ""))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (pageStr) {
+      pages.push(`[Page ${p}]\n${pageStr}`);
+      charTotal += pageStr.length;
+    }
+    if (charTotal >= SPACE_CONTEXT_CHAR_BUDGET) break;
+  }
+
+  return {
+    text: pages.join("\n\n").trim(),
+    pageCount: pdf.numPages,
+  };
 }
 
 const TEXT_EXTENSIONS = new Set([
@@ -161,10 +227,10 @@ export async function readFileAsSpaceDocument(
   file: File
 ): Promise<{ doc?: SpaceKnowledgeDoc; error?: string }> {
   const ext = (file.name.split(".").pop() || "").toLowerCase();
-  const maxFileBytes = 5 * 1024 * 1024;
+  const maxFileBytes = 10 * 1024 * 1024;
   if (file.size > maxFileBytes) {
     return {
-      error: `${file.name} (${formatBytesCompact(file.size)}) exceeds the 5 MB Space document limit.`,
+      error: `${file.name} (${formatBytesCompact(file.size)}) exceeds the 10 MB Space document limit.`,
     };
   }
 
@@ -173,11 +239,20 @@ export async function readFileAsSpaceDocument(
   if (ext === "pdf") {
     try {
       const buffer = await file.arrayBuffer();
-      const latinText = new TextDecoder("latin1").decode(buffer);
-      const extracted = extractReadablePdfTextHeuristic(latinText);
-      if (extracted.length < 40) {
+      let extracted = "";
+      let pageCount: number | undefined;
+      try {
+        const res = await extractPdfTextWithPdfJs(buffer.slice(0));
+        extracted = res.text;
+        pageCount = res.pageCount;
+      } catch {
+        const latinText = new TextDecoder("latin1").decode(buffer);
+        extracted = extractReadablePdfTextHeuristic(latinText);
+      }
+
+      if (extracted.length < 30) {
         return {
-          error: `${file.name} uses compressed or scanned PDF pages. Paste its key text as a Quick Note or upload a .txt / .md export.`,
+          error: `${file.name} appears to be a scanned/image-only PDF. Paste key text as a Quick Note or upload a searchable PDF / .txt / .md file.`,
         };
       }
       return {
@@ -188,6 +263,8 @@ export async function readFileAsSpaceDocument(
           size: formatBytesCompact(file.size),
           content: extracted.slice(0, SPACE_CONTEXT_CHAR_BUDGET),
           enabled: true,
+          pinned: false,
+          pageCount,
           createdAt: nowIso,
         },
       };
@@ -211,6 +288,7 @@ export async function readFileAsSpaceDocument(
           size: formatBytesCompact(file.size),
           content: trimmed.slice(0, SPACE_CONTEXT_CHAR_BUDGET),
           enabled: true,
+          pinned: false,
           createdAt: nowIso,
         },
       };
@@ -220,6 +298,6 @@ export async function readFileAsSpaceDocument(
   }
 
   return {
-    error: `Unsupported format (.${ext || "unknown"}). Upload .txt, .md, .csv, .json, code files, or add a Quick Note.`,
+    error: `Unsupported format (.${ext || "unknown"}). Upload .txt, .md, .csv, .json, code files, PDF, or add a Quick Note.`,
   };
 }

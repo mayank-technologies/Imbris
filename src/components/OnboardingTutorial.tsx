@@ -56,7 +56,7 @@ export function OnboardingTutorial({
   // Define steps
   const steps: TourStep[] = [
     {
-      title: "Welcome to Imbris Intelligence",
+      title: "Welcome to Imbris",
       subtitle: "The next-generation autonomous AI suite",
       description: "Welcome! Imbris is powered by unified reasoning models and adaptive engine pipelines. Let's take a quick 1-minute visual walkthrough to supercharge your experience.",
       align: "center",
@@ -89,7 +89,7 @@ export function OnboardingTutorial({
     {
       title: "You're Fully Certified!",
       subtitle: "Unlock your cognitive booster",
-      description: "That's it! Your Imbris Intelligence companion is primed and ready. We've populated a clean sandbox with safe initial states so you can begin.",
+      description: "That's it! Your Imbris companion is primed and ready. We've populated a clean sandbox with safe initial states so you can begin.",
       align: "center",
       icon: <Sparkles className="w-10 h-10 text-[#C96A3D] animate-spin-slow" />,
     },

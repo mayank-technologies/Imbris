@@ -34,6 +34,8 @@ import {
   ArrowUp,
   ArrowDown,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   ExternalLink,
   FileText,
@@ -48,14 +50,34 @@ import {
   ListCollapse,
   Shapes,
   Wand2,
+  BookmarkPlus,
+  GitFork,
+  ListChecks,
+  CheckCircle2,
+  Loader2,
 } from "lucide-react";
+import {
+  playNeuralVoice,
+  stopNeuralVoice,
+  subscribeNeuralVoice,
+  type NeuralVoicePhase,
+} from "../utils/neuralVoicePlayer";
+import {
+  parseFollowUpsFromContent,
+  stripFollowUpMarker,
+} from "../utils/followUpParser";
+import { AgentRunCard } from "./AgentRunCard";
 import {
   Message,
   GroundingSource,
   NexaEngineId,
   MessageVideoGeneration,
   MessageImageGeneration,
+  StudyPack,
+  StudyGoalProfile,
+  ReelProject,
   LibraryImageItem,
+  PastedSnippet,
 } from "../types";
 import { EngineBadge } from "./EngineBadge";
 import { Logo } from "./Logo";
@@ -64,8 +86,21 @@ import { DeepResearchReport } from "./DeepResearchReport";
 import { QuizGeneratorCenter } from "./QuizGeneratorCenter";
 import { VideoGenerationCard } from "./VideoGenerationCard";
 import { ImageGenerationCard } from "./ImageGenerationCard";
+import { StudyCoachCard } from "./StudyCoachCard";
+import { ReelScriptCard } from "./ReelScriptCard";
+import { PastedSnippetModal } from "./PastedSnippetModal";
+import {
+  SelectionActionPopover,
+  type SelectionQuickAction,
+} from "./SelectionActionPopover";
+import { CompareCards } from "./CompareCards";
+import { parsePlanContent } from "../utils/planParser";
 import { copyToClipboard } from "../utils/storage";
 import { extractTldrAndBody } from "../utils/tldrParser";
+import {
+  formatThoughtDuration,
+  parseThinkingContent,
+} from "../utils/thinkingParser";
 import {
   buildArtifactId,
   extractArtifactTitle,
@@ -73,6 +108,7 @@ import {
   normalizeCanvasLanguage,
   parseMarkdownCodeBlocks,
 } from "../utils/canvasArtifacts";
+import { tokenizeCodeBlock, TOKEN_CLASS_MAP } from "../utils/codeSyntaxHighlighter";
 
 function formatDisplayTime(raw?: string): string {
   if (!raw) return "";
@@ -127,10 +163,25 @@ interface MessageListProps {
     lang: string;
   }) => void;
   onFollowUpClick?: (question: string) => void;
+  showFollowUps?: boolean;
   onUpdateVideoState?: (msgId: string, patch: Partial<MessageVideoGeneration>) => void;
   onUpdateImageState?: (msgId: string, patch: Partial<MessageImageGeneration>) => void;
+  studyGoalProfile?: StudyGoalProfile;
+  onUpdateStudyPack?: (msgId: string, next: StudyPack) => void;
+  onRecordStudyReview?: (cardsDelta?: number) => void;
+  onAskStudyCoach?: (prompt: string) => void;
+  onUpdateReelProject?: (msgId: string, next: ReelProject) => void;
+  onOpenReelInVideoStudio?: (prompt: string) => void;
   libraryImages?: LibraryImageItem[];
   rememberedMsgIds?: Record<string, boolean>;
+  onSwitchBranch?: (msgId: string, branchIndex: number) => void;
+  onSelectionAction?: (action: SelectionQuickAction, selectedText: string, messageId: string) => void;
+  onForkFromMessage?: (msgId: string) => void;
+  onSaveMessageToSpace?: (msg: Message) => void;
+  onChooseCompareOption?: (msgId: string, index: number) => void;
+  voiceSetting?: string;
+  voiceLanguage?: string;
+  voiceSpeed?: number;
 }
 
 export function MessageList({
@@ -149,11 +200,27 @@ export function MessageList({
   isCanvasOpen,
   onOpenCanvas,
   onFollowUpClick,
+  showFollowUps = true,
   onUpdateVideoState,
   onUpdateImageState,
+  studyGoalProfile,
+  onUpdateStudyPack,
+  onRecordStudyReview,
+  onAskStudyCoach,
+  onUpdateReelProject,
+  onOpenReelInVideoStudio,
   libraryImages,
   rememberedMsgIds,
+  onSwitchBranch,
+  onSelectionAction,
+  onForkFromMessage,
+  onSaveMessageToSpace,
+  onChooseCompareOption,
+  voiceSetting,
+  voiceLanguage,
+  voiceSpeed,
 }: MessageListProps) {
+  const messageListRef = React.useRef<HTMLDivElement | null>(null);
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editPromptValue, setEditPromptValue] = useState("");
@@ -163,8 +230,12 @@ export function MessageList({
   const [showMoreActionsId, setShowMoreActionsId] = useState<string | null>(null);
   const [feedbackToastId, setFeedbackToastId] = useState<string | null>(null);
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
+  const [activeSpeechPhase, setActiveSpeechPhase] = useState<NeuralVoicePhase>("idle");
+  const [activeSpeechError, setActiveSpeechError] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
   const [collapsedTldrMap, setCollapsedTldrMap] = useState<Record<string, boolean>>({});
+  const [expandedThinkingMap, setExpandedThinkingMap] = useState<Record<string, boolean>>({});
+  const [viewingSnippet, setViewingSnippet] = useState<PastedSnippet | null>(null);
   const [activeCitation, setActiveCitation] = useState<{
     messageId: string;
     sourceIndex: number;
@@ -228,69 +299,38 @@ export function MessageList({
     }
   }, [feedbackToastId]);
 
-  // Cancel active speech when MessageList unmounts (do not interrupt mid-stream message deltas)
+  // Subscribe to shared neural voice playback & cancel on unmount
   useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
+    const unsub = subscribeNeuralVoice((snap) => {
+      if (snap.speakerId && !snap.speakerId.startsWith("preview:") && snap.speakerId !== "live") {
+        setActiveSpeechId(snap.speakerId);
+        setActiveSpeechPhase(snap.phase);
+        setActiveSpeechError(snap.error);
+      } else {
+        setActiveSpeechId(null);
+        setActiveSpeechPhase("idle");
+        setActiveSpeechError(null);
       }
+    });
+    return () => {
+      unsub();
+      stopNeuralVoice();
     };
   }, []);
 
   const handleToggleSpeech = (msgId: string, content: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) {
-      console.warn("Speech synthesis (TTS) is not supported or accessible on this browser.");
+    if (activeSpeechId === msgId && (activeSpeechPhase === "loading" || activeSpeechPhase === "speaking")) {
+      stopNeuralVoice();
       return;
     }
 
-    if (activeSpeechId === msgId) {
-      window.speechSynthesis.cancel();
-      setActiveSpeechId(null);
-      return;
-    }
-
-    // Cancel currently speaking/queued utterances
-    window.speechSynthesis.cancel();
-
-    // Clean text of markdown characters, blocks etc for flawless natural reading
-    const cleanSpeechText = content
-      .replace(/\[\/?TLDR\]/gi, "")
-      .replace(/\*\*|__/g, "") // Bold
-      .replace(/\*|_/g, "") // Italic
-      .replace(/`{3}[\s\S]*?`{3}/g, "[Code snippet omitted]") // Multi-line code
-      .replace(/`[^`]+`/g, "") // Single-line code
-      .replace(/#+\s+/g, "") // Headers
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1") // Links
-      .replace(/>\s+/g, "") // Blockquotes
-      .replace(/[-*+]\s+/g, "") // List points
-      .replace(/\s+/g, " ") // Extra whitespace
-      .trim();
-
-    if (!cleanSpeechText) return;
-
-    const utterance = new SpeechSynthesisUtterance(cleanSpeechText);
-    const voices = window.speechSynthesis.getVoices();
-    const optimalVoice = voices.find(
-      (v) =>
-        (v.lang.startsWith("en-") && v.name.toLowerCase().includes("natural")) ||
-        (v.lang.startsWith("en-") && v.name.toLowerCase().includes("google")) ||
-        v.lang.startsWith("en-")
-    ) || voices[0];
-
-    if (optimalVoice) {
-      utterance.voice = optimalVoice;
-    }
-
-    utterance.onend = () => {
-      setActiveSpeechId(null);
-    };
-
-    utterance.onerror = () => {
-      setActiveSpeechId(null);
-    };
-
-    setActiveSpeechId(msgId);
-    window.speechSynthesis.speak(utterance);
+    playNeuralVoice({
+      speakerId: msgId,
+      text: content,
+      voiceId: voiceSetting,
+      language: voiceLanguage,
+      speed: voiceSpeed,
+    });
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -323,17 +363,50 @@ export function MessageList({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-4xl mx-auto py-4 select-text" id="nexa-message-list">
+    <div
+      ref={messageListRef}
+      className="flex flex-col gap-6 w-full max-w-4xl mx-auto py-4 select-text"
+      id="nexa-message-list"
+    >
       <AnimatePresence initial={false}>
         {messages.map((msg, idx) => {
           const isModel = msg.role === "assistant";
+          const parsedThinking = isModel
+            ? parseThinkingContent(msg.content || "")
+            : { thinking: "", body: msg.content || "", isThinkingOpen: false };
+          const thinkingText = msg.thinking || parsedThinking.thinking;
+          const isActivelyThinking =
+            isModel &&
+            parsedThinking.isThinkingOpen &&
+            Boolean(isGenerating) &&
+            idx === messages.length - 1;
+          const parsedPlan = isModel
+            ? parsePlanContent(parsedThinking.body)
+            : { steps: [], body: msg.content || "", isPlanOpen: false };
+          const planSteps =
+            msg.planSteps && msg.planSteps.length > 0
+              ? msg.planSteps
+              : parsedPlan.steps;
+          const parsedFollowUps = isModel
+            ? parseFollowUpsFromContent(parsedPlan.body)
+            : { body: msg.content || "", followUps: [] };
+          const displayContent = parsedFollowUps.body;
+          const hasExistingFollowUps =
+            Array.isArray(msg.followUpQuestions) && msg.followUpQuestions.length > 0;
+
           const hasVisibleModelPayload =
-            Boolean(msg.content?.trim()) ||
+            Boolean(displayContent.trim()) ||
+            Boolean(thinkingText.trim()) ||
+            planSteps.length > 0 ||
+            Boolean(msg.compareOptions && msg.compareOptions.length > 0) ||
             Boolean(msg.quiz) ||
             Boolean(msg.factCheck) ||
             Boolean(msg.researchReport) ||
             Boolean(msg.videoGeneration) ||
             Boolean(msg.imageGeneration) ||
+            Boolean(msg.studyPack) ||
+            Boolean(msg.reelProject) ||
+            Boolean(msg.agentRun) ||
             Boolean(msg.attachment) ||
             Boolean(msg.sources && msg.sources.length > 0);
           if (isModel && !hasVisibleModelPayload) {
@@ -341,8 +414,8 @@ export function MessageList({
           }
           const isEditing = editingMsgId === msg.id;
           const parsedTldr = isModel
-            ? extractTldrAndBody(msg.content || "")
-            : { tldrItems: [], body: msg.content || "", isStreamingTldr: false };
+            ? extractTldrAndBody(displayContent)
+            : { tldrItems: [], body: displayContent, isStreamingTldr: false };
 
           return (
             <motion.div
@@ -358,8 +431,8 @@ export function MessageList({
               }}
               className={
                 isModel
-                  ? "flex flex-col gap-2 py-5 border-b border-slate-100/50 dark:border-slate-800/30 transition-all duration-300 relative w-full last:border-b-0 self-start text-left"
-                  : "flex flex-col gap-2 py-3 transition-all duration-300 relative w-full max-w-[92%] md:max-w-[82%] self-end text-left my-1"
+                  ? "imbris-msg-row flex flex-col gap-2 py-5 border-b border-slate-100/50 dark:border-slate-800/30 transition-all duration-300 relative w-full last:border-b-0 self-start text-left"
+                  : "imbris-msg-row flex flex-col gap-2 py-3 transition-all duration-300 relative w-full max-w-[92%] md:max-w-[82%] self-end text-left my-1"
               }
               id={`m-card-${msg.id}`}
             >
@@ -380,7 +453,7 @@ export function MessageList({
                 <div>
                   <h5 className="text-xs font-black text-[#14213D] dark:text-white capitalize leading-tight flex items-center gap-1.5">
                     {isModel ? (
-                      "Imbris Intelligence"
+                      "Imbris"
                     ) : (
                       <>
                         <span>{msg.senderName || userName || "User Account"}</span>
@@ -395,6 +468,20 @@ export function MessageList({
                   <div className="flex items-center flex-wrap gap-1.5 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                     <Clock className="w-3 h-3 shrink-0" />
                     <span>{formatDisplayTime(msg.timestamp)}</span>
+                    {isModel && msg.routingTierUsed && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="capitalize text-slate-500 dark:text-slate-400">
+                          {msg.routingTierUsed}
+                        </span>
+                      </>
+                    )}
+                    {isModel && typeof msg.durationMs === "number" && msg.durationMs > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{(msg.durationMs / 1000).toFixed(1)}s</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -441,7 +528,10 @@ export function MessageList({
               </div>
             ) : isModel ? (
               // Message Text Body Content (Model: standard flow)
-              <div className="space-y-4 text-xs font-normal text-slate-650 dark:text-slate-200 mt-2 text-left leading-relaxed">
+              <div
+                data-imbris-assistant-msg-id={msg.id}
+                className="space-y-4 text-xs font-normal text-slate-650 dark:text-slate-200 mt-2 text-left leading-relaxed"
+              >
                 {/* 1. Attachment preview card */}
                 {msg.attachment && (
                   <div className="inline-flex items-center gap-2.5 p-3.5 bg-slate-100/50 dark:bg-slate-900 border border-slate-150/10 rounded-2xl max-w-xs mb-2">
@@ -475,8 +565,136 @@ export function MessageList({
                   />
                 )}
 
+                {/* 4.2 Autonomous Multi-Step Agent Timeline */}
+                {msg.agentRun && (
+                  <AgentRunCard
+                    agentRun={msg.agentRun}
+                    isLive={
+                      Boolean(isGenerating || isLoading) &&
+                      idx === messages.length - 1 &&
+                      (msg.agentRun.status === "planning" ||
+                        msg.agentRun.status === "running" ||
+                        msg.agentRun.status === "verifying" ||
+                        msg.agentRun.status === "repairing")
+                    }
+                  />
+                )}
+
+                {/* 4.5 Extended Thinking Accordion (Claude-style) */}
+                {thinkingText.trim().length > 0 && (() => {
+                  const userChoice = expandedThinkingMap[msg.id];
+                  const isOpen = userChoice !== undefined ? userChoice : isActivelyThinking;
+                  const label = isActivelyThinking
+                    ? "Thinking..."
+                    : formatThoughtDuration(msg.thinkingDurationMs);
+                  return (
+                    <div
+                      id={`thinking-accordion-${msg.id}`}
+                      className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.03] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedThinkingMap((prev) => ({
+                            ...prev,
+                            [msg.id]: !isOpen,
+                          }))
+                        }
+                        aria-expanded={isOpen}
+                        className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-left text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.04] transition-colors cursor-pointer select-none"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <Brain
+                            className={`w-3.5 h-3.5 text-[#C96A3D] shrink-0 ${
+                              isActivelyThinking ? "animate-pulse" : ""
+                            }`}
+                          />
+                          <span className="tabular-nums truncate">{label}</span>
+                        </span>
+                        {isOpen ? (
+                          <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+                      {isOpen && (
+                        <div className="px-3.5 pb-3 pt-2 border-t border-slate-200/70 dark:border-white/[0.06] text-[12px] leading-relaxed text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words font-normal">
+                          {thinkingText}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 4.5 Execution Plan Checklist Card */}
+                {planSteps.length > 0 && (() => {
+                  const doneCount = planSteps.filter((s) => s.status === "done").length;
+                  return (
+                    <div
+                      id={`plan-card-${msg.id}`}
+                      className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-200/70 dark:border-white/[0.06]">
+                        <span className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200">
+                          <ListChecks className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                          <span>Execution Plan</span>
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          {doneCount} / {planSteps.length}
+                        </span>
+                      </div>
+                      <ul className="px-3.5 py-2.5 space-y-1.5">
+                        {planSteps.map((step) => {
+                          const isDone = step.status === "done";
+                          const isActive = step.status === "active";
+                          return (
+                            <li
+                              key={step.id}
+                              className={`flex items-start gap-2 text-[12px] leading-snug ${
+                                isDone
+                                  ? "text-slate-600 dark:text-slate-300"
+                                  : isActive
+                                  ? "text-slate-900 dark:text-white font-medium"
+                                  : "text-slate-400 dark:text-slate-500"
+                              }`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                              ) : isActive ? (
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#C96A3D] animate-pulse shrink-0 mt-1 ml-0.5 mr-0.5" />
+                              ) : (
+                                <span className="w-2.5 h-2.5 rounded-full border border-slate-300 dark:border-slate-600 shrink-0 mt-1 ml-0.5 mr-0.5" />
+                              )}
+                              <span>{step.title}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })()}
+
+                {/* 4.75 Side-by-Side Compare Cards */}
+                {msg.compareOptions && msg.compareOptions.length > 0 && msg.selectedCompareIndex === undefined && (
+                  <CompareCards
+                    options={msg.compareOptions}
+                    selectedIndex={msg.selectedCompareIndex}
+                    onChoose={(optIdx) => onChooseCompareOption?.(msg.id, optIdx)}
+                    renderMarkdown={(md) => (
+                      <div className="prose prose-sm max-w-none dark:prose-invert">
+                        {parseCustomMarkdown(md, {
+                          messageId: msg.id,
+                          activeCanvasArtifactId,
+                          isCanvasOpen,
+                          onOpenCanvas,
+                        })}
+                      </div>
+                    )}
+                  />
+                )}
+
                 {/* 5. Custom parsed text body (with Auto TL;DR strip & interactive inline citations) */}
-                {!msg.quiz && !msg.factCheck && !msg.researchReport && (
+                {!msg.quiz && !msg.factCheck && !msg.researchReport && !(msg.compareOptions && msg.compareOptions.length > 0 && msg.selectedCompareIndex === undefined) && (
                   <div className="space-y-3">
                     {parsedTldr.tldrItems.length > 0 && (
                       <div
@@ -589,6 +807,30 @@ export function MessageList({
                   />
                 )}
 
+                {/* 5.7 Daily AI Study & Exam Coach Card */}
+                {msg.studyPack && (
+                  <div className="mt-3">
+                    <StudyCoachCard
+                      pack={msg.studyPack}
+                      goalProfile={studyGoalProfile}
+                      onUpdatePack={(next) => onUpdateStudyPack?.(msg.id, next)}
+                      onRecordReview={onRecordStudyReview}
+                      onAskCoach={onAskStudyCoach}
+                    />
+                  </div>
+                )}
+
+                {/* 5.8 Reel & Video Script Editor Studio Card */}
+                {msg.reelProject && (
+                  <div className="mt-3">
+                    <ReelScriptCard
+                      project={msg.reelProject}
+                      onUpdateProject={(next) => onUpdateReelProject?.(msg.id, next)}
+                      onOpenInVideoStudio={onOpenReelInVideoStudio}
+                    />
+                  </div>
+                )}
+
                 {/* 6. Interactive Canvas Quick-Launch Bar for messages containing previewable artifacts */}
                 {!msg.quiz &&
                   !msg.factCheck &&
@@ -699,6 +941,33 @@ export function MessageList({
                         )}
                       </div>
                     )
+                  )}
+
+                  {/* Long-Paste Auto Cards (PASTED) */}
+                  {msg.pastedSnippets && msg.pastedSnippets.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {msg.pastedSnippets.map((snippet) => (
+                        <button
+                          key={snippet.id}
+                          type="button"
+                          onClick={() => setViewingSnippet(snippet)}
+                          className="group flex flex-col justify-between gap-1.5 w-[178px] min-h-[76px] p-3 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11192e] hover:border-[#C96A3D]/60 transition-colors text-left cursor-pointer shadow-2xs"
+                          title="Click to inspect pasted text"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11.5px] font-medium text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug break-words">
+                              {snippet.title}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono text-slate-400 dark:text-slate-400 tabular-nums">
+                            <span className="font-semibold tracking-wide text-slate-600 dark:text-slate-300">
+                              PASTED
+                            </span>
+                            <span>{snippet.lines} lines</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   )}
 
                   <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
@@ -920,6 +1189,7 @@ export function MessageList({
 
             {/* Perplexity-Style Related Follow-Up Questions */}
             {isModel &&
+              showFollowUps &&
               onFollowUpClick &&
               idx === messages.length - 1 &&
               !isLoading &&
@@ -952,11 +1222,12 @@ export function MessageList({
 
             {/* Quick Actions Row */}
             {isModel ? (
+              <>
               <div className="flex flex-wrap items-center justify-between gap-y-2 gap-x-3 border-t border-slate-150/10 dark:border-slate-805/35 pt-3 mt-4 text-slate-400 select-none text-[11px]">
                 {/* NEXA MESSAGE ACTIONS (Copy, Audio, Feedback & More) */}
                 <div className="flex items-center gap-3.5">
                   <button
-                    onClick={() => handleCopy(msg.id, parsedTldr.body || msg.content)}
+                    onClick={() => handleCopy(msg.id, stripFollowUpMarker(parsedTldr.body || msg.content))}
                     className="flex items-center hover:text-[#C96A3D] cursor-pointer"
                     title="Copy to Clipboard"
                   >
@@ -964,13 +1235,32 @@ export function MessageList({
                   </button>
 
                   <button
-                    onClick={() => handleToggleSpeech(msg.id, msg.content)}
-                    className={`flex items-center hover:text-[#C96A3D] cursor-pointer transition-all ${
-                      activeSpeechId === msg.id ? "text-[#C96A3D]" : ""
+                    onClick={() => handleToggleSpeech(msg.id, stripFollowUpMarker(msg.content))}
+                    className={`flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-all ${
+                      activeSpeechId === msg.id
+                        ? activeSpeechPhase === "error"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-[#C96A3D]"
+                        : ""
                     }`}
-                    title={activeSpeechId === msg.id ? "Stop voice playback" : "Read response aloud"}
+                    title={
+                      activeSpeechId === msg.id
+                        ? activeSpeechPhase === "loading"
+                          ? "Preparing natural voice..."
+                          : activeSpeechPhase === "error"
+                          ? activeSpeechError || "Voice failed — tap to retry"
+                          : "Stop voice playback"
+                        : "Read response aloud"
+                    }
                   >
-                    {activeSpeechId === msg.id ? (
+                    {activeSpeechId === msg.id && activeSpeechPhase === "loading" ? (
+                      <Loader2 className="w-3.5 h-3.5 text-[#C96A3D] animate-spin" />
+                    ) : activeSpeechId === msg.id && activeSpeechPhase === "error" ? (
+                      <>
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span className="text-[11px] font-medium">Retry</span>
+                      </>
+                    ) : activeSpeechId === msg.id ? (
                       <VolumeX className="w-3.5 h-3.5 text-[#C96A3D] animate-pulse" />
                     ) : (
                       <Volume2 className="w-3.5 h-3.5" />
@@ -1100,19 +1390,190 @@ export function MessageList({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 10 }}
                             transition={{ duration: 0.15, ease: "easeOut" }}
-                            className="absolute bottom-7 left-0 z-50 min-w-[148px] flex flex-col gap-1 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl text-left"
+                            className="absolute bottom-7 left-0 z-50 min-w-[196px] max-h-[65vh] overflow-y-auto scrollbar-thin flex flex-col gap-0.5 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl text-left text-[12px]"
                             id={`more-actions-menu-${msg.id}`}
                           >
+                            {/* Group 1: Answer tools */}
+                            {!(isGenerating && idx === messages.length - 1) &&
+                              !isLoading &&
+                              msg.content &&
+                              msg.content.trim().length > 0 &&
+                              parsedTldr.tldrItems.length === 0 &&
+                              msg.content.trim().length > 140 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onAction("tldr", msg.id);
+                                    setShowMoreActionsId(null);
+                                  }}
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  title="Generate concise 3-bullet TL;DR summary"
+                                >
+                                  <ListCollapse className="w-3.5 h-3.5 shrink-0" />
+                                  <span>TL;DR</span>
+                                </button>
+                              )}
+
+                            {!(isGenerating && idx === messages.length - 1) &&
+                              !isLoading &&
+                              msg.content &&
+                              msg.content.trim().length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onAction("simplify", msg.id);
+                                    setShowMoreActionsId(null);
+                                  }}
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  title="Simplify this answer into plain, easy language"
+                                >
+                                  <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Simplify</span>
+                                </button>
+                              )}
+
                             <button
                               type="button"
                               onClick={() => {
                                 onAction("deepdive", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
-                              <Sparkles className="w-3.5 h-3.5" />
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
                               <span>Deep Dive</span>
+                            </button>
+
+                            {!(isGenerating && idx === messages.length - 1) &&
+                              !isLoading &&
+                              msg.content &&
+                              msg.content.trim().length > 40 &&
+                              !msg.imageGeneration &&
+                              !msg.videoGeneration &&
+                              !msg.studyPack &&
+                              !msg.reelProject && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onAction("visualize", msg.id);
+                                    setShowMoreActionsId(null);
+                                  }}
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  title="Turn this answer or table into a visual diagram/chart"
+                                >
+                                  <Shapes className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Visualize</span>
+                                </button>
+                              )}
+
+                            {!(isGenerating && idx === messages.length - 1) &&
+                              !isLoading &&
+                              msg.content &&
+                              msg.content.trim().length > 0 &&
+                              onOpenCanvas &&
+                              !msg.quiz &&
+                              !msg.factCheck &&
+                              !msg.researchReport && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const blocks = parseMarkdownCodeBlocks(msg.content).filter(
+                                      (b) => b.language !== null && b.code.trim().length > 0
+                                    );
+                                    if (blocks.length > 0) {
+                                      const latest = blocks[blocks.length - 1];
+                                      onOpenCanvas({
+                                        messageId: msg.id,
+                                        blockIndex: latest.blockIndex,
+                                        code: latest.code,
+                                        lang: latest.rawLanguage || latest.language!,
+                                      });
+                                    } else {
+                                      onAction("canvas_msg", msg.id);
+                                    }
+                                    setShowMoreActionsId(null);
+                                  }}
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  title="Open and edit this answer in Canvas"
+                                >
+                                  <PanelRightOpen className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Open in Canvas</span>
+                                </button>
+                              )}
+
+                            {/* Group 2: Save & branch */}
+                            {!(isGenerating && idx === messages.length - 1) &&
+                              !isLoading &&
+                              msg.content &&
+                              msg.content.trim().length > 0 && (
+                                <>
+                                  <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onAction("remember", msg.id);
+                                      setShowMoreActionsId(null);
+                                    }}
+                                    className={`flex items-center gap-2.5 px-2.5 py-1.5 w-full rounded-xl cursor-pointer text-left font-medium transition-colors whitespace-nowrap ${
+                                      rememberedMsgIds?.[msg.id]
+                                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                        : "hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D]"
+                                    }`}
+                                    title="Save key takeaway to persistent Cross-Chat Memory"
+                                  >
+                                    {rememberedMsgIds?.[msg.id] ? (
+                                      <Check className="w-3.5 h-3.5 shrink-0" />
+                                    ) : (
+                                      <Brain className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>{rememberedMsgIds?.[msg.id] ? "Saved" : "Remember"}</span>
+                                  </button>
+
+                                  {onSaveMessageToSpace && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onSaveMessageToSpace(msg);
+                                        setShowMoreActionsId(null);
+                                      }}
+                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                      title="Save this answer as a reference doc in a Project Space"
+                                    >
+                                      <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Save to Space</span>
+                                    </button>
+                                  )}
+
+                                  {onForkFromMessage && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onForkFromMessage(msg.id);
+                                        setShowMoreActionsId(null);
+                                      }}
+                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                      title="Fork a new chat starting from this message"
+                                    >
+                                      <GitFork className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Fork</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+
+                            {/* Group 3: Reply options */}
+                            <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowTranslatorId(showTranslatorId === msg.id ? null : msg.id);
+                                setShowMoreActionsId(null);
+                              }}
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl cursor-pointer text-left font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap"
+                            >
+                              <Globe2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Translate</span>
                             </button>
 
                             <button
@@ -1121,22 +1582,10 @@ export function MessageList({
                                 onAction("share", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
-                              <Share2 className="w-3.5 h-3.5" />
+                              <Share2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Share</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowTranslatorId(showTranslatorId === msg.id ? null : msg.id);
-                                setShowMoreActionsId(null);
-                              }}
-                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl cursor-pointer text-left font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors"
-                            >
-                              <Globe2 className="w-3.5 h-3.5" />
-                              <span>Translate</span>
                             </button>
 
                             <button
@@ -1145,9 +1594,9 @@ export function MessageList({
                                 onAction("regenerate", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
-                              <RefreshCw className="w-3.5 h-3.5" />
+                              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                               <span>Regenerate</span>
                             </button>
 
@@ -1158,21 +1607,24 @@ export function MessageList({
                                   onToggleFocusMode();
                                   setShowMoreActionsId(null);
                                 }}
-                                className="flex items-center gap-2 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors"
+                                className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                               >
                                 {isFocusMode ? (
                                   <>
-                                    <Minimize2 className="w-3.5 h-3.5 text-[#C96A3D]" />
+                                    <Minimize2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                                     <span>Exit Focus</span>
                                   </>
                                 ) : (
                                   <>
-                                    <Maximize2 className="w-3.5 h-3.5 text-slate-500" />
+                                    <Maximize2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                     <span>Focus Mode</span>
                                   </>
                                 )}
                               </button>
                             )}
+
+                            {/* Group 4: Destructive */}
+                            <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
 
                             <button
                               type="button"
@@ -1185,13 +1637,13 @@ export function MessageList({
                                   setConfirmDeleteMsgId(msg.id);
                                 }
                               }}
-                              className={`flex items-center gap-2 px-2.5 py-1.5 w-full rounded-xl cursor-pointer text-left font-medium transition-colors whitespace-nowrap ${
+                              className={`flex items-center gap-2.5 px-2.5 py-1.5 w-full rounded-xl cursor-pointer text-left font-medium transition-colors whitespace-nowrap ${
                                 confirmDeleteMsgId === msg.id
                                   ? "bg-rose-600 text-white hover:bg-rose-700"
                                   : "hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:text-rose-700"
                               }`}
                             >
-                              <Trash2 className={`w-3.5 h-3.5 ${confirmDeleteMsgId === msg.id ? "text-white" : "text-rose-500"}`} />
+                              <Trash2 className={`w-3.5 h-3.5 shrink-0 ${confirmDeleteMsgId === msg.id ? "text-white" : "text-rose-500"}`} />
                               <span>{confirmDeleteMsgId === msg.id ? "Confirm Remove?" : "Remove"}</span>
                             </button>
                           </motion.div>
@@ -1200,98 +1652,74 @@ export function MessageList({
                     </AnimatePresence>
                   </div>
                 </div>
-
-                {/* One-Click Smart Answer Action Buttons */}
-                {!(isGenerating && idx === messages.length - 1) &&
-                  !isLoading &&
-                  msg.content &&
-                  msg.content.trim().length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {parsedTldr.tldrItems.length === 0 && msg.content.trim().length > 140 && (
-                        <button
-                          type="button"
-                          onClick={() => onAction("tldr", msg.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          title="Generate concise 3-bullet TL;DR summary"
-                        >
-                          <ListCollapse className="w-3 h-3" />
-                          <span>TL;DR</span>
-                        </button>
-                      )}
-
-                      {!msg.imageGeneration && !msg.videoGeneration && msg.content.trim().length > 40 && (
-                        <button
-                          type="button"
-                          onClick={() => onAction("visualize", msg.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          title="Turn this answer or table into a visual diagram/chart"
-                        >
-                          <Shapes className="w-3 h-3" />
-                          <span>Visualize</span>
-                        </button>
-                      )}
-
-                      {onOpenCanvas && !msg.quiz && !msg.factCheck && !msg.researchReport && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const blocks = parseMarkdownCodeBlocks(msg.content).filter(
-                              (b) => b.language !== null && b.code.trim().length > 0
-                            );
-                            if (blocks.length > 0) {
-                              const latest = blocks[blocks.length - 1];
-                              onOpenCanvas({
-                                messageId: msg.id,
-                                blockIndex: latest.blockIndex,
-                                code: latest.code,
-                                lang: latest.rawLanguage || latest.language!,
-                              });
-                            } else {
-                              onAction("canvas_msg", msg.id);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          title="Open and edit this answer in Canvas"
-                        >
-                          <PanelRightOpen className="w-3 h-3" />
-                          <span>Canvas</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onAction("remember", msg.id)}
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                          rememberedMsgIds?.[msg.id]
-                            ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold"
-                            : "border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-slate-600 dark:text-slate-300 hover:text-[#C96A3D]"
-                        }`}
-                        title="Save key takeaway to persistent Cross-Chat Memory"
-                      >
-                        {rememberedMsgIds?.[msg.id] ? (
-                          <Check className="w-3 h-3" />
-                        ) : (
-                          <Brain className="w-3 h-3" />
-                        )}
-                        <span>{rememberedMsgIds?.[msg.id] ? "Saved" : "Remember"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onAction("simplify", msg.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        title="Simplify this answer into plain, easy language"
-                      >
-                        <Wand2 className="w-3 h-3" />
-                        <span>Simplify</span>
-                      </button>
-                    </div>
-                  )}
               </div>
+              {showFollowUps &&
+                onFollowUpClick &&
+                idx === messages.length - 1 &&
+                !isLoading &&
+                !isGenerating &&
+                !isEditing &&
+                !hasExistingFollowUps &&
+                parsedFollowUps.followUps.length > 0 && (
+                  <div
+                    className="flex flex-wrap items-center gap-2 mt-3 select-none"
+                    id={`smart-followups-${msg.id}`}
+                    aria-label="Suggested follow-up questions"
+                  >
+                    {parsedFollowUps.followUps.map((promptText, fIdx) => (
+                      <button
+                        key={`${msg.id}-sf-${fIdx}`}
+                        type="button"
+                        onClick={() => onFollowUpClick(promptText)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/45 hover:border-[#C96A3D]/60 hover:bg-white dark:hover:bg-[#131d35] text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer text-left max-w-full focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                      >
+                        <CornerDownRight className="w-3 h-3 shrink-0 opacity-70" />
+                        <span className="leading-snug">{promptText}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+            </>
             ) : (
               // USER MESSAGE ACTIONS (completely outside of user message box/bubble)
               !isEditing && (
                 <div className="flex items-center justify-end gap-3.5 mt-1.5 text-slate-400 select-none text-[10px]">
+                  {msg.branches && msg.branches.length > 1 && onSwitchBranch && (() => {
+                    const totalBranches = msg.branches.length;
+                    const activeIdx = Math.min(
+                      totalBranches - 1,
+                      Math.max(0, msg.activeBranchIndex ?? totalBranches - 1)
+                    );
+                    return (
+                      <div
+                        className="inline-flex items-center gap-0.5 mr-auto px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-600 dark:text-slate-300 font-mono tabular-nums"
+                        id={`branch-switcher-${msg.id}`}
+                        aria-label="Message branch switcher"
+                      >
+                        <button
+                          type="button"
+                          disabled={activeIdx <= 0}
+                          onClick={() => onSwitchBranch(msg.id, activeIdx - 1)}
+                          aria-label="Previous branch"
+                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-3 h-3" />
+                        </button>
+                        <span className="px-1 text-[10.5px] font-semibold">
+                          {activeIdx + 1} / {totalBranches}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={activeIdx >= totalBranches - 1}
+                          onClick={() => onSwitchBranch(msg.id, activeIdx + 1)}
+                          aria-label="Next branch"
+                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })()}
                   <button
                     onClick={() => handleCopy(msg.id, msg.content)}
                     className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/40 font-bold"
@@ -1397,7 +1825,7 @@ export function MessageList({
               </div>
               <div>
                 <h5 className="text-xs font-black text-[#14213D] dark:text-white capitalize leading-tight">
-                  Imbris Intelligence
+                  Imbris
                 </h5>
                 <div className="flex items-center gap-1 mt-0.5 text-[9px] text-slate-400 font-semibold font-mono">
                   <Clock className="w-3 h-3 shrink-0 animate-spin [animation-duration:3s]" />
@@ -1434,6 +1862,16 @@ export function MessageList({
         </motion.div>
       )}
       </AnimatePresence>
+      {onSelectionAction && (
+        <SelectionActionPopover
+          containerRef={messageListRef}
+          onAction={onSelectionAction}
+        />
+      )}
+      <PastedSnippetModal
+        snippet={viewingSnippet}
+        onClose={() => setViewingSnippet(null)}
+      />
     </div>
   );
 }
@@ -1478,9 +1916,15 @@ function InlineCitationBadge({
     source.publisher
   );
   const isVideo = isYouTubeSource(source);
+  const [isHovered, setIsHovered] = useState(false);
+  const visible = isOpen || isHovered;
 
   return (
-    <span className="relative inline-flex items-baseline align-baseline">
+    <span
+      className="relative inline-flex items-baseline align-baseline"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
       <button
         type="button"
         onClick={(e) => {
@@ -1488,9 +1932,9 @@ function InlineCitationBadge({
           onToggle();
         }}
         aria-label={`Citation ${number}: ${website}`}
-        aria-expanded={isOpen}
+        aria-expanded={visible}
         className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 mx-0.5 -translate-y-0.5 text-[10px] font-mono tabular-nums font-semibold leading-none rounded transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
-          isOpen
+          visible
             ? "bg-[#C96A3D] text-white"
             : "bg-slate-200/80 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
         }`}
@@ -1498,18 +1942,20 @@ function InlineCitationBadge({
         {number}
       </button>
 
-      {isOpen && (
+      {visible && (
         <>
-          <span
-            className="fixed inset-0 z-40 bg-transparent cursor-default"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-          />
+          {isOpen && (
+            <span
+              className="fixed inset-0 z-40 bg-transparent cursor-default"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+            />
+          )}
           <span
             onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-full left-0 mb-2 z-50 w-72 max-w-[82vw] p-3 rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-700/80 shadow-xl text-left font-sans not-italic"
+            className="absolute bottom-full left-0 mb-2 z-50 w-76 max-w-[84vw] p-3 rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-700/80 shadow-xl text-left font-sans not-italic"
           >
             <span className="flex items-center justify-between gap-2 mb-1.5">
               <span className="flex items-center gap-1.5 min-w-0">
@@ -1521,20 +1967,31 @@ function InlineCitationBadge({
                 <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
                   {website}
                 </span>
+                <span className="text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                  · Verified
+                </span>
               </span>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close source preview"
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
+              {isOpen && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close source preview"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </span>
 
             <span className="block text-xs font-medium text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug mb-2">
               {source.title || website}
             </span>
+
+            {source.snippet && (
+              <span className="block text-[11px] italic text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#0e1628] border-l-2 border-[#C96A3D] rounded-r-md px-2.5 py-1.5 mb-2 leading-snug line-clamp-3">
+                “{source.snippet}”
+              </span>
+            )}
 
             <span className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
               <a
@@ -1764,6 +2221,11 @@ function CodeBlockContainer({
 }) {
   const [copied, setCopied] = useState(false);
 
+  const highlightedLines = React.useMemo(
+    () => tokenizeCodeBlock(code, lang),
+    [code, lang]
+  );
+
   const handleCopy = () => {
     copyToClipboard(code);
     setCopied(true);
@@ -1771,19 +2233,21 @@ function CodeBlockContainer({
   };
 
   return (
-    <div className="my-4 bg-slate-900 dark:bg-[#0c0f16] text-slate-100 rounded-2xl border border-slate-800 shadow-md font-mono text-[11px] overflow-hidden">
-      {/* Code Header Bar with language identifier, Preview button, and Copy button */}
-      <div className="flex justify-between items-center gap-2 text-[10px] font-bold text-slate-400 bg-slate-950/70 px-4 py-2.5 select-none leading-none border-b border-slate-850">
-        <span className="uppercase tracking-wider text-slate-500 font-mono">{lang || "code"}</span>
+    <div className="my-4 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-[#f8fafc] dark:bg-[#18181b] overflow-hidden font-mono text-[12px] shadow-xs">
+      {/* Minimal IDE Header Bar */}
+      <div className="flex justify-between items-center gap-2 px-4 py-2.5 bg-slate-100/80 dark:bg-[#1f1f23] border-b border-slate-200/80 dark:border-white/[0.06] text-[11px] select-none leading-none">
+        <span className="lowercase tracking-wide font-medium text-slate-500 dark:text-zinc-400 font-mono">
+          {lang || "code"}
+        </span>
         <div className="flex items-center gap-3 shrink-0">
           {onOpenInCanvas && (
             <button
               type="button"
               onClick={onOpenInCanvas}
-              className={`flex items-center gap-1.5 transition-colors cursor-pointer font-bold text-[10px] whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 transition-colors cursor-pointer font-medium text-[11px] whitespace-nowrap shrink-0 ${
                 isActiveInCanvas
                   ? "text-[#C96A3D]"
-                  : "text-slate-300 hover:text-[#C96A3D]"
+                  : "text-slate-600 dark:text-zinc-300 hover:text-[#C96A3D]"
               }`}
               title="Open in Interactive Canvas"
             >
@@ -1793,26 +2257,36 @@ function CodeBlockContainer({
           )}
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1.5 hover:text-white transition-all cursor-pointer font-bold text-[10px] whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer font-medium text-[11px] whitespace-nowrap shrink-0"
             type="button"
+            aria-label="Copy code"
+            title="Copy code"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="text-emerald-500">Copied!</span>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-emerald-600 dark:text-emerald-400">Copied!</span>
               </>
             ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 shrink-0" />
-                <span>Copy Code</span>
-              </>
+              <Copy className="w-3.5 h-3.5 shrink-0" />
             )}
           </button>
         </div>
       </div>
-      {/* Code Body with Horizontal Scrollbar & No Wrapping */}
-      <pre className="p-4.5 m-0 overflow-x-auto whitespace-pre leading-relaxed select-text font-mono text-[11px] scrollbar-thin scrollbar-thumb-slate-800">
-        {code}
+      {/* Syntax-Highlighted Code Body */}
+      <pre className="p-4 m-0 overflow-x-auto whitespace-pre leading-relaxed select-text font-mono text-[12px] scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-zinc-700">
+        <code>
+          {highlightedLines.map((lineSegs, lineIdx) => (
+            <React.Fragment key={lineIdx}>
+              {lineSegs.map((seg, segIdx) => (
+                <span key={segIdx} className={TOKEN_CLASS_MAP[seg.kind]}>
+                  {seg.text}
+                </span>
+              ))}
+              {lineIdx < highlightedLines.length - 1 ? "\n" : null}
+            </React.Fragment>
+          ))}
+        </code>
       </pre>
     </div>
   );

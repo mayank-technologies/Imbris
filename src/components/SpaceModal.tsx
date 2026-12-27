@@ -10,6 +10,8 @@ import {
   StickyNote,
   ChevronDown,
   AlertCircle,
+  Pin,
+  Loader2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChatSession, ProjectSpace, SpaceKnowledgeDoc } from "../types";
@@ -19,6 +21,7 @@ import {
   calculateActiveSpaceChars,
   formatBytesCompact,
   readFileAsSpaceDocument,
+  sortSpaceDocsByPriority,
 } from "../utils/spaceStorage";
 
 interface SpaceModalProps {
@@ -56,6 +59,7 @@ export function SpaceModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isParsingFiles, setIsParsingFiles] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,20 +101,25 @@ export function SpaceModal({
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setUploadError(null);
+    setIsParsingFiles(true);
     const added: SpaceKnowledgeDoc[] = [];
     const errors: string[] = [];
 
-    for (const file of Array.from(files)) {
-      const res = await readFileAsSpaceDocument(file);
-      if (res.doc) {
-        added.push(res.doc);
-      } else if (res.error) {
-        errors.push(res.error);
+    try {
+      for (const file of Array.from(files)) {
+        const res = await readFileAsSpaceDocument(file);
+        if (res.doc) {
+          added.push(res.doc);
+        } else if (res.error) {
+          errors.push(res.error);
+        }
       }
+    } finally {
+      setIsParsingFiles(false);
     }
 
     if (added.length > 0) {
-      setKnowledgeDocs((prev) => [...prev, ...added]);
+      setKnowledgeDocs((prev) => sortSpaceDocsByPriority([...prev, ...added]));
     }
     if (errors.length > 0) {
       setUploadError(errors[0]);
@@ -143,6 +152,14 @@ export function SpaceModal({
   const handleToggleDoc = (docId: string) => {
     setKnowledgeDocs((prev) =>
       prev.map((d) => (d.id === docId ? { ...d, enabled: !d.enabled } : d))
+    );
+  };
+
+  const handleTogglePin = (docId: string) => {
+    setKnowledgeDocs((prev) =>
+      sortSpaceDocsByPriority(
+        prev.map((d) => (d.id === docId ? { ...d, pinned: !d.pinned } : d))
+      )
     );
   };
 
@@ -374,11 +391,16 @@ export function SpaceModal({
                   </button>
 
                   <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C96A3D] hover:bg-[#b55b31] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload File</span>
+                    {isParsingFiles ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isParsingFiles ? "Reading..." : "Upload File"}</span>
                     <input
                       type="file"
                       multiple
+                      disabled={isParsingFiles}
                       accept=".txt,.md,.markdown,.csv,.json,.pdf,.ts,.tsx,.js,.jsx,.py,.html,.css,.sql,.yaml,.yml,.xml,.log"
                       onChange={(e) => {
                         handleFilesSelected(e.target.files);
@@ -546,12 +568,27 @@ export function SpaceModal({
                                     {doc.title}
                                   </div>
                                   <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums truncate">
-                                    {doc.type} · {doc.size} · {doc.content.length.toLocaleString()} chars
+                                    {doc.pinned ? "Pinned · " : ""}
+                                    {doc.type}
+                                    {doc.pageCount ? ` · ${doc.pageCount}p` : ""} · {doc.size} · {doc.content.length.toLocaleString()} chars
                                   </div>
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePin(doc.id)}
+                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                    doc.pinned
+                                      ? "text-[#C96A3D] bg-[#C96A3D]/10 hover:bg-[#C96A3D]/20"
+                                      : "text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                                  }`}
+                                  title={doc.pinned ? "Unpin priority doc" : "Pin to prioritize in context"}
+                                  aria-label={doc.pinned ? `Unpin ${doc.title}` : `Pin ${doc.title}`}
+                                >
+                                  <Pin className="w-3.5 h-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => setExpandedDocId(isExpanded ? null : doc.id)}

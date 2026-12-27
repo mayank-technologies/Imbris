@@ -58,6 +58,7 @@ function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard
   if (
     mode === "research" ||
     mode === "factcheck" ||
+    mode === "agent" ||
     engine === "reasoning" ||
     params.thinkingDepth === "high"
   ) {

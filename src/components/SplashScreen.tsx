@@ -48,7 +48,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           ease: "easeOut",
         }}
       >
-        {/* Centered Imbris Intelligence logo emblem */}
+        {/* Centered Imbris logo emblem */}
         <Logo
           size={140}
           showText={false}

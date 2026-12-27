@@ -21,9 +21,7 @@ import {
   Globe,
   PenTool,
   BookmarkCheck,
-  LogOut,
   Sliders,
-  Settings,
   CheckCircle,
   PencilLine,
   LogIn,
@@ -37,14 +35,12 @@ import {
   Link,
   Archive,
   SquarePen,
-  User,
-  LifeBuoy,
-  Info,
   LayoutGrid,
   Gift,
   FolderKanban,
   Images,
   Image as ImageIcon,
+  Clapperboard,
 } from "lucide-react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import { ChatSession, ProjectSpace, UserProfile } from "../types";
@@ -53,6 +49,8 @@ import { Logo } from "./Logo";
 import { copyToClipboard } from "../utils/storage";
 import { SettingsSectionId } from "./SettingsModal";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { ProfileDropdown } from "./ProfileDropdown";
+import { FEATURE_FLAGS } from "../config/featureFlags";
 
 interface SidebarProps {
   sessions: ChatSession[];
@@ -94,6 +92,7 @@ interface SidebarProps {
   onSelectLibrary?: () => void;
   isLibraryActive?: boolean;
   libraryCount?: number;
+  activeModelLabel?: string;
 }
 
 export function Sidebar({
@@ -131,6 +130,7 @@ export function Sidebar({
   onSelectLibrary,
   isLibraryActive = false,
   libraryCount = 0,
+  activeModelLabel,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -192,24 +192,6 @@ export function Sidebar({
     top: number;
     left: number;
   } | null>(null);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isHelpSubmenuOpen, setIsHelpSubmenuOpen] = useState(false);
-  const [profileMenuPos, setProfileMenuPos] = useState<{
-    left: number;
-    bottom: number;
-    width: number;
-    isCollapsedAnchor: boolean;
-  } | null>(null);
-  const [helpSubmenuPos, setHelpSubmenuPos] = useState<{
-    left: number;
-    bottom: number;
-  } | null>(null);
-  const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const profileMenuRef = useRef<HTMLDivElement | null>(null);
-  const helpSubmenuRef = useRef<HTMLDivElement | null>(null);
-  const helpRowRef = useRef<HTMLButtonElement | null>(null);
-  const helpCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const isPremium = isPremiumUser(user);
   const planLabel = user.isGuest ? "Guest" : isPremium ? "Premium" : "Free";
 
@@ -229,124 +211,9 @@ export function Sidebar({
 
   const hideRailTooltip = () => setRailTooltip(null);
 
-  const closeProfileMenu = () => {
-    setIsProfileMenuOpen(false);
-    setIsHelpSubmenuOpen(false);
-    setHelpSubmenuPos(null);
-  };
-
-  const handleToggleProfileMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    setRailTooltip(null);
-    if (isProfileMenuOpen) {
-      closeProfileMenu();
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (isCollapsed) {
-      const width = Math.min(256, window.innerWidth - 24);
-      const left = Math.max(12, Math.min(rect.right + 10, window.innerWidth - width - 12));
-      const bottom = Math.max(12, window.innerHeight - rect.bottom);
-      setProfileMenuPos({ left, bottom, width, isCollapsedAnchor: true });
-    } else {
-      const width = Math.max(248, Math.min(288, rect.width));
-      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
-      const bottom = Math.max(12, window.innerHeight - rect.top + 8);
-      setProfileMenuPos({ left, bottom, width, isCollapsedAnchor: false });
-    }
-    setIsHelpSubmenuOpen(false);
-    setHelpSubmenuPos(null);
-    setIsProfileMenuOpen(true);
-  };
-
-  const openHelpSubmenu = (allowToggleOnMobile = false) => {
-    if (helpCloseTimerRef.current) {
-      clearTimeout(helpCloseTimerRef.current);
-      helpCloseTimerRef.current = null;
-    }
-    if (window.innerWidth < 768) {
-      setHelpSubmenuPos(null);
-      setIsHelpSubmenuOpen((prev) => (allowToggleOnMobile ? !prev : true));
-      return;
-    }
-    if (profileMenuRef.current && helpRowRef.current) {
-      const menuRect = profileMenuRef.current.getBoundingClientRect();
-      const rowRect = helpRowRef.current.getBoundingClientRect();
-      const submenuWidth = 204;
-      const left =
-        menuRect.right + 6 + submenuWidth <= window.innerWidth - 8
-          ? menuRect.right + 6
-          : Math.max(8, menuRect.left - submenuWidth - 6);
-      const bottom = Math.max(12, window.innerHeight - rowRect.bottom);
-      setHelpSubmenuPos({ left, bottom });
-      setIsHelpSubmenuOpen(true);
-    }
-  };
-
-  const scheduleCloseHelpSubmenu = () => {
-    if (window.innerWidth < 768) return;
-    if (helpCloseTimerRef.current) clearTimeout(helpCloseTimerRef.current);
-    helpCloseTimerRef.current = setTimeout(() => {
-      setIsHelpSubmenuOpen(false);
-    }, 150);
-  };
-
-  const getUserInitials = (name?: string) => {
-    const trimmed = (name || "").trim();
-    if (!trimmed) return "I";
-    const parts = trimmed.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return parts[0][0].toUpperCase();
-  };
-
   useEffect(() => {
     setRailTooltip(null);
-    closeProfileMenu();
   }, [isCollapsed]);
-
-  useEffect(() => {
-    if (!isProfileMenuOpen) return;
-
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as Node;
-      if (
-        profileTriggerRef.current?.contains(target) ||
-        profileMenuRef.current?.contains(target) ||
-        helpSubmenuRef.current?.contains(target)
-      ) {
-        return;
-      }
-      closeProfileMenu();
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (isHelpSubmenuOpen) {
-          setIsHelpSubmenuOpen(false);
-        } else {
-          closeProfileMenu();
-        }
-      }
-    };
-
-    const handleResize = () => {
-      closeProfileMenu();
-    };
-
-    window.addEventListener("mousedown", handlePointerDown, true);
-    window.addEventListener("touchstart", handlePointerDown, true);
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      window.removeEventListener("mousedown", handlePointerDown, true);
-      window.removeEventListener("touchstart", handlePointerDown, true);
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [isProfileMenuOpen, isHelpSubmenuOpen]);
 
   useEffect(() => {
     if (!activeMenu) {
@@ -923,20 +790,54 @@ export function Sidebar({
                       <span className="truncate">MCQ Quiz</span>
                     </button>
 
+                    {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeMode("image");
+                          onCloseMobile?.();
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
+                          activeMode === "image"
+                            ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Code to Image</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
-                        onChangeMode("image");
+                        onChangeMode("coach");
                         onCloseMobile?.();
                       }}
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
-                        activeMode === "image"
+                        activeMode === "coach"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
                           : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
-                      <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Code to Image</span>
+                      <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Study Coach</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeMode("reels");
+                        onCloseMobile?.();
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
+                        activeMode === "reels"
+                          ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <Clapperboard className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Reel Studio</span>
                     </button>
                   </motion.div>
                 )}
@@ -1396,74 +1297,65 @@ export function Sidebar({
                 onTooltipEnter={showRailTooltip}
                 onTooltipLeave={hideRailTooltip}
               />
-              <button
-                ref={profileTriggerRef}
-                type="button"
-                onClick={handleToggleProfileMenu}
-                onMouseEnter={(e) => {
-                  if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
-                }}
-                onMouseLeave={hideRailTooltip}
-                onFocus={(e) => {
-                  if (!isProfileMenuOpen) showRailTooltip(e, "Guest User", "Account menu");
-                }}
-                onBlur={hideRailTooltip}
-                aria-label="Open profile menu"
-                aria-expanded={isProfileMenuOpen}
-                aria-haspopup="menu"
-                className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm cursor-pointer hover:ring-2 hover:ring-[#C96A3D]/50 hover:text-[#C96A3D] transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-              >
-                G
-              </button>
+              <ProfileDropdown
+                user={user}
+                planLabel={planLabel}
+                isPremium={isPremium}
+                activeModelLabel={activeModelLabel}
+                isCollapsed={true}
+                onOpenSettings={onOpenSettings}
+                onOpenPremium={onOpenPremium}
+                onOpenFeedback={onOpenFeedback}
+                onOpenAbout={onOpenAbout}
+                onOpenAuth={onOpenAuth}
+                onLogout={onLogout}
+                onCloseMobile={onCloseMobile}
+                onTooltipEnter={showRailTooltip}
+                onTooltipLeave={hideRailTooltip}
+              />
             </>
           ) : (
             <>
-              <div className="flex items-center justify-between gap-2 w-full">
-                <button
-                  ref={profileTriggerRef}
-                  type="button"
-                  onClick={handleToggleProfileMenu}
-                  aria-expanded={isProfileMenuOpen}
-                  aria-haspopup="menu"
-                  className="flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-slate-100/90 dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                >
-                  <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm">
-                    G
-                  </div>
-                  <div className="text-left min-w-0 flex-1 leading-tight">
-                    <h5 className="font-semibold text-slate-800 dark:text-slate-100 truncate text-[12.5px]">
-                      Guest User
-                    </h5>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
-                      Free
-                    </p>
-                  </div>
-                </button>
+              <ProfileDropdown
+                user={user}
+                planLabel={planLabel}
+                isPremium={isPremium}
+                activeModelLabel={activeModelLabel}
+                isCollapsed={false}
+                onOpenSettings={onOpenSettings}
+                onOpenPremium={onOpenPremium}
+                onOpenFeedback={onOpenFeedback}
+                onOpenAbout={onOpenAbout}
+                onOpenAuth={onOpenAuth}
+                onLogout={onLogout}
+                onCloseMobile={onCloseMobile}
+              />
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onOpenAuth();
                     onCloseMobile?.();
                   }}
-                  className="flex items-center gap-1.5 py-2 px-3 bg-[#14213D] dark:bg-white hover:bg-[#C96A3D] dark:hover:bg-[#C96A3D] text-white dark:text-[#14213D] dark:hover:text-white text-[11px] font-bold rounded-xl shadow-3xs cursor-pointer transition-all active:scale-95 shrink-0"
+                  className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 px-3 bg-[#C96A3D] hover:bg-[#B85E33] text-white text-[12px] font-semibold rounded-xl shadow-xs cursor-pointer transition-all active:scale-[0.98]"
                 >
                   <LogIn className="w-3.5 h-3.5 shrink-0" />
                   <span>Sign In</span>
                 </button>
+                {!isPremium && onOpenPremium && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenPremium();
+                      onCloseMobile?.();
+                    }}
+                    className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12px] font-medium transition-colors cursor-pointer active:scale-[0.98]"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span>Upgrade</span>
+                  </button>
+                )}
               </div>
-              {!isPremium && onOpenPremium && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenPremium();
-                    onCloseMobile?.();
-                  }}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
-                >
-                  <Gift className="w-4 h-4 text-[#C96A3D] shrink-0" />
-                  <span>Upgrade to Premium</span>
-                </button>
-              )}
               <PWAInstallButton variant="sidebar" onInstalled={onCloseMobile} />
             </>
           )}
@@ -1485,75 +1377,39 @@ export function Sidebar({
                 onTooltipEnter={showRailTooltip}
                 onTooltipLeave={hideRailTooltip}
               />
-              <button
-                ref={profileTriggerRef}
-                type="button"
-                id="nexa-sidebar-footer-avatar-btn"
-                onClick={handleToggleProfileMenu}
-                onMouseEnter={(e) => {
-                  if (!isProfileMenuOpen) {
-                    showRailTooltip(e, user.fullName || "Account", planLabel);
-                  }
-                }}
-                onMouseLeave={hideRailTooltip}
-                onFocus={(e) => {
-                  if (!isProfileMenuOpen) {
-                    showRailTooltip(e, user.fullName || "Account", planLabel);
-                  }
-                }}
-                onBlur={hideRailTooltip}
-                aria-label="Open profile menu"
-                aria-expanded={isProfileMenuOpen}
-                aria-haspopup="menu"
-                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 select-none cursor-pointer transition-all hover:ring-2 hover:ring-[#C96A3D]/60 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-              >
-                {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt={user.fullName}
-                    className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
-                  />
-                ) : (
-                  <span className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-                    {getUserInitials(user.fullName)}
-                  </span>
-                )}
-              </button>
+              <ProfileDropdown
+                user={user}
+                planLabel={planLabel}
+                isPremium={isPremium}
+                activeModelLabel={activeModelLabel}
+                isCollapsed={true}
+                onOpenSettings={onOpenSettings}
+                onOpenPremium={onOpenPremium}
+                onOpenFeedback={onOpenFeedback}
+                onOpenAbout={onOpenAbout}
+                onOpenAuth={onOpenAuth}
+                onLogout={onLogout}
+                onCloseMobile={onCloseMobile}
+                onTooltipEnter={showRailTooltip}
+                onTooltipLeave={hideRailTooltip}
+              />
             </>
           ) : (
             <>
-              <button
-                ref={profileTriggerRef}
-                type="button"
-                id="nexa-sidebar-footer-avatar-btn"
-                onClick={handleToggleProfileMenu}
-                aria-expanded={isProfileMenuOpen}
-                aria-haspopup="menu"
-                className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-slate-100/90 dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.fullName}
-                      className="w-9 h-9 rounded-full object-cover shrink-0 select-none border border-slate-200 dark:border-slate-700 shadow-3xs"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm">
-                      {getUserInitials(user.fullName)}
-                    </div>
-                  )}
-                  <div className="text-left min-w-0 flex-1 leading-tight">
-                    <h5 className="font-semibold text-slate-800 dark:text-slate-100 truncate text-[12.5px]">
-                      {user.fullName}
-                    </h5>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {planLabel}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
+              <ProfileDropdown
+                user={user}
+                planLabel={planLabel}
+                isPremium={isPremium}
+                activeModelLabel={activeModelLabel}
+                isCollapsed={false}
+                onOpenSettings={onOpenSettings}
+                onOpenPremium={onOpenPremium}
+                onOpenFeedback={onOpenFeedback}
+                onOpenAbout={onOpenAbout}
+                onOpenAuth={onOpenAuth}
+                onLogout={onLogout}
+                onCloseMobile={onCloseMobile}
+              />
 
               {!isPremium && onOpenPremium && (
                 <button
@@ -1562,7 +1418,7 @@ export function Sidebar({
                     onOpenPremium();
                     onCloseMobile?.();
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
+                  className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
                 >
                   <Gift className="w-4 h-4 text-[#C96A3D] shrink-0" />
                   <span>Upgrade to Premium</span>
@@ -1744,7 +1600,6 @@ export function Sidebar({
         )}
 
       {isCollapsed &&
-        !isProfileMenuOpen &&
         railTooltip &&
         createPortal(
           <div
@@ -1770,267 +1625,6 @@ export function Sidebar({
           document.body
         )}
 
-      {isProfileMenuOpen &&
-        profileMenuPos &&
-        createPortal(
-          <AnimatePresence>
-            <motion.div
-              ref={profileMenuRef}
-              role="menu"
-              aria-label="Account menu"
-              initial={{ opacity: 0, scale: 0.96, y: 6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ duration: 0.14, ease: "easeOut" }}
-              style={{
-                position: "fixed",
-                left: `${profileMenuPos.left}px`,
-                bottom: `${profileMenuPos.bottom}px`,
-                width: `${profileMenuPos.width}px`,
-                zIndex: 99998,
-              }}
-              className="max-h-[calc(100vh-24px)] overflow-y-auto bg-white dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-1.5 text-slate-700 dark:text-slate-200 select-none"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Top Profile Header */}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  closeProfileMenu();
-                  onOpenSettings?.("profile");
-                  onCloseMobile?.();
-                }}
-                className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {user.isGuest ? (
-                    <span className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 flex items-center justify-center font-bold text-xs shrink-0">
-                      G
-                    </span>
-                  ) : user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.fullName}
-                      className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                    />
-                  ) : (
-                    <span className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                      {getUserInitials(user.fullName)}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <p className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
-                      {user.isGuest ? "Guest User" : user.fullName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {planLabel}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
-
-              <div className="my-1.5 border-t border-slate-100 dark:border-slate-700/60" />
-
-              {/* Primary Account & Settings Actions */}
-              <div className="space-y-0.5">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeProfileMenu();
-                    onOpenPremium?.();
-                    onCloseMobile?.();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                >
-                  <Sparkles className="w-4 h-4 text-[#C96A3D] shrink-0" />
-                  <span className="truncate">
-                    {isPremium ? "Imbris Premium" : "Upgrade to Premium"}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeProfileMenu();
-                    onOpenSettings?.("profile");
-                    onCloseMobile?.();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                >
-                  <User className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
-                  <span className="truncate">Profile</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeProfileMenu();
-                    onOpenSettings?.("general");
-                    onCloseMobile?.();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                >
-                  <Settings className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
-                  <span className="truncate">Settings</span>
-                </button>
-              </div>
-
-              <div className="my-1.5 border-t border-slate-100 dark:border-slate-700/60" />
-
-              {/* Help Submenu & Auth Action */}
-              <div className="space-y-0.5">
-                <button
-                  ref={helpRowRef}
-                  type="button"
-                  role="menuitem"
-                  aria-haspopup="menu"
-                  aria-expanded={isHelpSubmenuOpen}
-                  onMouseEnter={() => openHelpSubmenu(false)}
-                  onMouseLeave={scheduleCloseHelpSubmenu}
-                  onClick={() => openHelpSubmenu(true)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
-                    isHelpSubmenuOpen
-                      ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white"
-                      : "text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <LifeBuoy className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
-                    <span className="truncate">Help</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                </button>
-
-                {/* Mobile / Narrow Inline Help Submenu */}
-                {isHelpSubmenuOpen && !helpSubmenuPos && (
-                  <div className="pl-7 pr-1 py-1 space-y-0.5">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeProfileMenu();
-                        onOpenFeedback?.();
-                        onCloseMobile?.();
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer text-left"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                      <span>Feedback</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeProfileMenu();
-                        onOpenAbout?.();
-                        onCloseMobile?.();
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer text-left"
-                    >
-                      <Info className="w-3.5 h-3.5 shrink-0" />
-                      <span>About Imbris</span>
-                    </button>
-                  </div>
-                )}
-
-                {user.isGuest ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      closeProfileMenu();
-                      onOpenAuth();
-                      onCloseMobile?.();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                  >
-                    <LogIn className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Sign in</span>
-                  </button>
-                ) : (
-                  onLogout && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeProfileMenu();
-                        onLogout();
-                        onCloseMobile?.();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Log out</span>
-                    </button>
-                  )
-                )}
-              </div>
-            </motion.div>
-          </AnimatePresence>,
-          document.body
-        )}
-
-      {/* Desktop Help Flyout Submenu */}
-      {isProfileMenuOpen &&
-        isHelpSubmenuOpen &&
-        helpSubmenuPos &&
-        createPortal(
-          <div
-            ref={helpSubmenuRef}
-            role="menu"
-            aria-label="Help submenu"
-            onMouseEnter={() => {
-              if (helpCloseTimerRef.current) {
-                clearTimeout(helpCloseTimerRef.current);
-                helpCloseTimerRef.current = null;
-              }
-            }}
-            onMouseLeave={scheduleCloseHelpSubmenu}
-            style={{
-              position: "fixed",
-              left: `${helpSubmenuPos.left}px`,
-              bottom: `${helpSubmenuPos.bottom}px`,
-              width: "204px",
-              zIndex: 99999,
-            }}
-            className="bg-white dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-1.5 text-slate-700 dark:text-slate-200 select-none space-y-0.5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                closeProfileMenu();
-                onOpenFeedback?.();
-                onCloseMobile?.();
-              }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-            >
-              <MessageSquare className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
-              <span>Feedback</span>
-            </button>
-
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                closeProfileMenu();
-                onOpenAbout?.();
-                onCloseMobile?.();
-              }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
-            >
-              <Info className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
-              <span>About Imbris</span>
-            </button>
-          </div>,
-          document.body
-        )}
     </aside>
   );
 }

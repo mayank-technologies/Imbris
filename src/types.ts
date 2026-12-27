@@ -19,6 +19,7 @@ export interface GroundingSource {
   publisher?: string;
   thumbnailUrl?: string;
   sourceOrigin?: "web_grounding" | "curated_resource";
+  snippet?: string;
 }
 
 export interface FactCheckDetails {
@@ -50,6 +51,19 @@ export interface MCQQuiz {
   topic: string;
   difficulty: "easy" | "medium" | "hard";
   questions: QuizQuestion[];
+}
+
+export interface PastedSnippet {
+  id: string;
+  title: string;
+  content: string;
+  lines: number;
+  chars: number;
+}
+
+export interface MessageBranch {
+  userMessage: Message;
+  suffix: Message[];
 }
 
 export interface Message {
@@ -96,6 +110,87 @@ export interface Message {
   senderEmail?: string;
   videoGeneration?: MessageVideoGeneration;
   imageGeneration?: MessageImageGeneration;
+  studyPack?: StudyPack;
+  reelProject?: ReelProject;
+  thinking?: string;
+  thinkingDurationMs?: number;
+  pastedSnippets?: PastedSnippet[];
+  branches?: MessageBranch[];
+  activeBranchIndex?: number;
+  planSteps?: PlanStep[];
+  compareOptions?: CompareOption[];
+  selectedCompareIndex?: number;
+  routingTierUsed?: "fast" | "balanced" | "deep";
+  writingStyleUsed?: string;
+  agentRun?: AgentRun;
+}
+
+export type AgentStepKind = "plan" | "research" | "analyze" | "build" | "verify" | "repair";
+export type AgentStepStatus = "pending" | "running" | "completed" | "skipped" | "error";
+
+export interface AgentStep {
+  id: string;
+  title: string;
+  kind: AgentStepKind;
+  status: AgentStepStatus;
+  summary?: string;
+  durationMs?: number;
+  sourceCount?: number;
+}
+
+export interface AgentVerification {
+  passed: boolean;
+  checksPassed: string[];
+  issuesFound: string[];
+  repaired: boolean;
+  repairNote?: string;
+}
+
+export interface AgentRun {
+  goal: string;
+  status: "planning" | "running" | "verifying" | "repairing" | "completed" | "stopped" | "error";
+  startedAt: string;
+  durationMs: number;
+  steps: AgentStep[];
+  verification?: AgentVerification;
+}
+
+export type WritingStylePresetId =
+  | "normal"
+  | "concise"
+  | "explanatory"
+  | "formal"
+  | "hinglish"
+  | "custom";
+
+export interface CustomWritingStyle {
+  id: string;
+  name: string;
+  sample: string;
+  updatedAt: string;
+}
+
+export type RoutingProfile = "auto" | "fast" | "balanced" | "deep";
+
+export interface PlanStep {
+  id: string;
+  title: string;
+  status: "done" | "active" | "pending";
+}
+
+export interface CompareOption {
+  id: string;
+  label: string;
+  routingTier: "fast" | "deep";
+  content: string;
+  thinking?: string;
+  thinkingDurationMs?: number;
+  durationMs?: number;
+  modelUsed?: string;
+  providerUsed?: AIProviderName;
+  sources?: GroundingSource[];
+  isLoading?: boolean;
+  isError?: boolean;
 }
 
 export type VideoArchetype =
@@ -629,8 +724,12 @@ export interface LibraryVideoItem {
 export interface MediaLibraryState {
   images: LibraryImageItem[];
   videos: LibraryVideoItem[];
+  studyPacks?: StudyPack[];
+  reelProjects?: ReelProject[];
   deletedImageIds: string[];
   deletedVideoIds: string[];
+  deletedStudyIds?: string[];
+  deletedReelIds?: string[];
 }
 
 export interface SpaceKnowledgeDoc {
@@ -640,6 +739,8 @@ export interface SpaceKnowledgeDoc {
   size: string;
   content: string;
   enabled: boolean;
+  pinned?: boolean;
+  pageCount?: number;
   createdAt: string;
 }
 
@@ -665,6 +766,22 @@ export interface SpaceContextPayload {
   }>;
 }
 
+export interface SlashPromptItem {
+  id: string;
+  command: string; // lowercase slug without leading slash
+  title: string;
+  description: string;
+  template: string;
+  category: "coding" | "writing" | "study" | "analysis" | "custom";
+  isBuiltIn?: boolean;
+  updatedAt?: string;
+}
+
+export interface SelectionQuote {
+  text: string;
+  messageId: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -673,8 +790,12 @@ export interface ChatSession {
   messages: Message[];
   isPinned: boolean;
   pinOrder?: number | null;
-  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image";
+  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent";
   spaceId?: string;
+  forkedFromSessionId?: string;
+  forkedFromTitle?: string;
+  compactedFromSessionId?: string;
+  compactedFromTitle?: string;
   selectedEngineId?: NexaEngineId; // custom force engine override if any, defaults to smart routing
   preferredProvider?: AIProviderPreference; // internal routing preference
   userId?: string;
@@ -735,13 +856,14 @@ export interface AppSettings {
   turboMode?: boolean;
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
-  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image";
+  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;
   voiceSpeed?: number;
   voiceLanguage?: string;
   renderingSpeed?: "slow" | "normal" | "fast" | "turbo" | "instant";
+  showFollowUps?: boolean;
 }
 
 export interface AdminMetrics {
@@ -828,4 +950,127 @@ export interface SmartToolbarPrefs {
   autoTldr: boolean;
   compareTable: boolean;
   visualAnswer: boolean;
+}
+
+// Daily AI Study & Exam Coach
+export type StudyExamPreset =
+  | "Boards"
+  | "JEE / NEET"
+  | "UPSC"
+  | "College"
+  | "Interview"
+  | "Custom";
+
+export type FlashcardRating = "again" | "good" | "easy";
+
+export interface StudyGoalProfile {
+  examName: string;
+  examPreset: StudyExamPreset;
+  targetDate: string; // YYYY-MM-DD
+  dailyCardGoal: number;
+  currentStreak: number;
+  bestStreak: number;
+  lastStudyDate: string; // YYYY-MM-DD or ""
+  cardsReviewedToday: number;
+}
+
+export interface StudyCoachOptions {
+  examPreset: StudyExamPreset;
+  difficulty: "easy" | "medium" | "hard";
+  language: "english" | "hinglish";
+  cardCount: number;
+}
+
+export interface StudyChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface StudyFlashcard {
+  id: string;
+  front: string;
+  back: string;
+  hint?: string;
+  tag: string;
+  intervalDays: number;
+  easeFactor: number;
+  nextReviewAt: string; // ISO date string
+  lastRating?: FlashcardRating;
+  reps: number;
+}
+
+export interface StudyDrillQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  tag: string;
+}
+
+export interface StudyPack {
+  id: string;
+  title: string;
+  topic: string;
+  examTag: string;
+  language: "english" | "hinglish";
+  difficulty: "easy" | "medium" | "hard";
+  summary: string;
+  keyTakeaways: string[];
+  mnemonics: string[];
+  checklist: StudyChecklistItem[];
+  flashcards: StudyFlashcard[];
+  drillQuestions: StudyDrillQuestion[];
+  createdAt: string;
+  updatedAt?: string;
+  sessionId?: string;
+}
+
+// Reel & Video Script Editor Studio
+export type ReelPlatform = "Instagram Reel" | "YouTube Short" | "LinkedIn Clip";
+export type ReelDurationSec = 15 | 30 | 60;
+export type ReelTone = "Energetic" | "Storytelling" | "Educational" | "Desi Relatable";
+
+export interface ReelStudioOptions {
+  platform: ReelPlatform;
+  durationSec: ReelDurationSec;
+  tone: ReelTone;
+  language: "english" | "hinglish";
+}
+
+export interface ReelHookVariant {
+  id: string;
+  label: "A" | "B" | "C";
+  angle: string;
+  text: string;
+}
+
+export interface ReelSceneBeat {
+  id: string;
+  startSec: number;
+  endSec: number;
+  voiceover: string;
+  onScreenText: string;
+  visualDirection: string;
+  audioCue: string;
+}
+
+export interface ReelProject {
+  id: string;
+  title: string;
+  topic: string;
+  platform: ReelPlatform;
+  durationSec: ReelDurationSec;
+  tone: ReelTone;
+  language: "english" | "hinglish";
+  hooks: ReelHookVariant[];
+  selectedHookId: string;
+  scenes: ReelSceneBeat[];
+  postCaption: string;
+  hashtags: string[];
+  ctaLine: string;
+  createdAt: string;
+  updatedAt: string;
+  sessionId?: string;
 }

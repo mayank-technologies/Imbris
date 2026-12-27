@@ -1,5 +1,10 @@
 import { supabase } from "./supabaseClient";
-import type { MessageImageGeneration, MessageVideoGeneration } from "../types";
+import type {
+  MessageImageGeneration,
+  MessageVideoGeneration,
+  ReelProject,
+  StudyPack,
+} from "../types";
 
 export async function getSupabaseBearerToken(): Promise<string | null> {
   try {
@@ -218,6 +223,7 @@ export interface ChatResponsePayload {
     outputTokens?: number;
     totalTokens?: number;
   };
+  routingTierUsed?: "fast" | "balanced" | "deep";
   sources?: any[];
   followUpQuestions?: string[];
   factCheck?: any;
@@ -225,6 +231,9 @@ export interface ChatResponsePayload {
   quiz?: any;
   videoGeneration?: MessageVideoGeneration;
   imageGeneration?: MessageImageGeneration;
+  studyPack?: StudyPack;
+  reelProject?: ReelProject;
+  agentRun?: import("../types").AgentRun;
   isError?: boolean;
   errorCategory?: string;
   error?: string;
@@ -241,6 +250,7 @@ export async function consumeChatResponse(
       queuePosition?: number;
       waitSeconds?: number;
       engine?: string;
+      agentRun?: import("../types").AgentRun;
     }) => void;
   }
 ): Promise<{ streamed: boolean; data: ChatResponsePayload }> {

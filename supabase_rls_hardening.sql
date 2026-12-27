@@ -1,5 +1,5 @@
 -- ============================================================================
--- IMBRIS INTELLIGENCE — SUPABASE RLS HARDENING MIGRATION (NON-DESTRUCTIVE)
+-- IMBRIS — SUPABASE RLS HARDENING MIGRATION (NON-DESTRUCTIVE)
 -- Apply manually in the Supabase SQL Editor when ready to enforce row-level
 -- ownership at the database layer without modifying existing data or schema.
 -- NOTE: Requires Supabase Auth JWT sessions for authenticated user rows.

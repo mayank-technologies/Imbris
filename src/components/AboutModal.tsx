@@ -53,7 +53,7 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
               id="about-imbris-title"
               className="text-base font-bold text-[#14213D] dark:text-white"
             >
-              About Imbris Intelligence
+              About Imbris
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               A focused AI workspace designed for everyday reasoning, deep research, structured study, and collaborative productivity.
@@ -102,7 +102,7 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
         <div className="flex items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
             <Compass className="w-3.5 h-3.5" />
-            <span>Imbris Intelligence</span>
+            <span>Imbris</span>
           </div>
 
           <div className="flex items-center gap-2">
