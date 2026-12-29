@@ -67,6 +67,7 @@ export interface RequiredCapabilities {
 export interface GroundingSource {
   title: string;
   uri: string;
+  snippet?: string;
   kind?: "website" | "video";
   siteName?: string;
   publisher?: string;

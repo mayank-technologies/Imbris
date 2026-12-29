@@ -163,7 +163,7 @@ export function AgentRunCard({ agentRun, isLive = false }: AgentRunCardProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B]">
           <span>
             {completedCount}/{totalCount}
           </span>
@@ -199,7 +199,7 @@ export function AgentRunCard({ agentRun, isLive = false }: AgentRunCardProps) {
                               ? "font-semibold text-slate-900 dark:text-white"
                               : isDone
                               ? "font-medium text-slate-700 dark:text-slate-200"
-                              : "text-slate-500 dark:text-slate-400"
+                              : "text-slate-500 dark:text-[#A8A49B]"
                           }
                         >
                           {step.title}
@@ -218,7 +218,7 @@ export function AgentRunCard({ agentRun, isLive = false }: AgentRunCardProps) {
                       </div>
                     </div>
                     {step.summary && (
-                      <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500 dark:text-[#A8A49B]">
                         {step.summary}
                       </p>
                     )}
@@ -247,7 +247,7 @@ export function AgentRunCard({ agentRun, isLive = false }: AgentRunCardProps) {
                 </span>
               </div>
               {agentRun.verification.checksPassed.length > 0 && (
-                <div className="pl-5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="pl-5 text-[11px] text-slate-500 dark:text-[#A8A49B]">
                   {agentRun.verification.checksPassed.join(" · ")}
                 </div>
               )}

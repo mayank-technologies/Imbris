@@ -55,7 +55,10 @@ import {
   ListChecks,
   CheckCircle2,
   Loader2,
+  Headphones,
 } from "lucide-react";
+import { AudioOverviewPlayer } from "./AudioOverviewPlayer";
+import { dedupeById } from "../utils/messageSync";
 import {
   playNeuralVoice,
   stopNeuralVoice,
@@ -67,6 +70,7 @@ import {
   stripFollowUpMarker,
 } from "../utils/followUpParser";
 import { AgentRunCard } from "./AgentRunCard";
+import { PdfDocumentCard } from "./PdfDocumentCard";
 import {
   Message,
   GroundingSource,
@@ -78,6 +82,7 @@ import {
   ReelProject,
   LibraryImageItem,
   PastedSnippet,
+  PdfDocument,
 } from "../types";
 import { EngineBadge } from "./EngineBadge";
 import { Logo } from "./Logo";
@@ -179,6 +184,8 @@ interface MessageListProps {
   onForkFromMessage?: (msgId: string) => void;
   onSaveMessageToSpace?: (msg: Message) => void;
   onChooseCompareOption?: (msgId: string, index: number) => void;
+  onOpenPdfStudio?: (doc: PdfDocument, messageId?: string) => void;
+  onExportReplyToPdf?: (msg: Message) => void;
   voiceSetting?: string;
   voiceLanguage?: string;
   voiceSpeed?: number;
@@ -216,6 +223,8 @@ export function MessageList({
   onForkFromMessage,
   onSaveMessageToSpace,
   onChooseCompareOption,
+  onOpenPdfStudio,
+  onExportReplyToPdf,
   voiceSetting,
   voiceLanguage,
   voiceSpeed,
@@ -232,6 +241,7 @@ export function MessageList({
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
   const [activeSpeechPhase, setActiveSpeechPhase] = useState<NeuralVoicePhase>("idle");
   const [activeSpeechError, setActiveSpeechError] = useState<string | null>(null);
+  const [activeAudioOverviewMsgId, setActiveAudioOverviewMsgId] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
   const [collapsedTldrMap, setCollapsedTldrMap] = useState<Record<string, boolean>>({});
   const [expandedThinkingMap, setExpandedThinkingMap] = useState<Record<string, boolean>>({});
@@ -369,7 +379,7 @@ export function MessageList({
       id="nexa-message-list"
     >
       <AnimatePresence initial={false}>
-        {messages.map((msg, idx) => {
+        {dedupeById(messages).map((msg, idx, uniqueMessages) => {
           const isModel = msg.role === "assistant";
           const parsedThinking = isModel
             ? parseThinkingContent(msg.content || "")
@@ -379,14 +389,15 @@ export function MessageList({
             isModel &&
             parsedThinking.isThinkingOpen &&
             Boolean(isGenerating) &&
-            idx === messages.length - 1;
+            idx === uniqueMessages.length - 1;
           const parsedPlan = isModel
             ? parsePlanContent(parsedThinking.body)
             : { steps: [], body: msg.content || "", isPlanOpen: false };
-          const planSteps =
+          const planSteps = dedupeById(
             msg.planSteps && msg.planSteps.length > 0
               ? msg.planSteps
-              : parsedPlan.steps;
+              : parsedPlan.steps
+          );
           const parsedFollowUps = isModel
             ? parseFollowUpsFromContent(parsedPlan.body)
             : { body: msg.content || "", followUps: [] };
@@ -407,6 +418,7 @@ export function MessageList({
             Boolean(msg.studyPack) ||
             Boolean(msg.reelProject) ||
             Boolean(msg.agentRun) ||
+            Boolean(msg.pdfDocument) ||
             Boolean(msg.attachment) ||
             Boolean(msg.sources && msg.sources.length > 0);
           if (isModel && !hasVisibleModelPayload) {
@@ -431,7 +443,7 @@ export function MessageList({
               }}
               className={
                 isModel
-                  ? "imbris-msg-row flex flex-col gap-2 py-5 border-b border-slate-100/50 dark:border-slate-800/30 transition-all duration-300 relative w-full last:border-b-0 self-start text-left"
+                  ? "imbris-msg-row flex flex-col gap-2 py-5 border-b border-slate-100/50 dark:border-[#3A3835]/30 transition-all duration-300 relative w-full last:border-b-0 self-start text-left"
                   : "imbris-msg-row flex flex-col gap-2 py-3 transition-all duration-300 relative w-full max-w-[92%] md:max-w-[82%] self-end text-left my-1"
               }
               id={`m-card-${msg.id}`}
@@ -440,7 +452,7 @@ export function MessageList({
             <div className="flex justify-between items-center select-none mb-1">
               <div className="flex items-center gap-2.5">
                 {isModel ? (
-                  <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 shadow-3xs">
+                  <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-slate-50 dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835]/80 shadow-3xs">
                     <Logo size={24} showText={false} animate={false} />
                   </div>
                 ) : (
@@ -458,7 +470,7 @@ export function MessageList({
                       <>
                         <span>{msg.senderName || userName || "User Account"}</span>
                         {msg.senderEmail && (
-                          <span className="text-[9px] font-mono font-bold text-slate-400 dark:text-slate-550 border border-slate-200 dark:border-slate-800 px-1 rounded bg-slate-50 dark:bg-slate-900/50">
+                          <span className="text-[9px] font-mono font-bold text-slate-400 dark:text-slate-550 border border-slate-200 dark:border-[#3A3835] px-1 rounded bg-slate-50 dark:bg-[#262624]/50">
                             {msg.senderEmail.split("@")[0]}
                           </span>
                         )}
@@ -471,8 +483,12 @@ export function MessageList({
                     {isModel && msg.routingTierUsed && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="capitalize text-slate-500 dark:text-slate-400">
-                          {msg.routingTierUsed}
+                        <span className="text-slate-500 dark:text-[#A8A49B]">
+                          {msg.routingTierUsed === "fast"
+                            ? "Instant"
+                            : msg.routingTierUsed === "deep"
+                            ? "Deep reasoning"
+                            : "Balanced"}
                         </span>
                       </>
                     )}
@@ -494,7 +510,7 @@ export function MessageList({
             {!isModel && isEditing ? (
               <div className="space-y-2 mt-2 leading-none w-full" id={`nexa-edit-container-${msg.id}`}>
                 <div className="flex justify-between items-center text-[10px] text-slate-400 select-none">
-                  <span className="font-semibold text-slate-500 dark:text-slate-400">Editing Message Prompt</span>
+                  <span className="font-semibold text-slate-500 dark:text-[#A8A49B]">Editing Message Prompt</span>
                   <span className="font-mono text-[9px] opacity-80">Press Enter to submit, Shift+Enter for new line</span>
                 </div>
                 <textarea
@@ -507,14 +523,14 @@ export function MessageList({
                     }
                   }}
                   rows={3}
-                  className="w-full text-xs p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-[#C96A3D] focus:ring-2 focus:ring-[#C96A3D]/10 outline-none text-[#14213D] dark:text-white transition-all shadow-inner"
+                  className="w-full text-xs p-3.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] focus:border-[#C96A3D] focus:ring-2 focus:ring-[#C96A3D]/10 outline-none text-[#14213D] dark:text-white transition-all shadow-inner"
                   placeholder="Enter your new prompt here to re-trigger the query..."
                   autoFocus
                 />
                 <div className="flex gap-2 justify-end items-center pt-1 select-none">
                   <button
                     onClick={() => setEditingMsgId(null)}
-                    className="px-3 py-1.5 text-[10px] font-bold rounded-lg border border-slate-150 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-550 transition-colors cursor-pointer"
+                    className="px-3 py-1.5 text-[10px] font-bold rounded-lg border border-slate-150 dark:border-[#3A3835] hover:bg-slate-50 dark:hover:bg-[#262624] text-slate-550 transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -534,7 +550,7 @@ export function MessageList({
               >
                 {/* 1. Attachment preview card */}
                 {msg.attachment && (
-                  <div className="inline-flex items-center gap-2.5 p-3.5 bg-slate-100/50 dark:bg-slate-900 border border-slate-150/10 rounded-2xl max-w-xs mb-2">
+                  <div className="inline-flex items-center gap-2.5 p-3.5 bg-slate-100/50 dark:bg-[#262624] border border-slate-150/10 rounded-2xl max-w-xs mb-2">
                     <div className="p-2 bg-white dark:bg-slate-800 rounded-lg shrink-0">
                       <Link className="w-4 h-4 text-[#C96A3D]" />
                     </div>
@@ -571,12 +587,20 @@ export function MessageList({
                     agentRun={msg.agentRun}
                     isLive={
                       Boolean(isGenerating || isLoading) &&
-                      idx === messages.length - 1 &&
+                      idx === uniqueMessages.length - 1 &&
                       (msg.agentRun.status === "planning" ||
                         msg.agentRun.status === "running" ||
                         msg.agentRun.status === "verifying" ||
                         msg.agentRun.status === "repairing")
                     }
+                  />
+                )}
+
+                {/* 4.3 Generated PDF Document Card */}
+                {msg.pdfDocument && (
+                  <PdfDocumentCard
+                    document={msg.pdfDocument}
+                    onOpenStudio={(doc) => onOpenPdfStudio?.(doc, msg.id)}
                   />
                 )}
 
@@ -618,7 +642,7 @@ export function MessageList({
                         )}
                       </button>
                       {isOpen && (
-                        <div className="px-3.5 pb-3 pt-2 border-t border-slate-200/70 dark:border-white/[0.06] text-[12px] leading-relaxed text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words font-normal">
+                        <div className="px-3.5 pb-3 pt-2 border-t border-slate-200/70 dark:border-white/[0.06] text-[12px] leading-relaxed text-slate-600 dark:text-[#A8A49B] whitespace-pre-wrap break-words font-normal">
                           {thinkingText}
                         </div>
                       )}
@@ -639,7 +663,7 @@ export function MessageList({
                           <ListChecks className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                           <span>Execution Plan</span>
                         </span>
-                        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B]">
                           {doneCount} / {planSteps.length}
                         </span>
                       </div>
@@ -717,7 +741,7 @@ export function MessageList({
                             <span className="text-[11px] font-bold text-slate-900 dark:text-white tracking-tight whitespace-nowrap">
                               TL;DR
                             </span>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            <span className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums whitespace-nowrap">
                               · {parsedTldr.tldrItems.length}{" "}
                               {parsedTldr.tldrItems.length === 1 ? "takeaway" : "takeaways"}
                             </span>
@@ -742,7 +766,7 @@ export function MessageList({
                       </div>
                     )}
 
-                    {(parsedTldr.body.trim().length > 0 || (isGenerating && idx === messages.length - 1)) && (
+                    {(parsedTldr.body.trim().length > 0 || (isGenerating && idx === uniqueMessages.length - 1)) && (
                       <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
                         {parseCustomMarkdown(parsedTldr.body, {
                           messageId: msg.id,
@@ -764,7 +788,7 @@ export function MessageList({
                           onJumpToSource: (sourceIndex) =>
                             handleJumpToSourceCard(msg.id, sourceIndex),
                         })}
-                        {isGenerating && idx === messages.length - 1 && (
+                        {isGenerating && idx === uniqueMessages.length - 1 && (
                           <span className="inline-block w-1.5 h-3.5 bg-slate-900 dark:bg-white ml-0.5 animate-cursor-blink align-middle rounded-xs" />
                         )}
                       </div>
@@ -836,7 +860,7 @@ export function MessageList({
                   !msg.factCheck &&
                   !msg.researchReport &&
                   onOpenCanvas &&
-                  !(isGenerating && idx === messages.length - 1) &&
+                  !(isGenerating && idx === uniqueMessages.length - 1) &&
                   (() => {
                     const previewableBlocks = parseMarkdownCodeBlocks(msg.content).filter(
                       (b) => b.language !== null && b.code.trim().length > 0
@@ -866,42 +890,48 @@ export function MessageList({
                         className={`mt-3 w-full sm:w-auto inline-flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer select-none ${
                           isActive
                             ? "border-[#C96A3D] bg-[#C96A3D]/8 dark:bg-[#C96A3D]/12"
-                            : "border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0b1120] hover:border-[#C96A3D]/60"
+                            : "border-slate-200 dark:border-[#3A3835] bg-slate-50/80 dark:bg-[#1A1918] hover:border-[#C96A3D]/60"
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#131d35] border border-slate-200 dark:border-slate-700/80 flex items-center justify-center shrink-0">
-                            <Code2 className="w-4 h-4 text-[#C96A3D]" />
+                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#2A2926] border border-slate-200 dark:border-[#4A4742]/80 flex items-center justify-center shrink-0">
+                            {lang === "markdown" ? (
+                              <FileText className="w-4 h-4 text-[#C96A3D]" />
+                            ) : (
+                              <Code2 className="w-4 h-4 text-[#C96A3D]" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[220px] sm:max-w-[280px]">
                               {artifactTitle}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            <div className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                               {getCanvasLanguageLabel(lang)} ·{" "}
                               {previewableBlocks.length > 1
                                 ? `${previewableBlocks.length} blocks`
-                                : "Interactive Canvas"}
+                                : lang === "markdown"
+                                ? "Document Artifact"
+                                : "Interactive Artifact"}
                             </div>
                           </div>
                         </div>
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C96A3D] whitespace-nowrap shrink-0">
                           <PanelRightOpen className="w-3.5 h-3.5" />
-                          <span>{isActive ? "Viewing" : "Open Canvas"}</span>
+                          <span>{isActive ? "Viewing" : lang === "markdown" ? "Open Doc" : "Open Canvas"}</span>
                         </span>
                       </button>
                     );
                   })()}
               </div>
             ) : (
-              // USER MESSAGE BOX (for user messages - inside a distinct premium box bubble)
-              <div className="bg-slate-100 dark:bg-[#1a243a] text-slate-700 dark:text-slate-100 px-5 py-4 rounded-2xl rounded-tr-none border border-slate-200/55 dark:border-slate-800/80 shadow-xs mt-2 relative w-full self-end leading-relaxed" id={`user-msg-box-${msg.id}`}>
-                <div className="space-y-3 text-xs font-normal">
+              // USER MESSAGE BOX (quiet understated Claude-style warm bubble)
+              <div className="bg-[#EFECE6] dark:bg-[#262624] text-stone-800 dark:text-[#ECEAE4] px-5 py-3.5 rounded-2xl border border-stone-200/80 dark:border-[#3A3835] mt-2 relative w-full self-end leading-relaxed" id={`user-msg-box-${msg.id}`}>
+                <div className="space-y-3 text-[14px] font-normal">
                   {/* Inline Image Preview or File Chip */}
                   {msg.attachment && (
                     msg.attachment.type === "image" && (msg.attachment.dataUrl || msg.attachment.signedUrl) ? (
                       <div className="space-y-1.5">
-                        <div className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-white/60 dark:bg-slate-900/60">
+                        <div className="inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-[#4A4742]/80 bg-white/60 dark:bg-[#262624]/60">
                           <img
                             src={msg.attachment.dataUrl || msg.attachment.signedUrl}
                             alt={msg.attachment.name || "Attached image"}
@@ -909,7 +939,7 @@ export function MessageList({
                             className="max-h-56 w-auto object-contain block"
                           />
                         </div>
-                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-[#A8A49B]">
                           <span className="truncate max-w-[200px]">{msg.attachment.name}</span>
                           {msg.attachment.size && (
                             <>
@@ -921,7 +951,7 @@ export function MessageList({
                       </div>
                     ) : (
                       <div className="space-y-1.5 mb-2">
-                        <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-slate-900 border border-slate-200/10 rounded-xl max-w-xs">
+                        <div className="inline-flex items-center gap-2.5 p-2.5 bg-white/70 dark:bg-[#262624] border border-slate-200/10 rounded-xl max-w-xs">
                           <div className="p-1.5 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/25 rounded-lg shrink-0">
                             <Link className="w-3.5 h-3.5 text-[#C96A3D]" />
                           </div>
@@ -951,7 +981,7 @@ export function MessageList({
                           key={snippet.id}
                           type="button"
                           onClick={() => setViewingSnippet(snippet)}
-                          className="group flex flex-col justify-between gap-1.5 w-[178px] min-h-[76px] p-3 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11192e] hover:border-[#C96A3D]/60 transition-colors text-left cursor-pointer shadow-2xs"
+                          className="group flex flex-col justify-between gap-1.5 w-[178px] min-h-[76px] p-3 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#262624] hover:border-[#C96A3D]/60 transition-colors text-left cursor-pointer shadow-2xs"
                           title="Click to inspect pasted text"
                         >
                           <div className="min-w-0">
@@ -959,7 +989,7 @@ export function MessageList({
                               {snippet.title}
                             </p>
                           </div>
-                          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono text-slate-400 dark:text-slate-400 tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono text-slate-400 dark:text-[#A8A49B] tabular-nums">
                             <span className="font-semibold tracking-wide text-slate-600 dark:text-slate-300">
                               PASTED
                             </span>
@@ -998,14 +1028,14 @@ export function MessageList({
                 const isExpanded = expandedSources[msg.id] !== false;
 
                 return (
-                  <div className="border-t border-slate-200/70 dark:border-slate-800/80 pt-4 mt-4 text-left select-none space-y-3">
+                  <div className="border-t border-slate-200/70 dark:border-[#3A3835]/80 pt-4 mt-4 text-left select-none space-y-3">
                     <div
                       className="flex items-center justify-between cursor-pointer group"
                       onClick={() =>
                         setExpandedSources((prev) => ({ ...prev, [msg.id]: !isExpanded }))
                       }
                     >
-                      <h6 className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <h6 className="text-[11px] font-semibold text-slate-500 dark:text-[#A8A49B] uppercase tracking-wider flex items-center gap-1.5">
                         <Globe2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
                         {hasSources ? `Sources (${validSources.length})` : "Sources Check"}
                       </h6>
@@ -1034,7 +1064,7 @@ export function MessageList({
                               ? "Live web search grounding was unavailable for this response."
                               : "No verified public web citations were attached to this response."}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] mt-1">
                             {msg.groundingUnavailableReason
                               ? "Web search quota limits prevented live retrieval on this turn, so this answer reflects model synthesis without verified live web sources."
                               : "This answer was synthesized without attached live web citations; double-check time-sensitive claims against primary sources."}
@@ -1060,10 +1090,10 @@ export function MessageList({
                               href={src.uri}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors text-left min-w-0 ${
+                              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#262624] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors text-left min-w-0 ${
                                 isHighlighted
                                   ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
-                                  : "border-slate-200 dark:border-slate-800"
+                                  : "border-slate-200 dark:border-[#3A3835]"
                               }`}
                             >
                               <span className="font-mono tabular-nums text-[10px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
@@ -1078,7 +1108,7 @@ export function MessageList({
                                 <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate leading-tight">
                                   {website}
                                 </p>
-                                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+                                <p className="text-[10px] text-slate-500 dark:text-[#A8A49B] truncate leading-tight mt-0.5">
                                   {isVideo ? "YouTube Video" : domain || "Web Source"}
                                 </p>
                               </div>
@@ -1091,7 +1121,7 @@ export function MessageList({
                       <div className="space-y-4">
                         {videoSources.length > 0 && (
                           <div className="space-y-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B] flex items-center gap-1.5">
                               <Play className="w-3 h-3 text-rose-500 dark:text-rose-400" />
                               YouTube Videos
                             </p>
@@ -1112,7 +1142,7 @@ export function MessageList({
                         {websiteSources.length > 0 && (
                           <div className="space-y-2">
                             {videoSources.length > 0 && (
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B] flex items-center gap-1.5">
                                 <BookOpen className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
                                 Websites & Study References
                               </p>
@@ -1147,10 +1177,10 @@ export function MessageList({
                                     href={src.uri}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className={`group flex flex-col justify-between gap-2 p-3 rounded-xl bg-white dark:bg-[#11192e] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors min-w-0 ${
+                                    className={`group flex flex-col justify-between gap-2 p-3 rounded-xl bg-white dark:bg-[#262624] hover:border-indigo-400/60 dark:hover:border-indigo-500/50 border transition-colors min-w-0 ${
                                       isHighlighted
                                         ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
-                                        : "border-slate-200 dark:border-slate-800"
+                                        : "border-slate-200 dark:border-[#3A3835]"
                                     }`}
                                   >
                                     <div className="flex items-center justify-between gap-2 min-w-0">
@@ -1170,7 +1200,7 @@ export function MessageList({
                                       {src.title || website}
                                     </p>
 
-                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    <div className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate">
                                       {cleanDomain} · {originText}
                                       {pubDate ? ` · ${pubDate}` : ""}
                                     </div>
@@ -1191,26 +1221,26 @@ export function MessageList({
             {isModel &&
               showFollowUps &&
               onFollowUpClick &&
-              idx === messages.length - 1 &&
+              idx === uniqueMessages.length - 1 &&
               !isLoading &&
               !isGenerating &&
               Array.isArray(msg.followUpQuestions) &&
               msg.followUpQuestions.length > 0 && (
                 <div
-                  className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 text-left select-none space-y-2"
+                  className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-[#3A3835]/80 text-left select-none space-y-2"
                   id={`followup-questions-${msg.id}`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-[#A8A49B]">
                     <CornerDownRight className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                     <span>Related</span>
                   </div>
-                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#0e1628]/70 divide-y divide-slate-200/70 dark:divide-slate-800/70 overflow-hidden">
+                  <div className="rounded-xl border border-slate-200/80 dark:border-[#3A3835]/80 bg-slate-50/50 dark:bg-[#1A1918]/70 divide-y divide-slate-200/70 dark:divide-slate-800/70 overflow-hidden">
                     {msg.followUpQuestions.slice(0, 3).map((question, qIdx) => (
                       <button
                         key={`${msg.id}-followup-${qIdx}`}
                         type="button"
                         onClick={() => onFollowUpClick(question)}
-                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#131d35] hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#2A2926] hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
                       >
                         <span className="leading-snug">{question}</span>
                         <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#C96A3D] shrink-0 transition-colors" />
@@ -1266,6 +1296,30 @@ export function MessageList({
                       <Volume2 className="w-3.5 h-3.5" />
                     )}
                   </button>
+
+                  {stripFollowUpMarker(parsedTldr.body || msg.content).trim().length >= 120 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveAudioOverviewMsgId((prev) => (prev === msg.id ? null : msg.id))
+                      }
+                      className={`flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                        activeAudioOverviewMsgId === msg.id ? "text-[#C96A3D]" : ""
+                      }`}
+                      title={
+                        activeAudioOverviewMsgId === msg.id
+                          ? "Hide Audio Overview"
+                          : "Generate 2-host Audio Overview (Aarav & Meera)"
+                      }
+                      aria-expanded={activeAudioOverviewMsgId === msg.id}
+                      id={`audio-overview-btn-${msg.id}`}
+                    >
+                      <Headphones className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline text-[11px] font-medium">
+                        Audio Overview
+                      </span>
+                    </button>
+                  )}
 
                   {/* Thumbs Up Button */}
                   <button
@@ -1390,11 +1444,11 @@ export function MessageList({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 10 }}
                             transition={{ duration: 0.15, ease: "easeOut" }}
-                            className="absolute bottom-7 left-0 z-50 min-w-[196px] max-h-[65vh] overflow-y-auto scrollbar-thin flex flex-col gap-0.5 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl text-left text-[12px]"
+                            className="absolute bottom-7 left-0 z-50 min-w-[196px] max-h-[65vh] overflow-y-auto scrollbar-thin flex flex-col gap-0.5 p-1.5 bg-white dark:bg-[#121c33] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-xl text-left text-[12px]"
                             id={`more-actions-menu-${msg.id}`}
                           >
                             {/* Group 1: Answer tools */}
-                            {!(isGenerating && idx === messages.length - 1) &&
+                            {!(isGenerating && idx === uniqueMessages.length - 1) &&
                               !isLoading &&
                               msg.content &&
                               msg.content.trim().length > 0 &&
@@ -1406,7 +1460,7 @@ export function MessageList({
                                     onAction("tldr", msg.id);
                                     setShowMoreActionsId(null);
                                   }}
-                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                   title="Generate concise 3-bullet TL;DR summary"
                                 >
                                   <ListCollapse className="w-3.5 h-3.5 shrink-0" />
@@ -1414,7 +1468,7 @@ export function MessageList({
                                 </button>
                               )}
 
-                            {!(isGenerating && idx === messages.length - 1) &&
+                            {!(isGenerating && idx === uniqueMessages.length - 1) &&
                               !isLoading &&
                               msg.content &&
                               msg.content.trim().length > 0 && (
@@ -1424,7 +1478,7 @@ export function MessageList({
                                     onAction("simplify", msg.id);
                                     setShowMoreActionsId(null);
                                   }}
-                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                   title="Simplify this answer into plain, easy language"
                                 >
                                   <Wand2 className="w-3.5 h-3.5 shrink-0" />
@@ -1438,13 +1492,13 @@ export function MessageList({
                                 onAction("deepdive", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
                               <Sparkles className="w-3.5 h-3.5 shrink-0" />
                               <span>Deep Dive</span>
                             </button>
 
-                            {!(isGenerating && idx === messages.length - 1) &&
+                            {!(isGenerating && idx === uniqueMessages.length - 1) &&
                               !isLoading &&
                               msg.content &&
                               msg.content.trim().length > 40 &&
@@ -1458,7 +1512,7 @@ export function MessageList({
                                     onAction("visualize", msg.id);
                                     setShowMoreActionsId(null);
                                   }}
-                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                   title="Turn this answer or table into a visual diagram/chart"
                                 >
                                   <Shapes className="w-3.5 h-3.5 shrink-0" />
@@ -1466,7 +1520,7 @@ export function MessageList({
                                 </button>
                               )}
 
-                            {!(isGenerating && idx === messages.length - 1) &&
+                            {!(isGenerating && idx === uniqueMessages.length - 1) &&
                               !isLoading &&
                               msg.content &&
                               msg.content.trim().length > 0 &&
@@ -1493,7 +1547,7 @@ export function MessageList({
                                     }
                                     setShowMoreActionsId(null);
                                   }}
-                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                  className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                   title="Open and edit this answer in Canvas"
                                 >
                                   <PanelRightOpen className="w-3.5 h-3.5 shrink-0" />
@@ -1502,7 +1556,7 @@ export function MessageList({
                               )}
 
                             {/* Group 2: Save & branch */}
-                            {!(isGenerating && idx === messages.length - 1) &&
+                            {!(isGenerating && idx === uniqueMessages.length - 1) &&
                               !isLoading &&
                               msg.content &&
                               msg.content.trim().length > 0 && (
@@ -1517,7 +1571,7 @@ export function MessageList({
                                     className={`flex items-center gap-2.5 px-2.5 py-1.5 w-full rounded-xl cursor-pointer text-left font-medium transition-colors whitespace-nowrap ${
                                       rememberedMsgIds?.[msg.id]
                                         ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                        : "hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D]"
+                                        : "hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D]"
                                     }`}
                                     title="Save key takeaway to persistent Cross-Chat Memory"
                                   >
@@ -1536,11 +1590,30 @@ export function MessageList({
                                         onSaveMessageToSpace(msg);
                                         setShowMoreActionsId(null);
                                       }}
-                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                       title="Save this answer as a reference doc in a Project Space"
                                     >
                                       <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
                                       <span>Save to Space</span>
+                                    </button>
+                                  )}
+
+                                  {(onOpenPdfStudio || onExportReplyToPdf) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (msg.pdfDocument && onOpenPdfStudio) {
+                                          onOpenPdfStudio(msg.pdfDocument, msg.id);
+                                        } else if (onExportReplyToPdf) {
+                                          onExportReplyToPdf(msg);
+                                        }
+                                        setShowMoreActionsId(null);
+                                      }}
+                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                      title="Open in PDF Studio to customize, download, or share"
+                                    >
+                                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{msg.pdfDocument ? "Open PDF Studio" : "Export PDF"}</span>
                                     </button>
                                   )}
 
@@ -1551,7 +1624,7 @@ export function MessageList({
                                         onForkFromMessage(msg.id);
                                         setShowMoreActionsId(null);
                                       }}
-                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                      className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                                       title="Fork a new chat starting from this message"
                                     >
                                       <GitFork className="w-3.5 h-3.5 shrink-0" />
@@ -1570,7 +1643,7 @@ export function MessageList({
                                 setShowTranslatorId(showTranslatorId === msg.id ? null : msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl cursor-pointer text-left font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl cursor-pointer text-left font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap"
                             >
                               <Globe2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Translate</span>
@@ -1582,7 +1655,7 @@ export function MessageList({
                                 onAction("share", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
                               <Share2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Share</span>
@@ -1594,7 +1667,7 @@ export function MessageList({
                                 onAction("regenerate", msg.id);
                                 setShowMoreActionsId(null);
                               }}
-                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                              className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                             >
                               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                               <span>Regenerate</span>
@@ -1607,7 +1680,7 @@ export function MessageList({
                                   onToggleFocusMode();
                                   setShowMoreActionsId(null);
                                 }}
-                                className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
+                                className="flex items-center gap-2.5 px-2.5 py-1.5 w-full hover:bg-slate-50 dark:hover:bg-[#302F2C] rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer text-left font-medium transition-colors whitespace-nowrap"
                               >
                                 {isFocusMode ? (
                                   <>
@@ -1653,9 +1726,28 @@ export function MessageList({
                   </div>
                 </div>
               </div>
+              {activeAudioOverviewMsgId === msg.id && (() => {
+                const cleanedBody = stripFollowUpMarker(parsedTldr.body || msg.content).trim();
+                const firstHeading = cleanedBody
+                  .split("\n")
+                  .map((line) => line.replace(/^#+\s*/, "").replace(/[*_`>-]+/g, " ").trim())
+                  .find((line) => line.length >= 4);
+                const shortTitle = firstHeading
+                  ? firstHeading.split(/\s+/).slice(0, 7).join(" ").slice(0, 64)
+                  : "Chat reply overview";
+                return (
+                  <AudioOverviewPlayer
+                    sourceKey={`chat:${msg.id}`}
+                    sourceType="chat"
+                    sourceTitle={shortTitle}
+                    sourceText={cleanedBody}
+                    onClose={() => setActiveAudioOverviewMsgId(null)}
+                  />
+                );
+              })()}
               {showFollowUps &&
                 onFollowUpClick &&
-                idx === messages.length - 1 &&
+                idx === uniqueMessages.length - 1 &&
                 !isLoading &&
                 !isGenerating &&
                 !isEditing &&
@@ -1671,7 +1763,7 @@ export function MessageList({
                         key={`${msg.id}-sf-${fIdx}`}
                         type="button"
                         onClick={() => onFollowUpClick(promptText)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/45 hover:border-[#C96A3D]/60 hover:bg-white dark:hover:bg-[#131d35] text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer text-left max-w-full focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624]/45 hover:border-[#C96A3D]/60 hover:bg-white dark:hover:bg-[#2A2926] text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer text-left max-w-full focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
                       >
                         <CornerDownRight className="w-3 h-3 shrink-0 opacity-70" />
                         <span className="leading-snug">{promptText}</span>
@@ -1692,7 +1784,7 @@ export function MessageList({
                     );
                     return (
                       <div
-                        className="inline-flex items-center gap-0.5 mr-auto px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-600 dark:text-slate-300 font-mono tabular-nums"
+                        className="inline-flex items-center gap-0.5 mr-auto px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-600 dark:text-slate-300 font-mono tabular-nums"
                         id={`branch-switcher-${msg.id}`}
                         aria-label="Message branch switcher"
                       >
@@ -1701,7 +1793,7 @@ export function MessageList({
                           disabled={activeIdx <= 0}
                           onClick={() => onSwitchBranch(msg.id, activeIdx - 1)}
                           aria-label="Previous branch"
-                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#302F2C] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ChevronLeft className="w-3 h-3" />
                         </button>
@@ -1713,7 +1805,7 @@ export function MessageList({
                           disabled={activeIdx >= totalBranches - 1}
                           onClick={() => onSwitchBranch(msg.id, activeIdx + 1)}
                           aria-label="Next branch"
-                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                          className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#302F2C] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ChevronRight className="w-3 h-3" />
                         </button>
@@ -1722,7 +1814,7 @@ export function MessageList({
                   })()}
                   <button
                     onClick={() => handleCopy(msg.id, msg.content)}
-                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/40 font-bold"
+                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#302F2C]/40 font-bold"
                     title="Copy to Clipboard"
                   >
                     {copyingId === msg.id ? (
@@ -1740,7 +1832,7 @@ export function MessageList({
 
                   <button
                     onClick={() => onAction("share", msg.id)}
-                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/40 font-bold"
+                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#302F2C]/40 font-bold"
                     title="Share message"
                   >
                     <Share2 className="w-3 h-3" />
@@ -1749,7 +1841,7 @@ export function MessageList({
 
                   <button
                     onClick={() => handleStartEdit(msg)}
-                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/40 font-bold"
+                    className="flex items-center gap-1 hover:text-[#C96A3D] cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#302F2C]/40 font-bold"
                     title="Edit Prompt"
                   >
                     <Edit2 className="w-3 h-3" />
@@ -1782,7 +1874,7 @@ export function MessageList({
 
             {/* Translation Selection drawer */}
             {isModel && showTranslatorId === msg.id && (
-              <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl select-none animate-fadeIn text-left space-y-2">
+              <div className="mt-4 p-4 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl select-none animate-fadeIn text-left space-y-2">
                 <h6 className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
                   Translate Response to regional channel
                 </h6>
@@ -1794,7 +1886,7 @@ export function MessageList({
                         onAction("translate", `${msg.id}::${lang}`);
                         setShowTranslatorId(null);
                       }}
-                      className="px-2.5 py-1 text-[10px] font-semibold hover:text-white bg-white dark:bg-[#151f38] hover:bg-[#C96A3D] border border-slate-150 dark:border-slate-800 rounded-xl transition-colors shrink-0"
+                      className="px-2.5 py-1 text-[10px] font-semibold hover:text-white bg-white dark:bg-[#151f38] hover:bg-[#C96A3D] border border-slate-150 dark:border-[#3A3835] rounded-xl transition-colors shrink-0"
                     >
                       {lang}
                     </button>
@@ -1814,13 +1906,13 @@ export function MessageList({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
-          className="flex flex-col gap-2 p-5 md:p-6 rounded-3xl border border-slate-100 dark:border-slate-800/60 bg-slate-50/45 dark:bg-[#11192e]/40 relative w-full max-w-[88%] md:max-w-[78%] self-start"
+          className="flex flex-col gap-2 p-5 md:p-6 rounded-3xl border border-slate-100 dark:border-[#3A3835]/60 bg-slate-50/45 dark:bg-[#262624]/40 relative w-full max-w-[88%] md:max-w-[78%] self-start"
           id="nexa-thinking-bubble"
         >
           {/* Header */}
           <div className="flex justify-between items-center select-none mb-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 animate-pulse">
+              <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-white dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835]/80 animate-pulse">
                 <Logo size={24} showText={false} animate={false} />
               </div>
               <div>
@@ -1955,7 +2047,7 @@ function InlineCitationBadge({
           )}
           <span
             onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-full left-0 mb-2 z-50 w-76 max-w-[84vw] p-3 rounded-xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-700/80 shadow-xl text-left font-sans not-italic"
+            className="absolute bottom-full left-0 mb-2 z-50 w-76 max-w-[84vw] p-3 rounded-xl bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#4A4742]/80 shadow-xl text-left font-sans not-italic"
           >
             <span className="flex items-center justify-between gap-2 mb-1.5">
               <span className="flex items-center gap-1.5 min-w-0">
@@ -1988,12 +2080,12 @@ function InlineCitationBadge({
             </span>
 
             {source.snippet && (
-              <span className="block text-[11px] italic text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#0e1628] border-l-2 border-[#C96A3D] rounded-r-md px-2.5 py-1.5 mb-2 leading-snug line-clamp-3">
+              <span className="block text-[11px] italic text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#1A1918] border-l-2 border-[#C96A3D] rounded-r-md px-2.5 py-1.5 mb-2 leading-snug line-clamp-3">
                 “{source.snippet}”
               </span>
             )}
 
-            <span className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+            <span className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#3A3835] text-[11px]">
               <a
                 href={source.uri}
                 target="_blank"
@@ -2007,7 +2099,7 @@ function InlineCitationBadge({
                 <button
                   type="button"
                   onClick={onJumpToSource}
-                  className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer whitespace-nowrap"
+                  className="text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer whitespace-nowrap"
                 >
                   View in list
                 </button>
@@ -2083,37 +2175,37 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
       components={{
         table: ({ children }) => <SortableTable>{children}</SortableTable>,
         h1: ({ children }) => (
-          <h2 className="text-lg font-black text-[#14213D] dark:text-white mt-6 mb-3 first:mt-0 font-sans tracking-tight">
+          <h2 className="imbris-serif-reading text-[1.4rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-7 mb-3 first:mt-0 tracking-[-0.015em] leading-snug">
             {children}
           </h2>
         ),
         h2: ({ children }) => (
-          <h3 className="text-base font-black text-[#14213D] dark:text-white mt-5 mb-2 first:mt-0 font-sans tracking-tight border-b border-slate-150/45 dark:border-slate-800 pb-1">
+          <h3 className="imbris-serif-reading text-[1.18rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-6 mb-2.5 first:mt-0 tracking-[-0.01em] border-b border-stone-200/70 dark:border-[#3A3835] pb-1.5 leading-snug">
             {children}
           </h3>
         ),
         h3: ({ children }) => (
-          <h4 className="text-sm font-extrabold text-[#14213D] dark:text-white mt-4 mb-2 first:mt-0 font-sans tracking-tight">
+          <h4 className="imbris-serif-reading text-[1.04rem] font-semibold text-stone-900 dark:text-[#F2F0EA] mt-5 mb-1.5 first:mt-0 leading-snug">
             {children}
           </h4>
         ),
         h4: ({ children }) => (
-          <h5 className="text-xs font-bold text-[#14213D] dark:text-white mt-3 mb-1 first:mt-0 font-sans tracking-tight">
+          <h5 className="imbris-serif-reading text-[0.98rem] font-semibold text-stone-800 dark:text-[#ECEAE4] mt-4 mb-1 first:mt-0">
             {children}
           </h5>
         ),
         ul: ({ children }) => (
-          <ul className="list-disc pl-5 my-2.5 space-y-1.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+          <ul className="imbris-serif-reading list-disc pl-6 my-3 space-y-1.5 text-stone-800 dark:text-[#ECEAE4]">
             {children}
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="list-decimal pl-5 my-2.5 space-y-1.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+          <ol className="imbris-serif-reading list-decimal pl-6 my-3 space-y-1.5 text-stone-800 dark:text-[#ECEAE4]">
             {children}
           </ol>
         ),
         li: ({ children, ...props }) => (
-          <li {...props} className="marker:text-[#C96A3D]">
+          <li {...props} className="marker:text-[#C96A3D] pl-0.5">
             {renderInlineCitationsInChildren(children, options)}
           </li>
         ),
@@ -2122,29 +2214,29 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
             return (
               <input
                 {...props}
-                className="rounded border-slate-300 dark:border-slate-700 text-[#C96A3D] focus:ring-[#C96A3D] mr-1.5 h-3.5 w-3.5 accent-[#C96A3D]"
+                className="rounded border-stone-300 dark:border-[#4A4742] text-[#C96A3D] focus:ring-[#C96A3D] mr-1.5 h-3.5 w-3.5 accent-[#C96A3D]"
               />
             );
           }
           return <input {...props} />;
         },
         blockquote: ({ children }) => (
-          <blockquote className="border-l-4 border-[#C96A3D] pl-4 py-1.5 my-3 bg-slate-50 dark:bg-slate-900/40 text-slate-650 dark:text-slate-350 rounded-r-lg italic">
+          <blockquote className="imbris-serif-reading px-4 py-3 my-4 rounded-xl border border-stone-200 dark:border-[#3A3835] bg-stone-100/70 dark:bg-[#262624] text-stone-700 dark:text-[#D7D4CC] italic">
             {renderInlineCitationsInChildren(children, options)}
           </blockquote>
         ),
         strong: ({ children }) => (
-          <strong className="font-extrabold text-[#14213D] dark:text-white">
+          <strong className="font-semibold text-stone-900 dark:text-[#F5F3EE]">
             {renderInlineCitationsInChildren(children, options)}
           </strong>
         ),
         em: ({ children }) => (
-          <em className="italic text-slate-800 dark:text-slate-100">
+          <em className="italic text-stone-900 dark:text-[#F2F0EA]">
             {renderInlineCitationsInChildren(children, options)}
           </em>
         ),
         p: ({ children }) => (
-          <p className="text-xs text-slate-705 dark:text-slate-200 leading-relaxed font-normal my-1.5 break-words">
+          <p className="imbris-serif-reading text-stone-800 dark:text-[#ECEAE4] font-normal my-2.5 break-words">
             {renderInlineCitationsInChildren(children, options)}
           </p>
         ),
@@ -2378,7 +2470,7 @@ function SortableTable({ children }: { children: React.ReactNode }) {
       return React.cloneElement(th, {
         key: idx,
         onClick: () => handleSort(idx),
-        className: `${th.props.className || ""} cursor-pointer select-none group hover:bg-slate-100/70 dark:hover:bg-slate-900/60 transition-colors`,
+        className: `${th.props.className || ""} cursor-pointer select-none group hover:bg-slate-100/70 dark:hover:bg-[#262624]/60 transition-colors`,
         children: (
           <div className="flex items-center justify-between gap-1.5 py-1">
             <span className="flex-1">{th.props.children}</span>
@@ -2462,13 +2554,13 @@ function YouTubeSourceCard({
       href={source.uri}
       target="_blank"
       rel="noopener noreferrer"
-      className={`group flex flex-col overflow-hidden rounded-xl bg-white dark:bg-[#11192e] border hover:border-rose-400/70 dark:hover:border-rose-500/60 transition-colors min-w-0 ${
+      className={`group flex flex-col overflow-hidden rounded-xl bg-white dark:bg-[#262624] border hover:border-rose-400/70 dark:hover:border-rose-500/60 transition-colors min-w-0 ${
         isHighlighted
           ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/35"
-          : "border-slate-200 dark:border-slate-800"
+          : "border-slate-200 dark:border-[#3A3835]"
       }`}
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-slate-900 dark:bg-slate-950 flex items-center justify-center">
+      <div className="relative aspect-video w-full overflow-hidden bg-slate-900 dark:bg-[#1A1918] flex items-center justify-center">
         {showThumb ? (
           <img
             src={source.thumbnailUrl}
@@ -2500,7 +2592,7 @@ function YouTubeSourceCard({
         <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
           {source.title || displayTitle}
         </p>
-        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#A8A49B]">
           <span className="truncate">
             YouTube · Watch Tutorial ·{" "}
             <span className="font-mono tabular-nums">{String(index + 1).padStart(2, "0")}</span>

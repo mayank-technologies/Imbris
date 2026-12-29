@@ -95,20 +95,20 @@ export function parseThinkingContent(raw: string): ParsedThinkingStream {
 export type ThinkingPreference = "auto" | "on" | "off";
 
 const COMPLEX_PROMPT_PATTERN =
-  /\b(why|prove|proof|algorithm|time complexity|big[- ]?o|architect|architecture|system design|trade[- ]?off|compare|versus|vs\.?|debug|stack trace|root cause|optimize|refactor|edge case|security|equation|integral|derivative|probability|derive|step[- ]by[- ]step|analyze|analyse|strategy|roadmap|sql query|migration|concurrency|race condition|deadlock|memory leak|kyun|kaise|samjhao|bug fix|fix karo|difference)\b/i;
+  /\b(why|how does|prove|proof|algorithm|time complexity|big[- ]?o|architect|architecture|system design|trade[- ]?off|compare|versus|vs\.?|debug|stack trace|root cause|optimize|refactor|edge case|security|audit|critique|review|evaluate|should i|pros|cons|equation|integral|derivative|probability|derive|step[- ]by[- ]step|analyze|analyse|analysis|strategy|roadmap|prd|spec|memo|sql query|migration|concurrency|race condition|deadlock|memory leak|kyun|kaise|samjhao|bug fix|fix karo|difference|fayda|nuksan|kya better|kaunsa|batao kyun|plan|decide|recommendation)\b/i;
 
 export function shouldAutoEnableThinking(prompt: string, mode?: string): boolean {
   if (!prompt) return false;
-  if (mode === "image" || mode === "video" || mode === "quiz" || mode === "factcheck") {
+  if (mode === "image" || mode === "video" || mode === "quiz" || mode === "factcheck" || mode === "pdf") {
     return false;
   }
   const trimmed = prompt.trim();
-  if (trimmed.length < 18) return false;
-  if (trimmed.length >= 220) return true;
+  if (trimmed.length < 14) return false;
+  if (trimmed.length >= 160) return true;
   if (COMPLEX_PROMPT_PATTERN.test(trimmed)) return true;
   if (/```[\s\S]*```/.test(trimmed)) return true;
   const lineCount = trimmed.split(/\r?\n/).length;
-  return lineCount >= 5;
+  return lineCount >= 4;
 }
 
 export function resolveEnableThinking(

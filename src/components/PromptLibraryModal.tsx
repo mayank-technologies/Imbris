@@ -166,10 +166,10 @@ export function PromptLibraryModal({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-left"
+            className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl overflow-hidden text-left"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-[#3A3835] shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#C96A3D]/12 text-[#C96A3D] flex items-center justify-center shrink-0">
                   <Slash className="w-4 h-4" />
@@ -181,7 +181,7 @@ export function PromptLibraryModal({
                   >
                     Prompt Library & Slash Commands
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] flex items-center gap-1.5 truncate">
                     <Cloud className="w-3 h-3 shrink-0" />
                     <span>
                       {syncStatusText ||
@@ -196,7 +196,7 @@ export function PromptLibraryModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close Prompt Library"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -207,7 +207,7 @@ export function PromptLibraryModal({
               {/* Top Action / Form */}
               {!showForm ? (
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#A8A49B]">
                     Type <span className="font-mono text-[#C96A3D] font-semibold">/</span> in the message box to trigger any command below.
                   </p>
                   <button
@@ -225,7 +225,7 @@ export function PromptLibraryModal({
               ) : (
                 <form
                   onSubmit={handleSave}
-                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0e1628] space-y-3"
+                  className="p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918] space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
@@ -252,7 +252,7 @@ export function PromptLibraryModal({
                       <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
                         Command
                       </label>
-                      <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] px-2.5">
+                      <div className="flex items-center rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] px-2.5">
                         <span className="font-mono text-xs text-[#C96A3D] font-bold">/</span>
                         <input
                           type="text"
@@ -275,7 +275,7 @@ export function PromptLibraryModal({
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Startup Pitch Critique"
                         maxLength={48}
-                        className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
+                        className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
                       />
                     </div>
 
@@ -288,7 +288,7 @@ export function PromptLibraryModal({
                         onChange={(e) =>
                           setCategory(e.target.value as SlashPromptItem["category"])
                         }
-                        className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
+                        className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
                       >
                         {CATEGORY_OPTIONS.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -309,7 +309,7 @@ export function PromptLibraryModal({
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Brutally honest investor critique & next steps"
                       maxLength={90}
-                      className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
+                      className="w-full py-2 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
                     />
                   </div>
 
@@ -323,7 +323,7 @@ export function PromptLibraryModal({
                       onChange={(e) => setTemplate(e.target.value)}
                       placeholder="Review this idea like a skeptical VC. List 3 fatal flaws, 2 strong hooks, and 1 test to run this week:\n\n"
                       maxLength={1200}
-                      className="w-full p-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D] resize-y"
+                      className="w-full p-2.5 text-xs rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D] resize-y"
                     />
                   </div>
 
@@ -341,19 +341,19 @@ export function PromptLibraryModal({
 
               {/* Custom Prompts */}
               <div className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                   Your Custom Prompts ({customPrompts.length}/{MAX_CUSTOM_PROMPTS})
                 </h3>
                 {customPrompts.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <div className="rounded-xl border border-dashed border-slate-200 dark:border-[#3A3835] px-4 py-5 text-center text-xs text-slate-500 dark:text-[#A8A49B]">
                     No custom prompts yet. Save your favorite instructions here for one-key reuse.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-[#3A3835] overflow-hidden">
                     {customPrompts.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-start justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-[#0e1628]/60"
+                        className="flex items-start justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-[#1A1918]/60"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -364,7 +364,7 @@ export function PromptLibraryModal({
                               {item.title}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate mt-0.5">
                             {item.description}
                           </p>
                         </div>
@@ -385,7 +385,7 @@ export function PromptLibraryModal({
                             type="button"
                             onClick={() => handleStartEdit(item)}
                             title="Edit prompt"
-                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -406,7 +406,7 @@ export function PromptLibraryModal({
 
               {/* Built-in Commands */}
               <div className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                   Built-In Commands ({BUILT_IN_SLASH_PROMPTS.length})
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -420,7 +420,7 @@ export function PromptLibraryModal({
                           onClose();
                         }
                       }}
-                      className="text-left px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0e1628]/50 hover:border-[#C96A3D]/60 transition-colors cursor-pointer"
+                      className="text-left px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/50 dark:bg-[#1A1918]/50 hover:border-[#C96A3D]/60 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs font-semibold text-[#C96A3D]">
@@ -430,7 +430,7 @@ export function PromptLibraryModal({
                           {item.title}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate mt-0.5">
                         {item.description}
                       </p>
                     </button>

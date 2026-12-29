@@ -35,7 +35,7 @@ function IOSInstallGuideModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="imbris-ios-install-title"
-        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl text-left space-y-4"
+        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] p-6 shadow-2xl text-left space-y-4"
       >
         <div className="w-10 h-1 rounded-full bg-slate-200 dark:bg-slate-700 mx-auto sm:hidden" />
         <div className="flex items-start justify-between gap-3">
@@ -50,7 +50,7 @@ function IOSInstallGuideModal({
               >
                 Install Imbris App
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-[#A8A49B]">
                 Add to your home screen for fullscreen access
               </p>
             </div>
@@ -59,7 +59,7 @@ function IOSInstallGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Close install instructions"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -116,7 +116,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   if (variant === "settings") {
     if (isInstalled) {
       return (
-        <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e]">
+        <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-5 h-5" />
@@ -125,7 +125,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                 App installed
               </div>
-              <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+              <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                 Imbris is running in standalone app mode on this device.
               </div>
             </div>
@@ -136,7 +136,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
     if (isInstallable) {
       return (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#C96A3D]/10 text-[#C96A3D] flex items-center justify-center shrink-0">
               <Smartphone className="w-5 h-5" />
@@ -145,7 +145,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                 Install Imbris Android / Desktop App
               </div>
-              <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+              <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                 Add Imbris to your home screen for fullscreen speed and offline access.
               </div>
             </div>
@@ -165,7 +165,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     if (isIOS) {
       return (
         <>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624]">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#C96A3D]/10 text-[#C96A3D] flex items-center justify-center shrink-0">
                 <Smartphone className="w-5 h-5" />
@@ -174,7 +174,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                   Install on iPhone or iPad
                 </div>
-                <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                   Add Imbris to your home screen via Safari.
                 </div>
               </div>
@@ -182,7 +182,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <button
               type="button"
               onClick={() => setShowIOSGuide(true)}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-800 dark:text-slate-100 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <Share className="w-4 h-4 shrink-0" />
               <span>How to Install</span>
@@ -194,7 +194,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     }
 
     return (
-      <div className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e]">
+      <div className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624]">
         <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
           <Smartphone className="w-5 h-5" />
         </div>
@@ -202,7 +202,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
             {isAndroid ? "Install on Android" : "Installable Mobile & Desktop App"}
           </div>
-          <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+          <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5 leading-relaxed">
             {isAndroid
               ? "Open your browser menu (⋮) and tap Install app or Add to Home screen to launch Imbris fullscreen."
               : "Open Imbris in Chrome, Edge, or Android Chrome and click the address-bar install icon to use it as a standalone app."}
@@ -285,18 +285,18 @@ export const MobilePWAInstallBanner: React.FC = () => {
   return (
     <>
       <div className="md:hidden mb-2.5">
-        <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] shadow-sm">
+        <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] shadow-sm">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/pwa-192x192.png"
               alt="Imbris App Icon"
-              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200/70 dark:border-slate-700"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200/70 dark:border-[#4A4742]"
             />
             <div className="min-w-0 leading-tight">
               <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                 Get Imbris Android App
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate">
                 Fullscreen launch · Offline access
               </p>
             </div>
@@ -320,7 +320,7 @@ export const MobilePWAInstallBanner: React.FC = () => {
               type="button"
               onClick={dismissBanner}
               aria-label="Dismiss install prompt"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

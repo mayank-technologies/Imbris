@@ -46,6 +46,13 @@ interface StudyCoachCardProps {
   onUpdatePack: (next: StudyPack) => void;
   onRecordReview?: (cardsDelta?: number) => void;
   onAskCoach?: (prompt: string) => void;
+  onMistakeEvent?: (evt: {
+    source: "flashcard" | "mcq";
+    tag: string;
+    question: string;
+    answerHint: string;
+  }) => void;
+  onMasteredTag?: (tag: string) => void;
   defaultExpanded?: boolean;
 }
 
@@ -55,6 +62,8 @@ export function StudyCoachCard({
   onUpdatePack,
   onRecordReview,
   onAskCoach,
+  onMistakeEvent,
+  onMasteredTag,
   defaultExpanded = false,
 }: StudyCoachCardProps) {
   const [activeTab, setActiveTab] = useState<StudyTab>("overview");
@@ -157,6 +166,16 @@ export function StudyCoachCard({
         updatedAt: new Date().toISOString(),
       });
       onRecordReview?.(1);
+      if (rating === "again") {
+        onMistakeEvent?.({
+          source: "flashcard",
+          tag: currentCard.tag || pack.examTag || pack.topic || "General",
+          question: currentCard.front,
+          answerHint: currentCard.back,
+        });
+      } else if (rating === "easy") {
+        onMasteredTag?.(currentCard.tag || pack.examTag || pack.topic || "General");
+      }
       setSessionReviewed((n) => n + 1);
       setIsFlipped(false);
       setShowHint(false);
@@ -164,7 +183,15 @@ export function StudyCoachCard({
         setCardIndex((prev) => (prev + 1) % filteredCards.length);
       }
     },
-    [currentCard, filteredCards.length, onRecordReview, onUpdatePack, pack]
+    [
+      currentCard,
+      filteredCards.length,
+      onMasteredTag,
+      onMistakeEvent,
+      onRecordReview,
+      onUpdatePack,
+      pack,
+    ]
   );
 
   // Keyboard shortcuts for flashcards (Space flip, 1/2/3 rate)
@@ -229,6 +256,20 @@ export function StudyCoachCard({
   const handleSelectOption = (questionId: string, optionIndex: number) => {
     if (selectedAnswers[questionId] !== undefined) return;
     setSelectedAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+    const q = (pack.drillQuestions || []).find((item) => item.id === questionId);
+    if (q) {
+      const tag = q.tag || pack.examTag || pack.topic || "General";
+      if (optionIndex !== q.correctIndex) {
+        onMistakeEvent?.({
+          source: "mcq",
+          tag,
+          question: q.question,
+          answerHint: q.explanation || q.options[q.correctIndex] || "",
+        });
+      } else {
+        onMasteredTag?.(tag);
+      }
+    }
   };
 
   const handleResetDrill = () => {
@@ -284,18 +325,18 @@ export function StudyCoachCard({
       tabIndex={-1}
       className={`flex flex-col outline-none ${
         expanded
-          ? "h-full bg-white dark:bg-[#0C1222]"
-          : "rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#11192E] overflow-hidden"
+          ? "h-full bg-white dark:bg-[#1E1D1B]"
+          : "rounded-2xl border border-slate-200/90 dark:border-[#3A3835]/90 bg-white dark:bg-[#262624] overflow-hidden"
       }`}
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+      <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-[#3A3835]/80">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="text-[16px] font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-snug truncate">
               {pack.title}
             </h3>
-            <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-normal">
+            <p className="mt-1 text-[12px] text-slate-500 dark:text-[#A8A49B] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-normal">
               <span className="font-medium text-[#C96A3D]">{pack.examTag}</span>
               <span aria-hidden="true">·</span>
               <span className="capitalize">{pack.difficulty}</span>
@@ -331,7 +372,7 @@ export function StudyCoachCard({
               <button
                 type="button"
                 onClick={() => setIsExpanded(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/80 transition-colors cursor-pointer"
                 title="Open distraction-free revision"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
@@ -341,7 +382,7 @@ export function StudyCoachCard({
               <button
                 type="button"
                 onClick={() => setIsExpanded(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
                 aria-label="Close expanded study view"
               >
                 <X className="w-4 h-4" />
@@ -367,7 +408,7 @@ export function StudyCoachCard({
                 className={`relative pb-2.5 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                   active
                     ? "text-slate-900 dark:text-white"
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                    : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 <span>{tab.label}</span>
@@ -417,7 +458,7 @@ export function StudyCoachCard({
 
               {(pack.keyTakeaways || []).length > 0 && (
                 <div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B] mb-2">
                     <BookOpen className="w-3.5 h-3.5 text-[#C96A3D]" />
                     <span>Key Takeaways</span>
                   </div>
@@ -436,8 +477,8 @@ export function StudyCoachCard({
               )}
 
               {(pack.mnemonics || []).length > 0 && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                <div className="pt-3 border-t border-slate-100 dark:border-[#3A3835]/80">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B] mb-2">
                     <Sparkles className="w-3.5 h-3.5 text-[#C96A3D]" />
                     <span>Memory Tricks</span>
                   </div>
@@ -455,13 +496,13 @@ export function StudyCoachCard({
               )}
 
               {(pack.checklist || []).length > 0 && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="pt-3 border-t border-slate-100 dark:border-[#3A3835]/80">
                   <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                       <Target className="w-3.5 h-3.5 text-[#C96A3D]" />
                       <span>Revision Checklist</span>
                     </div>
-                    <span className="text-[12px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-[12px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B]">
                       {completedChecklist}/{pack.checklist.length} done
                     </span>
                   </div>
@@ -471,7 +512,7 @@ export function StudyCoachCard({
                         key={item.id}
                         type="button"
                         onClick={() => handleToggleChecklist(item.id)}
-                        className="w-full py-2 flex items-start gap-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-md px-1.5 -mx-1.5 transition-colors cursor-pointer"
+                        className="w-full py-2 flex items-start gap-2.5 text-left hover:bg-slate-50 dark:hover:bg-[#302F2C]/40 rounded-md px-1.5 -mx-1.5 transition-colors cursor-pointer"
                       >
                         {item.done ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
@@ -505,7 +546,7 @@ export function StudyCoachCard({
                 <button
                   type="button"
                   onClick={() => setActiveTab("drill")}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-medium border border-slate-200 dark:border-[#4A4742] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>Take Exam Drill</span>
@@ -545,14 +586,14 @@ export function StudyCoachCard({
                       className={`font-medium transition-colors cursor-pointer pb-0.5 ${
                         cardFilter === f.id
                           ? "text-[#C96A3D] border-b border-[#C96A3D]"
-                          : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                          : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200"
                       }`}
                     >
                       {f.label}
                     </button>
                   ))}
                 </div>
-                <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <div className="font-mono tabular-nums text-slate-500 dark:text-[#A8A49B] flex items-center gap-2">
                   {sessionReviewed > 0 && <span>{sessionReviewed} reviewed</span>}
                   {filteredCards.length > 0 && (
                     <span>
@@ -563,7 +604,7 @@ export function StudyCoachCard({
               </div>
 
               {!currentCard ? (
-                <div className="py-10 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+                <div className="py-10 text-center border border-dashed border-slate-200 dark:border-[#4A4742] rounded-xl">
                   <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2" />
                   <p className="text-[14px] font-medium text-slate-800 dark:text-slate-200">
                     {cardFilter === "weak"
@@ -587,11 +628,11 @@ export function StudyCoachCard({
                   <button
                     type="button"
                     onClick={() => setIsFlipped((prev) => !prev)}
-                    className={`w-full text-left rounded-xl border border-slate-200 dark:border-slate-700/90 bg-slate-50/70 dark:bg-[#0C1222] transition-colors cursor-pointer ${
+                    className={`w-full text-left rounded-xl border border-slate-200 dark:border-[#4A4742]/90 bg-slate-50/70 dark:bg-[#1E1D1B] transition-colors cursor-pointer ${
                       expanded ? "min-h-[260px] p-7 sm:p-9" : "min-h-[190px] p-5 sm:p-6"
                     } flex flex-col justify-between focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/40`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                       <span>{isFlipped ? "Answer" : "Prompt"}</span>
                       <span className="truncate">{currentCard.tag}</span>
                     </div>
@@ -615,14 +656,14 @@ export function StudyCoachCard({
                       </motion.div>
                     </AnimatePresence>
 
-                    <div className="flex items-center justify-between gap-2 text-[12px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       <span>
                         {isFlipped
                           ? "Rate recall below · keys 1 / 2 / 3"
                           : "Tap or press Space to flip"}
                       </span>
                       {currentCard.lastRating && (
-                        <span className="font-mono capitalize text-slate-500 dark:text-slate-400">
+                        <span className="font-mono capitalize text-slate-500 dark:text-[#A8A49B]">
                           Last: {currentCard.lastRating}
                         </span>
                       )}
@@ -655,7 +696,7 @@ export function StudyCoachCard({
                               filteredCards.length
                           );
                         }}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer"
                         aria-label="Previous card"
                       >
                         <ChevronLeft className="w-4 h-4" />
@@ -669,7 +710,7 @@ export function StudyCoachCard({
                             (prev) => (prev + 1) % filteredCards.length
                           );
                         }}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer"
                         aria-label="Next card"
                       >
                         <ChevronRight className="w-4 h-4" />
@@ -734,14 +775,14 @@ export function StudyCoachCard({
               className="space-y-4"
             >
               {drillTotal === 0 ? (
-                <p className="text-[13.5px] text-slate-500 dark:text-slate-400 py-6 text-center">
+                <p className="text-[13.5px] text-slate-500 dark:text-[#A8A49B] py-6 text-center">
                   No drill questions generated for this pack.
                 </p>
               ) : drillFinished ? (
                 <div className="space-y-4 py-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-200 dark:border-[#3A3835]">
                     <div>
-                      <p className="text-[12px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <p className="text-[12px] uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                         Drill Result
                       </p>
                       <p className="text-[28px] font-semibold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
@@ -754,7 +795,7 @@ export function StudyCoachCard({
                     <button
                       type="button"
                       onClick={handleResetDrill}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Retry Drill</span>
@@ -769,7 +810,7 @@ export function StudyCoachCard({
                       {missedDrillQuestions.map((q) => (
                         <div
                           key={q.id}
-                          className="pb-2.5 border-b border-slate-100 dark:border-slate-800/80 last:border-0 text-[13px] space-y-1"
+                          className="pb-2.5 border-b border-slate-100 dark:border-[#3A3835]/80 last:border-0 text-[13px] space-y-1"
                         >
                           <p className="font-medium text-slate-800 dark:text-slate-100">
                             {q.question}
@@ -777,7 +818,7 @@ export function StudyCoachCard({
                           <p className="text-emerald-700 dark:text-emerald-400">
                             Correct: {q.options[q.correctIndex]}
                           </p>
-                          <p className="text-slate-500 dark:text-slate-400">
+                          <p className="text-slate-500 dark:text-[#A8A49B]">
                             {q.explanation}
                           </p>
                         </div>
@@ -802,7 +843,7 @@ export function StudyCoachCard({
               ) : (
                 currentQuestion && (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       <span className="truncate font-medium text-slate-600 dark:text-slate-300">
                         {currentQuestion.tag}
                       </span>
@@ -824,7 +865,7 @@ export function StudyCoachCard({
                         const isRight = idx === currentQuestion.correctIndex;
 
                         let styleClass =
-                          "border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60";
+                          "border-slate-200 dark:border-[#4A4742] text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60";
                         if (isAnswered) {
                           if (isRight) {
                             styleClass =
@@ -834,7 +875,7 @@ export function StudyCoachCard({
                               "border-rose-400 dark:border-rose-700 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200";
                           } else {
                             styleClass =
-                              "border-slate-200/70 dark:border-slate-800 text-slate-400 dark:text-slate-500";
+                              "border-slate-200/70 dark:border-[#3A3835] text-slate-400 dark:text-slate-500";
                           }
                         }
 
@@ -871,7 +912,7 @@ export function StudyCoachCard({
                           {currentQuestion.explanation}
                         </p>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          <span className="text-[12px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B]">
                             {drillAnsweredCount}/{drillTotal} answered
                           </span>
                           {drillIndex < drillTotal - 1 ? (
@@ -911,19 +952,19 @@ export function StudyCoachCard({
               className="space-y-4"
             >
               {weakCards.length === 0 && missedDrillQuestions.length === 0 ? (
-                <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+                <div className="py-8 text-center border border-dashed border-slate-200 dark:border-[#4A4742] rounded-xl">
                   <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2" />
                   <p className="text-[14px] font-medium text-slate-800 dark:text-slate-200">
                     No weak spots flagged yet
                   </p>
-                  <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Rate tough flashcards “Again” or complete an Exam Drill to
                     surface topics to revise.
                   </p>
                 </div>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#3A3835]">
                     <p className="text-[13px] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
                       {weakCards.length} weak card{weakCards.length === 1 ? "" : "s"} ·{" "}
                       {missedDrillQuestions.length} missed drill
@@ -934,7 +975,7 @@ export function StudyCoachCard({
                         <button
                           type="button"
                           onClick={handleRedrillWeak}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Re-drill Weak Cards</span>
@@ -955,7 +996,7 @@ export function StudyCoachCard({
 
                   {weakTags.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px]">
-                      <span className="text-slate-500 dark:text-slate-400 font-medium">
+                      <span className="text-slate-500 dark:text-[#A8A49B] font-medium">
                         Focus tags:
                       </span>
                       {weakTags.map((tag) => (
@@ -983,7 +1024,7 @@ export function StudyCoachCard({
                               Needs review
                             </span>
                           </div>
-                          <p className="text-slate-500 dark:text-slate-400 line-clamp-2">
+                          <p className="text-slate-500 dark:text-[#A8A49B] line-clamp-2">
                             {c.back}
                           </p>
                         </div>
@@ -1019,7 +1060,7 @@ export function StudyCoachCard({
               exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl h-[92vh] max-h-[840px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl bg-white dark:bg-[#0C1222]"
+              className="w-full max-w-4xl h-[92vh] max-h-[840px] rounded-2xl overflow-hidden border border-slate-200 dark:border-[#3A3835] shadow-2xl bg-white dark:bg-[#1E1D1B]"
             >
               {renderBody(true)}
             </motion.div>

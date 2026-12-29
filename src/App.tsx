@@ -16,7 +16,7 @@ import {
   getSupabaseBearerToken,
   ChatResponsePayload,
 } from "./utils/safeFetch";
-import { getSortableMessageTime, mergeAndSortMessages } from "./utils/messageSync";
+import { dedupeById, getSortableMessageTime, mergeAndSortMessages } from "./utils/messageSync";
 import {
   Sparkles,
   Search,
@@ -123,6 +123,11 @@ import {
   CustomWritingStyle,
   RoutingProfile,
   CompareOption,
+  CustomPersonaItem,
+  PdfDocument,
+  PdfDocumentAccent,
+  PdfDocumentLayout,
+  SavedWorkspaceItem,
 } from "./types";
 import { useAuth } from "./context/AuthContext";
 import { SplashScreen } from "./components/SplashScreen";
@@ -144,6 +149,8 @@ import { revokeCachedVideoUrl } from "./components/VideoGenerationCard";
 import { playNeuralVoice, stopNeuralVoice } from "./utils/neuralVoicePlayer";
 import { DEFAULT_NEURAL_VOICE_ID, DEFAULT_VOICE_LANGUAGE } from "./utils/voiceCatalog";
 import { SlashCommandPalette } from "./components/SlashCommandPalette";
+import { ReasoningEffortSelector } from "./components/ReasoningEffortSelector";
+import { PersonaChipSelector } from "./components/PersonaChipSelector";
 import {
   SaveToSpaceModal,
   type SaveToSpaceRequest,
@@ -170,9 +177,12 @@ import {
   type ThinkingPreference,
 } from "./utils/thinkingParser";
 
+import { parseMarkdownToPdfDocument } from "./utils/pdfDocumentBuilder";
+
 // On-demand lazy-loaded heavy views and modals for faster initial load
 const SettingsModal = lazy(() => import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal })));
 const CanvasWorkspace = lazy(() => import("./components/CanvasWorkspace").then((m) => ({ default: m.CanvasWorkspace })));
+const PdfStudioModal = lazy(() => import("./components/PdfStudioModal"));
 const IncognitoWorkspace = lazy(() => import("./components/IncognitoWorkspace").then((m) => ({ default: m.IncognitoWorkspace })));
 const AdminDashboard = lazy(() => import("./components/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
 const StudyModeCenter = lazy(() => import("./components/StudyModeCenter").then((m) => ({ default: m.StudyModeCenter })));
@@ -190,6 +200,7 @@ const LibraryView = lazy(() => import("./components/LibraryView").then((m) => ({
 const ChatSearchModal = lazy(() => import("./components/ChatSearchModal").then((m) => ({ default: m.ChatSearchModal })));
 const SpaceModal = lazy(() => import("./components/SpaceModal").then((m) => ({ default: m.SpaceModal })));
 const MemoryManagerModal = lazy(() => import("./components/MemoryManagerModal").then((m) => ({ default: m.MemoryManagerModal })));
+const WorkspacesHubModal = lazy(() => import("./components/WorkspacesHubModal").then((m) => ({ default: m.WorkspacesHubModal })));
 const PastedSnippetModal = lazy(() => import("./components/PastedSnippetModal").then((m) => ({ default: m.PastedSnippetModal })));
 const PromptLibraryModal = lazy(() => import("./components/PromptLibraryModal").then((m) => ({ default: m.PromptLibraryModal })));
 const WritingStyleModal = lazy(() => import("./components/WritingStyleModal").then((m) => ({ default: m.WritingStyleModal })));
@@ -211,6 +222,13 @@ import {
 } from "./utils/writingStylesStorage";
 import { parsePlanContent } from "./utils/planParser";
 import { stripFollowUpMarker } from "./utils/followUpParser";
+import {
+  clearUnreadTabAlertTitle,
+  getModeAlertTitle,
+  makeAlertPreviewText,
+  setUnreadTabAlertTitle,
+  showDesktopCompletionNotification,
+} from "./utils/backgroundAlerts";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { MobilePWAInstallBanner } from "./components/PWAInstallButton";
 import { AndroidAppReturnBanner } from "./components/AndroidAppReturnBanner";
@@ -284,7 +302,8 @@ function normalizeChatMode(mode?: string): ChatSession["mode"] {
     mode === "coach" ||
     mode === "reels" ||
     mode === "builder" ||
-    mode === "agent"
+    mode === "agent" ||
+    mode === "pdf"
   ) {
     return mode;
   }
@@ -397,7 +416,7 @@ function GoogleAuthBridgeView() {
 
   return (
     <div className="min-h-screen bg-[#0a0f1d] text-white flex flex-col items-center justify-center p-6 font-sans">
-      <div className="w-full max-w-md bg-[#11192e] rounded-3xl p-8 border border-slate-800 shadow-2xl text-center space-y-6">
+      <div className="w-full max-w-md bg-[#262624] rounded-3xl p-8 border border-slate-800 shadow-2xl text-center space-y-6">
         <div className="flex justify-center">
           <Logo size={48} showText={true} textClass="text-3xl font-bold" animate={true} onDark={true} />
         </div>
@@ -653,6 +672,18 @@ export default function App() {
     } catch {}
   }, [studyCoachOptions]);
 
+  const [pdfOptions, setPdfOptions] = useState<{
+    layout: PdfDocumentLayout;
+    accent: PdfDocumentAccent;
+  }>({
+    layout: "executive",
+    accent: "terracotta",
+  });
+  const [activePdfStudio, setActivePdfStudio] = useState<{
+    doc: PdfDocument;
+    messageId?: string;
+  } | null>(null);
+
   const [reelOptions, setReelOptions] = useState<ReelStudioOptions>(() => {
     try {
       const saved = safeStorage.getItem("imbris-reel-options");
@@ -810,6 +841,37 @@ export default function App() {
   }, [showUploadOptions]);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
   const [customToast, setCustomToast] = useState<{ message: string; title: string; type: "success" | "warning" | "info" } | null>(null);
+  const [backgroundAlertToast, setBackgroundAlertToast] = useState<{
+    id: string;
+    sessionId: string;
+    title: string;
+    preview: string;
+  } | null>(null);
+  const unreadTabAlertsRef = useRef(0);
+
+  useEffect(() => {
+    const clearIfVisible = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        unreadTabAlertsRef.current = 0;
+        clearUnreadTabAlertTitle();
+      }
+    };
+    window.addEventListener("focus", clearIfVisible);
+    document.addEventListener("visibilitychange", clearIfVisible);
+    return () => {
+      window.removeEventListener("focus", clearIfVisible);
+      document.removeEventListener("visibilitychange", clearIfVisible);
+      clearUnreadTabAlertTitle();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backgroundAlertToast) return;
+    const timer = setTimeout(() => {
+      setBackgroundAlertToast(null);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [backgroundAlertToast]);
 
   useEffect(() => {
     if (customToast) {
@@ -841,6 +903,16 @@ export default function App() {
     visualAnswer: false,
   });
   const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
+  const [isWorkspacesOpen, setIsWorkspacesOpen] = useState(false);
+  const [workspacesTab, setWorkspacesTab] = useState<"canvases" | "tasks" | "cowork" | "knowledge" | "personas" | "council" | "weakspots" | "voice">("canvases");
+  const [personas, setPersonas] = useState<CustomPersonaItem[]>([]);
+  const [activePersonaId, setActivePersonaId] = useState<string | null>(() =>
+    safeStorage.getItem("imbris_active_persona_id") || null
+  );
+  const [unreadAutomationCount, setUnreadAutomationCount] = useState(0);
+  const [isOrganizingMemory, setIsOrganizingMemory] = useState(false);
+  const lastUnreadAlertCountRef = useRef(0);
+  const workspaceSaveTimersRef = useRef<Record<string, number>>({});
   const [rememberedMsgIds, setRememberedMsgIds] = useState<Record<string, boolean>>({});
   const [customCanvasArtifacts, setCustomCanvasArtifacts] = useState<CanvasArtifact[]>([]);
   const [thinkingPreference, setThinkingPreference] = useState<ThinkingPreference>(() => {
@@ -872,6 +944,41 @@ export default function App() {
     const saved = safeStorage.getItem("imbris_routing_profile");
     return saved === "fast" || saved === "balanced" || saved === "deep" ? saved : "auto";
   });
+  const handleChangeRoutingProfile = (next: RoutingProfile) => {
+    setRoutingProfile(next);
+    safeStorage.setItem("imbris_routing_profile", next);
+  };
+  const activePersona = personas.find((p) => p.id === activePersonaId) || null;
+  const handleSelectPersona = (persona: CustomPersonaItem | null) => {
+    const nextId = persona ? persona.id : null;
+    setActivePersonaId(nextId);
+    if (nextId) {
+      safeStorage.setItem("imbris_active_persona_id", nextId);
+      if (persona && persona.defaultReasoning && persona.defaultReasoning !== "auto") {
+        handleChangeRoutingProfile(persona.defaultReasoning);
+      }
+    } else {
+      safeStorage.removeItem("imbris_active_persona_id");
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await safeFetchJson<{ ok: boolean; personas?: CustomPersonaItem[] }>(
+          "/api/personas"
+        );
+        if (!cancelled && res.ok && Array.isArray(res.data?.personas)) {
+          setPersonas(res.data.personas);
+        }
+      } catch {
+        // ignore transient startup failure
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [planMode, setPlanMode] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
@@ -2098,10 +2205,12 @@ export default function App() {
                 const parsedLocal = JSON.parse(localCheck);
                 if (Array.isArray(parsedLocal) && parsedLocal.length > 0) {
                   console.log("[Nexa Client] summaries is empty, but localStorage sessions exist. Syncing local sessions to Supabase.");
-                  const hydratedLocal = parsedLocal.map((s: ChatSession) => ({
-                    ...s,
-                    spaceId: s.spaceId || spaceBindingsRef.current[s.id],
-                  }));
+                  const hydratedLocal = dedupeById(
+                    parsedLocal.map((s: ChatSession) => ({
+                      ...s,
+                      spaceId: s.spaceId || spaceBindingsRef.current[s.id],
+                    }))
+                  );
                   for (const s of hydratedLocal) {
                     syncChatToSupabase(s, user.email || "", user.uid).catch((e) => console.warn(e));
                     if (s.messages && s.messages.length > 0) {
@@ -2228,7 +2337,7 @@ export default function App() {
               (s) => !deletedChatIdsRef.current.has(s.id) && !allSummaries.some((sum) => sum.id === s.id)
             );
 
-            mergedSessionsResult = [...localOnly, ...merged];
+            mergedSessionsResult = dedupeById([...localOnly, ...merged]);
 
             // Ensure all pinned chats have unique sequential orders (1..N) without duplicates
             const pinnedList = mergedSessionsResult.filter((s) => s.isPinned);
@@ -2410,6 +2519,7 @@ export default function App() {
         }];
       }
 
+      loadedSessions = dedupeById(loadedSessions);
       setSessions(loadedSessions);
       sessionsRef.current = loadedSessions;
 
@@ -2927,9 +3037,138 @@ export default function App() {
   const handleUpdateCanvasCode = useCallback(
     (artifactId: string, nextCode: string) => {
       setCanvasDrafts((prev) => ({ ...prev, [artifactId]: nextCode }));
+      const target = customCanvasArtifacts.find((a) => a.id === artifactId);
+      if (target?.serverWorkspaceId) {
+        const wsId = target.serverWorkspaceId;
+        if (workspaceSaveTimersRef.current[wsId]) {
+          window.clearTimeout(workspaceSaveTimersRef.current[wsId]);
+        }
+        workspaceSaveTimersRef.current[wsId] = window.setTimeout(() => {
+          try {
+            const parsedPayload = JSON.parse(nextCode);
+            safeFetchJson(`/api/workspaces/artifacts/${wsId}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: parsedPayload?.title || parsedPayload?.deckTitle || parsedPayload?.notebookTitle || target.title,
+                payload: parsedPayload,
+              }),
+            });
+          } catch {
+            // ignore mid-edit invalid JSON
+          }
+        }, 700);
+      }
     },
-    []
+    [customCanvasArtifacts]
   );
+
+  const handleOpenWorkspaceItem = useCallback((item: SavedWorkspaceItem) => {
+    const id = `ws-art-${item.id}`;
+    const serialized = JSON.stringify(item.payload || {}, null, 2);
+    const artifact: CanvasArtifact = {
+      id,
+      sessionId: activeSessionId || "global",
+      messageId: `ws-msg-${item.id}`,
+      blockIndex: 0,
+      version: 1,
+      title: item.title,
+      language: item.kind,
+      rawLanguage: item.kind,
+      originalCode: serialized,
+      code: serialized,
+      createdAt: item.updatedAt || new Date().toISOString(),
+      serverWorkspaceId: item.id,
+    };
+    setCustomCanvasArtifacts((prev) => {
+      const rest = prev.filter((a) => a.id !== id);
+      return [artifact, ...rest];
+    });
+    setCanvasDrafts((prev) => ({ ...prev, [id]: serialized }));
+    setActiveCanvasArtifactId(id);
+    setIsCanvasOpen(true);
+    setCurrentView("chat");
+  }, [activeSessionId]);
+
+  const handleOpenCoworkDeliverable = useCallback(
+    (title: string, markdown: string, target: string) => {
+      const id = `cowork-${Date.now()}`;
+      const lang =
+        target === "doc"
+          ? "doc"
+          : target === "slides"
+            ? "markdown"
+            : "markdown";
+      const code =
+        lang === "doc"
+          ? JSON.stringify({
+              title,
+              html: `<h1>${title}</h1><p>${markdown.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br/>")}</p>`,
+              markdown,
+            })
+          : markdown;
+      const artifact: CanvasArtifact = {
+        id,
+        sessionId: activeSessionId || "global",
+        messageId: id,
+        blockIndex: 0,
+        version: 1,
+        title,
+        language: lang,
+        rawLanguage: lang,
+        originalCode: code,
+        code,
+        createdAt: new Date().toISOString(),
+      };
+      setCustomCanvasArtifacts((prev) => [artifact, ...prev]);
+      setActiveCanvasArtifactId(id);
+      setIsCanvasOpen(true);
+      setCurrentView("chat");
+    },
+    [activeSessionId]
+  );
+
+  // Poll unread Cowork & Scheduled Task completion count gently
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      if (document.visibilityState === "hidden") return;
+      const res = await safeFetchJson<any>("/api/cowork/jobs");
+      if (!active || !res.ok || !res.data) return;
+      const nextCount = Number(res.data.unreadCount || 0);
+      setUnreadAutomationCount(nextCount);
+      if (nextCount > lastUnreadAlertCountRef.current) {
+        const newestDone = (res.data.jobs || []).find(
+          (j: any) => !j.isRead && (j.status === "completed" || j.status === "failed")
+        );
+        if (newestDone) {
+          setCustomToast({
+            title: newestDone.status === "completed" ? "Background Job Ready" : "Background Job Failed",
+            message: newestDone.title || "Open Workspaces to review results.",
+            type: newestDone.status === "completed" ? "success" : "warning",
+          });
+          if (settings.backgroundAlerts !== false) {
+            showDesktopCompletionNotification({
+              title: newestDone.status === "completed" ? "Imbris Task Ready" : "Imbris Task Failed",
+              body: newestDone.title || "Your delegated background task has finished.",
+              tag: `cowork-${newestDone.id}`,
+              onClick: () => {
+                setWorkspacesTab("cowork");
+                setIsWorkspacesOpen(true);
+              },
+            });
+          }
+        }
+      }
+      lastUnreadAlertCountRef.current = nextCount;
+    };
+    poll();
+    const id = window.setInterval(poll, 20000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [settings.backgroundAlerts]);
 
   const handleResetCanvasCode = useCallback((artifactId: string) => {
     setCanvasDrafts((prev) => {
@@ -2991,7 +3230,7 @@ export default function App() {
   }, [user]);
 
   const handleAddMemory = useCallback(
-    (content: string, category: MemoryCategory, source: "manual" | "chat" = "manual") => {
+    (content: string, category: MemoryCategory, source: UserMemoryItem["source"] = "manual") => {
       const trimmed = content.trim();
       if (!trimmed) return;
       const nowIso = new Date().toISOString();
@@ -3004,6 +3243,7 @@ export default function App() {
         createdAt: nowIso,
         updatedAt: nowIso,
         source,
+        status: source === "auto" || source === "merged" ? "pending_review" : "active",
       };
       setMemories((prev) => {
         if (prev.some((m) => m.content.toLowerCase() === newItem.content.toLowerCase())) {
@@ -3030,6 +3270,89 @@ export default function App() {
     },
     [getMemoryStorageUid]
   );
+
+  const handleOrganizeMemoriesNow = useCallback(async () => {
+    const activeSess = sessionsRef.current.find((s) => s.id === activeSessionId);
+    const msgs = (activeSess?.messages || []).filter((m) => Boolean(m.content && m.content.trim())).slice(-12);
+    if (msgs.length === 0) {
+      setCustomToast({
+        title: "Nothing to organize yet",
+        message: "Start a conversation first so Imbris can extract durable preferences.",
+        type: "info",
+      });
+      return;
+    }
+    setIsOrganizingMemory(true);
+    try {
+      const res = await safeFetchJson<any>("/api/memory/organize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: msgs.map((m) => ({ role: m.role, content: m.content })),
+          existingMemories: memoriesRef.current.map((m) => ({
+            id: m.id,
+            content: m.content,
+            category: m.category,
+          })),
+        }),
+      });
+      const proposals: any[] = Array.isArray(res.data?.proposals) ? res.data.proposals : [];
+      if (proposals.length === 0) {
+        setCustomToast({
+          title: "Memory is up to date",
+          message: "No new durable facts or preferences found in this chat.",
+          type: "info",
+        });
+        return;
+      }
+      const uid = getMemoryStorageUid();
+      const nowIso = new Date().toISOString();
+      setMemories((prev) => {
+        let next = [...prev];
+        for (const p of proposals) {
+          if (p.action === "merge" && p.targetId) {
+            next = next.map((m) =>
+              m.id === p.targetId
+                ? {
+                    ...m,
+                    previousContent: m.content,
+                    content: p.content,
+                    category: p.category,
+                    source: "merged",
+                    status: "pending_review",
+                    reason: p.reason,
+                    updatedAt: nowIso,
+                  }
+                : m
+            );
+          } else if (!next.some((m) => m.content.toLowerCase() === String(p.content).toLowerCase())) {
+            next.unshift({
+              id: `mem-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              content: p.content,
+              category: p.category,
+              enabled: true,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              source: "auto",
+              status: "pending_review",
+              confidence: p.confidence,
+              reason: p.reason,
+            });
+          }
+        }
+        memoriesRef.current = next;
+        saveMemoriesForUser(uid, next);
+        return next;
+      });
+      setCustomToast({
+        title: "Memories Organized",
+        message: `${proposals.length} suggestion${proposals.length > 1 ? "s" : ""} added for review.`,
+        type: "success",
+      });
+    } finally {
+      setIsOrganizingMemory(false);
+    }
+  }, [activeSessionId, getMemoryStorageUid]);
 
   const handleDeleteMemory = useCallback(
     (id: string) => {
@@ -4774,7 +5097,7 @@ export default function App() {
     const original = sessions.find((s) => s.id === id);
     if (!original) return;
     
-    const duplicateId = `session-${Date.now()}`;
+    const duplicateId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const duplicate: ChatSession = {
       ...original,
       id: duplicateId,
@@ -4787,7 +5110,7 @@ export default function App() {
     (duplicate as any).isArchived = false;
     (duplicate as any).isFavorite = false;
     
-    setSessions((prev) => [duplicate, ...prev]);
+    setSessions((prev) => dedupeById([duplicate, ...prev]));
     setActiveSessionId(duplicateId);
     setActiveMode(normalizeChatMode(duplicate.mode));
     setCurrentView("chat");
@@ -5221,7 +5544,8 @@ export default function App() {
         activeMode !== "quiz" &&
         activeMode !== "factcheck" &&
         activeMode !== "video" &&
-        activeMode !== "image";
+        activeMode !== "image" &&
+        activeMode !== "pdf";
 
       const regenSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -5248,6 +5572,7 @@ export default function App() {
         videoOptions: activeMode === "video" ? videoOptions : undefined,
         studyCoachOptions: activeMode === "coach" ? studyCoachOptions : undefined,
         reelOptions: activeMode === "reels" ? reelOptions : undefined,
+        pdfOptions: activeMode === "pdf" ? pdfOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
       };
@@ -5305,7 +5630,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedRegenContent = (data?.content || "").trim();
-      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject) {
+      if (!resolvedRegenContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject && !data?.pdfDocument) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -5374,6 +5699,7 @@ export default function App() {
         studyPack: data.studyPack || undefined,
         reelProject: data.reelProject || undefined,
         agentRun: data.agentRun || undefined,
+        pdfDocument: data.pdfDocument || undefined,
       };
 
       setIsLoading(false);
@@ -5752,7 +6078,8 @@ export default function App() {
         activeMode !== "quiz" &&
         activeMode !== "factcheck" &&
         activeMode !== "video" &&
-        activeMode !== "image";
+        activeMode !== "image" &&
+        activeMode !== "pdf";
 
       const editSpace = activeSession.spaceId
         ? spacesRef.current.find((sp) => sp.id === activeSession.spaceId)
@@ -5779,10 +6106,17 @@ export default function App() {
         videoOptions: activeMode === "video" ? videoOptions : undefined,
         studyCoachOptions: activeMode === "coach" ? studyCoachOptions : undefined,
         reelOptions: activeMode === "reels" ? reelOptions : undefined,
+        pdfOptions: activeMode === "pdf" ? pdfOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
-        enableThinking: resolveEnableThinking(thinkingPreference, newContent, activeMode),
+        enableThinking:
+          routingProfile === "fast"
+            ? false
+            : routingProfile === "deep"
+            ? true
+            : resolveEnableThinking(thinkingPreference, newContent, activeMode),
         routingProfile,
+        personaId: activePersonaId || undefined,
         ...buildWritingStylePayload(),
         planMode,
       };
@@ -5841,7 +6175,7 @@ export default function App() {
       chatSyncEpochRef.current += 1;
 
       const resolvedEditContent = (data?.content || "").trim();
-      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject) {
+      if (!resolvedEditContent && !data?.quiz && !data?.factCheck && !data?.researchReport && !data?.videoGeneration && !data?.imageGeneration && !data?.studyPack && !data?.reelProject && !data?.pdfDocument) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
 
@@ -5922,6 +6256,7 @@ export default function App() {
         studyPack: data.studyPack || undefined,
         reelProject: data.reelProject || undefined,
         agentRun: data.agentRun || undefined,
+        pdfDocument: data.pdfDocument || undefined,
       };
 
       setIsLoading(false);
@@ -6403,6 +6738,59 @@ export default function App() {
     }
   };
 
+  const triggerBackgroundCompletionAlert = (
+    targetChatId: string,
+    mode: string,
+    msg: Message
+  ) => {
+    if (settingsRef.current.backgroundAlerts === false) return;
+    if (msg.agentRun?.status === "stopped") return;
+
+    const isTabHidden = typeof document !== "undefined" && document.hidden;
+    const isDifferentChat = activeSessionIdRef.current !== targetChatId;
+    if (!isTabHidden && !isDifferentChat) return;
+
+    const alertTitle = getModeAlertTitle(mode);
+    const sessionTitle =
+      sessionsRef.current.find((s) => s.id === targetChatId)?.title || "Conversation";
+    const preview = makeAlertPreviewText(msg.content || "");
+
+    try {
+      playUiSound("success");
+    } catch {
+      // ignore audio error
+    }
+
+    const openTargetChat = () => {
+      activeSessionIdRef.current = targetChatId;
+      setActiveSessionId(targetChatId);
+      setCurrentView("chat");
+      setBackgroundAlertToast(null);
+      unreadTabAlertsRef.current = 0;
+      clearUnreadTabAlertTitle();
+    };
+
+    if (isTabHidden) {
+      unreadTabAlertsRef.current += 1;
+      setUnreadTabAlertTitle(unreadTabAlertsRef.current);
+      showDesktopCompletionNotification({
+        title: `Imbris · ${alertTitle}`,
+        body: `${sessionTitle}: ${preview}`,
+        tag: `imbris-done-${targetChatId}`,
+        onClick: openTargetChat,
+      });
+    }
+
+    if (isDifferentChat) {
+      setBackgroundAlertToast({
+        id: msg.id,
+        sessionId: targetChatId,
+        title: `${alertTitle} · ${sessionTitle}`,
+        preview,
+      });
+    }
+  };
+
   const handleStopGenerating = () => {
     chatSyncEpochRef.current += 1;
 
@@ -6550,7 +6938,10 @@ export default function App() {
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === targetChatId) {
-            return updatedParentChat;
+            return {
+              ...updatedParentChat,
+              messages: dedupeById([...s.messages, newUserMsg]),
+            };
           }
           return s;
         })
@@ -6635,7 +7026,8 @@ export default function App() {
         effectiveMode !== "quiz" &&
         effectiveMode !== "factcheck" &&
         effectiveMode !== "video" &&
-        effectiveMode !== "image";
+        effectiveMode !== "image" &&
+        effectiveMode !== "pdf";
 
       const chatSpaceObj = updatedParentChat.spaceId
         ? spacesRef.current.find((sp) => sp.id === updatedParentChat.spaceId)
@@ -6697,7 +7089,9 @@ export default function App() {
             s.id === targetChatId
               ? {
                   ...s,
-                  messages: [...s.messages, comparePlaceholder],
+                  messages: s.messages.some((m) => m.id === assistantMsgId)
+                    ? s.messages.map((m) => (m.id === assistantMsgId ? comparePlaceholder : m))
+                    : [...s.messages, comparePlaceholder],
                   updatedAt: new Date().toISOString(),
                 }
               : s
@@ -6803,14 +7197,21 @@ export default function App() {
         videoOptions: effectiveMode === "video" ? videoOptions : undefined,
         studyCoachOptions: effectiveMode === "coach" ? studyCoachOptions : undefined,
         reelOptions: effectiveMode === "reels" ? reelOptions : undefined,
+        pdfOptions: effectiveMode === "pdf" ? pdfOptions : undefined,
         memoryItems: buildMemoryPayloadItems(memoriesRef.current),
         smartModes: smartToolbarPrefsRef.current,
-        enableThinking: resolveEnableThinking(
-          thinkingPreference,
-          newUserMsg.content,
-          effectiveMode
-        ),
+        enableThinking:
+          routingProfile === "fast"
+            ? false
+            : routingProfile === "deep"
+            ? true
+            : resolveEnableThinking(
+                thinkingPreference,
+                newUserMsg.content,
+                effectiveMode
+              ),
         routingProfile,
+        personaId: activePersonaId || undefined,
         ...buildWritingStylePayload(),
         planMode,
       };
@@ -6856,7 +7257,9 @@ export default function App() {
             s.id === targetChatId
               ? {
                   ...s,
-                  messages: [...s.messages, placeholder],
+                  messages: s.messages.some((m) => m.id === assistantMsgId)
+                    ? s.messages.map((m) => (m.id === assistantMsgId ? placeholder : m))
+                    : [...s.messages, placeholder],
                   updatedAt: new Date().toISOString(),
                 }
               : s
@@ -6949,7 +7352,8 @@ export default function App() {
         !data?.imageGeneration &&
         !data?.studyPack &&
         !data?.reelProject &&
-        !data?.agentRun
+        !data?.agentRun &&
+        !data?.pdfDocument
       ) {
         throw new Error(data?.error || "Empty response received from Imbris core.");
       }
@@ -7034,6 +7438,7 @@ export default function App() {
         studyPack: data.studyPack || undefined,
         reelProject: data.reelProject || undefined,
         agentRun: data.agentRun || undefined,
+        pdfDocument: data.pdfDocument || undefined,
       };
 
       setIsLoading(false);
@@ -7097,6 +7502,7 @@ export default function App() {
             : fullContent;
         const finalMsg = { ...newAssistantMsg, content: finalSubmitContent };
         triggerVoiceIfNeeded(finalMsg);
+        triggerBackgroundCompletionAlert(targetChatId, effectiveMode, finalMsg);
 
         syncMessageSummaryToSupabase(targetChatId, finalMsg);
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -7146,6 +7552,7 @@ export default function App() {
               )
             );
             triggerVoiceIfNeeded(finalMsg);
+            triggerBackgroundCompletionAlert(targetChatId, effectiveMode, finalMsg);
 
             // Sync complete message to Supabase in background (fire-and-forget)
             syncMessageSummaryToSupabase(targetChatId, finalMsg);
@@ -7313,17 +7720,17 @@ export default function App() {
 
   // Wait for initial session hydration before rendering workspace children (prevents null user dereference in native shells)
   if (!user) {
-    return <div className="min-h-screen w-full bg-white dark:bg-[#0c1222]" />;
+    return <div className="min-h-screen w-full bg-white dark:bg-[#1E1D1B]" />;
   }
 
   return (
-    <div className="flex h-screen h-[100dvh] bg-white dark:bg-[#0e1628] transition-colors duration-300 overflow-hidden text-slate-700 dark:text-slate-200 relative">
+    <div className="flex h-screen h-[100dvh] bg-[#FAF9F5] dark:bg-[#1A1918] transition-colors duration-300 overflow-hidden text-stone-800 dark:text-[#ECEAE4] relative">
       {/* 1. Side Panel Desktop (Full height, houses Imbris logo) */}
       <motion.div
         initial={false}
         animate={{ width: isSidebarCollapsed ? 64 : 320 }}
         transition={{ type: "spring", stiffness: 360, damping: 34, mass: 0.85 }}
-        className={`hidden md:flex ${isSidebarCollapsed ? "bg-white dark:bg-[#0e1628]" : "border-r border-slate-200/80 dark:border-slate-800/90 bg-slate-50/80 dark:bg-[#121a2d]"} h-full flex-col shrink-0 select-none overflow-hidden transition-colors duration-200 ${isFocusMode ? "md:!hidden" : ""}`}
+        className={`hidden md:flex ${isSidebarCollapsed ? "bg-[#FAF9F5] dark:bg-[#1A1918]" : "border-r border-stone-200/80 dark:border-[#3A3835] bg-[#F2F0EA] dark:bg-[#21201E]"} h-full flex-col shrink-0 select-none overflow-hidden transition-colors duration-200 ${isFocusMode ? "md:!hidden" : ""}`}
       >
           <Sidebar
             sessions={sessions}
@@ -7397,6 +7804,11 @@ export default function App() {
             onSelectLibrary={() => setCurrentView("library")}
             isLibraryActive={currentView === "library"}
             libraryCount={libraryState.images.length + libraryState.videos.length}
+            onOpenWorkspaces={(tab) => {
+              setWorkspacesTab(tab || "canvases");
+              setIsWorkspacesOpen(true);
+            }}
+            unreadAutomationCount={unreadAutomationCount}
           />
         </motion.div>
 
@@ -7423,7 +7835,7 @@ export default function App() {
                   x: { type: "spring", stiffness: 340, damping: 32, mass: 0.85 },
                   opacity: { duration: 0.18, ease: "easeOut" },
                 }}
-                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-slate-50 dark:bg-[#121a2d] border-r border-slate-200/80 dark:border-slate-800/90 shadow-2xl md:hidden will-change-transform"
+                className="fixed inset-y-0 left-0 z-50 w-72 h-full flex flex-col bg-slate-50 dark:bg-[#21201E] border-r border-slate-200/80 dark:border-[#3A3835]/90 shadow-2xl md:hidden will-change-transform"
               >
                 <Sidebar
                   sessions={sessions}
@@ -7514,6 +7926,12 @@ export default function App() {
                   }}
                   isLibraryActive={currentView === "library"}
                   libraryCount={libraryState.images.length + libraryState.videos.length}
+                  onOpenWorkspaces={(tab) => {
+                    setIsMobileSidebarOpen(false);
+                    setWorkspacesTab(tab || "canvases");
+                    setIsWorkspacesOpen(true);
+                  }}
+                  unreadAutomationCount={unreadAutomationCount}
                 />
               </motion.div>
             </>
@@ -7575,7 +7993,7 @@ export default function App() {
           />
 
           {/* 3. Main Stage Content */}
-          <main className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0e1628] overflow-hidden relative">
+          <main className="flex-1 min-h-0 flex flex-col bg-[#FAF9F5] dark:bg-[#1A1918] overflow-hidden relative">
           <AndroidAppReturnBanner />
           <OfflineIndicator />
           
@@ -7663,13 +8081,13 @@ export default function App() {
               >
               {/* Active Project Space Header Bar */}
               {activeChatSpace && (
-                <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/75 dark:bg-[#11192e]/75 shrink-0">
+                <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b border-slate-200/80 dark:border-[#3A3835]/80 bg-slate-50/75 dark:bg-[#262624]/75 shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <FolderKanban className="w-4 h-4 text-[#C96A3D] shrink-0" />
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                       {activeChatSpace.name}
                     </span>
-                    <span className="hidden sm:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                    <span className="hidden sm:inline text-[11px] font-medium text-slate-500 dark:text-[#A8A49B] tabular-nums whitespace-nowrap">
                       · {activeChatSpace.knowledgeDocs.filter((d) => d.enabled).length}/{activeChatSpace.knowledgeDocs.length} docs
                       {activeChatSpace.instructions.trim() ? " · instructions active" : ""}
                     </span>
@@ -7681,7 +8099,7 @@ export default function App() {
                         setEditingSpace(activeChatSpace);
                         setIsSpaceModalOpen(true);
                       }}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-[#302F2C]/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       title="Manage Space instructions and docs"
                     >
                       <Sliders className="w-3.5 h-3.5 shrink-0" />
@@ -7690,7 +8108,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleAssignSessionSpace(activeSession.id, null)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0"
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-[#302F2C]/70 transition-colors cursor-pointer shrink-0"
                       title="Detach this chat from Space"
                       aria-label="Detach chat from Space"
                     >
@@ -7703,28 +8121,34 @@ export default function App() {
               {/* Chat thread feed section */}
               <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
             {activeSession.messages.length === 0 ? (
-              // Empty Thread Page (Curated Hero + Bentley Highlights + FAQs)
+              // Empty Thread Page — Calm Claude-style Reading & Thinking Desk
               <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-10 pb-28 md:pb-10 text-center animate-fadeIn scrollbar-thin flex flex-col" id="nexa-hero-landing-page">
-                <div className="w-full max-w-4xl mx-auto my-auto space-y-12">
-                  {/* Greeting */}
-                  <div className="space-y-4 flex flex-col items-center justify-center">
-                    <Logo size={60} showText={false} animate={true} />
-                    <h1 
-                      className="text-slate-900 dark:text-white tracking-tight leading-tight"
-                      style={{ fontFamily: 'Times New Roman', fontStyle: 'italic', fontSize: '50px' }}
+                <div className="w-full max-w-3xl mx-auto my-auto space-y-8">
+                  {/* Serene time-aware greeting */}
+                  <div className="space-y-3 flex flex-col items-center justify-center">
+                    <Logo size={46} showText={false} animate={false} />
+                    <h1
+                      className="text-stone-900 dark:text-[#ECEAE4] tracking-[-0.02em] leading-tight font-medium"
+                      style={{
+                        fontFamily: '"Source Serif 4", Georgia, serif',
+                        fontSize: "clamp(2rem, 4.2vw, 3rem)",
+                        textWrap: "balance",
+                      }}
                     >
-                      Meet Imbris
+                      {(() => {
+                        const hr = new Date().getHours();
+                        const greet =
+                          hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+                        const firstName = (user?.fullName || "").trim().split(/\s+/)[0];
+                        return firstName && !user?.isGuest ? `${greet}, ${firstName}` : `${greet}`;
+                      })()}
                     </h1>
-                    <button
-                      onClick={() => setShowOnboarding(true)}
-                      className="flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/40 hover:border-[#C96A3D] dark:hover:border-[#C96A3D] text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] cursor-pointer transition-all active:scale-95 shadow-sm"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#C96A3D]" />
-                      Take Interactive Walkthrough
-                    </button>
+                    <p className="text-[13.5px] text-stone-500 dark:text-[#A8A49B] font-normal max-w-md">
+                      What are we thinking through, writing, or building today?
+                    </p>
                   </div>
 
-                  {/* Quick actions Suggestions Prompts */}
+                  {/* Quiet single-row starter strip */}
                   <SuggestedPrompts
                     onSelectPrompt={(prompt, mode) => {
                       setActiveMode(mode);
@@ -7791,6 +8215,19 @@ export default function App() {
                     onOpenCanvas={handleOpenCanvasFromMessage}
                     onFollowUpClick={(question) => handleChatSubmit(question)}
                     showFollowUps={settings.showFollowUps !== false}
+                    onOpenPdfStudio={(doc, msgId) =>
+                      setActivePdfStudio({ doc, messageId: msgId })
+                    }
+                    onExportReplyToPdf={(msg) =>
+                      setActivePdfStudio({
+                        doc: parseMarkdownToPdfDocument(msg.content, {
+                          layout: pdfOptions.layout,
+                          accent: pdfOptions.accent,
+                          sources: msg.sources,
+                        }),
+                        messageId: msg.id,
+                      })
+                    }
                     onUpdateVideoState={(msgId, patch) =>
                       handleUpdateMessageVideo(activeSession.id, msgId, patch)
                     }
@@ -7887,7 +8324,7 @@ export default function App() {
           </div>
 
           {/* Dynamic Active input Dock Control Bars anchored */}
-          <div className={`fixed bottom-0 left-0 right-0 md:relative md:bottom-auto md:left-auto md:right-auto z-40 w-full px-4 sm:px-6 bg-white/95 dark:bg-[#0e1628]/95 backdrop-blur-md shrink-0 ${isFocusMode ? "hidden" : ""}`}>
+          <div className={`fixed bottom-0 left-0 right-0 md:relative md:bottom-auto md:left-auto md:right-auto z-40 w-full px-4 sm:px-6 bg-[#FAF9F5]/95 dark:bg-[#1A1918]/95 backdrop-blur-md shrink-0 ${isFocusMode ? "hidden" : ""}`}>
             <div 
               className="relative pt-3 max-w-4xl w-full mx-auto select-none" 
               id="nexa-dock"
@@ -7907,8 +8344,8 @@ export default function App() {
                     onClick={handleScrollToBottom}
                     className={`flex items-center gap-2 rounded-full shadow-xl backdrop-blur-md border transition-all cursor-pointer active:scale-95 group ${
                       unreadCount > 0
-                        ? "px-3.5 py-2 bg-white/95 dark:bg-[#11192e]/95 text-slate-800 dark:text-white border-[#C96A3D]/50 dark:border-[#C96A3D]/50 hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
-                        : "w-10 h-10 justify-center bg-white/90 dark:bg-[#11192e]/90 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-800/80 hover:border-[#C96A3D] dark:hover:border-[#C96A3D] hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
+                        ? "px-3.5 py-2 bg-white/95 dark:bg-[#262624]/95 text-slate-800 dark:text-white border-[#C96A3D]/50 dark:border-[#C96A3D]/50 hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
+                        : "w-10 h-10 justify-center bg-white/90 dark:bg-[#262624]/90 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-[#3A3835]/80 hover:border-[#C96A3D] dark:hover:border-[#C96A3D] hover:bg-[#C96A3D] hover:text-white dark:hover:bg-[#C96A3D] dark:hover:text-white"
                     }`}
                     title={unreadCount > 0 ? `${unreadCount} new message${unreadCount > 1 ? "s" : ""} - Click to scroll down` : "Scroll to bottom"}
                     aria-label="Scroll to latest message"
@@ -7938,7 +8375,7 @@ export default function App() {
                     animate={{ opacity: 1, x: 0, scale: 1 }}
                     exit={{ opacity: 0, x: 120, scale: 0.9 }}
                     transition={{ type: "spring", stiffness: 280, damping: 22 }}
-                    className="flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#11192e] text-slate-800 dark:text-white border border-[#C96A3D]/45 dark:border-[#C96A3D]/45 shadow-xl backdrop-blur-md max-w-[340px] w-full"
+                    className="flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#262624] text-slate-800 dark:text-white border border-[#C96A3D]/45 dark:border-[#C96A3D]/45 shadow-xl backdrop-blur-md max-w-[340px] w-full"
                     id="feedback-toast-popup"
                   >
                     <div className="flex items-center justify-center w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-500 shrink-0">
@@ -7953,7 +8390,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowFeedbackToast(false)}
-                      className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
+                      className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer transition-colors shrink-0"
                       title="Dismiss"
                     >
                       <X className="w-4 h-4" />
@@ -7969,7 +8406,7 @@ export default function App() {
                 {pastedDrafts.map((snippet) => (
                   <div
                     key={snippet.id}
-                    className="group relative flex flex-col justify-between gap-1 w-[170px] min-h-[70px] p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11192e] hover:border-[#C96A3D]/60 transition-colors shadow-2xs"
+                    className="group relative flex flex-col justify-between gap-1 w-[170px] min-h-[70px] p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#262624] hover:border-[#C96A3D]/60 transition-colors shadow-2xs"
                   >
                     <button
                       type="button"
@@ -8002,7 +8439,7 @@ export default function App() {
 
             {/* Provenance Banner for Forked / Compacted Chats */}
             {(activeSession?.forkedFromTitle || activeSession?.compactedFromTitle) && (
-              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#11192e] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-600 dark:text-slate-300">
+              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#262624] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-600 dark:text-slate-300">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <GitFork className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                   <span className="truncate">
@@ -8053,7 +8490,7 @@ export default function App() {
             {/* Quiet high-context alert shown only when chat is >= 75% full */}
             {activeSession && contextUsage.pct >= 75 && (
               <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
-                <div className="inline-flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="inline-flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#A8A49B]">
                   <span
                     className="font-mono tabular-nums text-[10.5px] text-amber-600 dark:text-amber-400"
                     title={`Estimated context: ${contextUsage.estimatedTokens.toLocaleString()} / ${contextUsage.budgetTokens.toLocaleString()} tokens`}
@@ -8120,7 +8557,7 @@ export default function App() {
             {activeMode === "coach" && (() => {
               const daysLeft = getDaysRemaining(studyGoalProfile.targetDate);
               return (
-                <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+                <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <GraduationCap className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
@@ -8139,7 +8576,7 @@ export default function App() {
                       {daysLeft !== null && (
                         <>
                           <span className="hidden sm:inline text-slate-400">·</span>
-                          <span className="hidden sm:inline font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          <span className="hidden sm:inline font-mono tabular-nums text-slate-500 dark:text-[#A8A49B] whitespace-nowrap">
                             {daysLeft}d left
                           </span>
                         </>
@@ -8162,14 +8599,14 @@ export default function App() {
                       onChange={(e) => handleUpdateStudyGoal({ examName: e.target.value })}
                       placeholder="Exam goal name"
                       aria-label="Exam goal name"
-                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-800 dark:text-slate-100 text-[11px] w-36 focus:outline-none focus:border-[#C96A3D]"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#0b1220] text-slate-800 dark:text-slate-100 text-[11px] w-36 focus:outline-none focus:border-[#C96A3D]"
                     />
                     <input
                       type="date"
                       value={studyGoalProfile.targetDate}
                       onChange={(e) => handleUpdateStudyGoal({ targetDate: e.target.value })}
                       aria-label="Exam target date"
-                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] font-mono focus:outline-none focus:border-[#C96A3D]"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] font-mono focus:outline-none focus:border-[#C96A3D]"
                     />
                     <select
                       value={studyCoachOptions.examPreset}
@@ -8179,14 +8616,14 @@ export default function App() {
                         handleUpdateStudyGoal({ examPreset: preset });
                       }}
                       aria-label="Exam preset"
-                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
                     >
                       {(["Boards", "JEE / NEET", "UPSC", "College", "Interview", "Custom"] as StudyExamPreset[]).map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
                     </select>
 
-                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-[#3A3835]">
                       {(["hinglish", "english"] as const).map((lang) => (
                         <button
                           key={lang}
@@ -8195,7 +8632,7 @@ export default function App() {
                           className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
                             studyCoachOptions.language === lang
                               ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-xs"
-                              : "text-slate-500 dark:text-slate-400"
+                              : "text-slate-500 dark:text-[#A8A49B]"
                           }`}
                         >
                           {lang}
@@ -8203,7 +8640,7 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-[#3A3835]">
                       {(["easy", "medium", "hard"] as const).map((diff) => (
                         <button
                           key={diff}
@@ -8212,7 +8649,7 @@ export default function App() {
                           className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
                             studyCoachOptions.difficulty === diff
                               ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                              : "text-slate-500 dark:text-slate-400"
+                              : "text-slate-500 dark:text-[#A8A49B]"
                           }`}
                         >
                           {diff}
@@ -8247,7 +8684,7 @@ export default function App() {
                           setInputPrompt(starter.prompt);
                           inlineTextareaRef.current?.focus();
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-[#262624]/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {starter.label}
                       </button>
@@ -8258,7 +8695,7 @@ export default function App() {
             })()}
 
             {activeMode === "reels" && (
-              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Clapperboard className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
@@ -8266,7 +8703,7 @@ export default function App() {
                       Reel Studio
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
-                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
                       A/B/C hooks, scene timeline, 9:16 teleprompter &amp; .srt export
                     </span>
                   </div>
@@ -8290,14 +8727,14 @@ export default function App() {
                       }))
                     }
                     aria-label="Reel platform"
-                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
                   >
                     {(["Instagram Reel", "YouTube Short", "LinkedIn Clip"] as ReelPlatform[]).map((p) => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
 
-                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800 font-mono">
+                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-[#3A3835] font-mono">
                     {([15, 30, 60] as ReelDurationSec[]).map((dur) => (
                       <button
                         key={dur}
@@ -8306,7 +8743,7 @@ export default function App() {
                         className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
                           reelOptions.durationSec === dur
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-xs"
-                            : "text-slate-500 dark:text-slate-400"
+                            : "text-slate-500 dark:text-[#A8A49B]"
                         }`}
                       >
                         {dur}s
@@ -8323,14 +8760,14 @@ export default function App() {
                       }))
                     }
                     aria-label="Reel tone"
-                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#0b1220] text-slate-700 dark:text-slate-200 text-[11px] focus:outline-none focus:border-[#C96A3D]"
                   >
                     {(["Desi Relatable", "Energetic", "Storytelling", "Educational"] as ReelTone[]).map((t) => (
                       <option key={t} value={t}>{t}</option>
                     ))}
                   </select>
 
-                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 dark:bg-[#0b1220] p-0.5 border border-slate-200 dark:border-[#3A3835]">
                     {(["hinglish", "english"] as const).map((lang) => (
                       <button
                         key={lang}
@@ -8339,7 +8776,7 @@ export default function App() {
                         className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
                           reelOptions.language === lang
                             ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                            : "text-slate-500 dark:text-slate-400"
+                            : "text-slate-500 dark:text-[#A8A49B]"
                         }`}
                       >
                         {lang}
@@ -8374,7 +8811,7 @@ export default function App() {
                         setInputPrompt(starter.prompt);
                         inlineTextareaRef.current?.focus();
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-[#262624]/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {starter.label}
                     </button>
@@ -8384,7 +8821,7 @@ export default function App() {
             )}
 
             {activeMode === "builder" && (
-              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Code2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
@@ -8392,7 +8829,7 @@ export default function App() {
                       App Builder
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
-                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
                       Build live interactive websites &amp; apps, download .html, or share link
                     </span>
                   </div>
@@ -8440,7 +8877,7 @@ export default function App() {
                         setInputPrompt(starter.prompt);
                         inlineTextareaRef.current?.focus();
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-[#262624]/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {starter.label}
                     </button>
@@ -8450,7 +8887,7 @@ export default function App() {
             )}
 
             {activeMode === "agent" && (
-              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Cpu className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
@@ -8458,7 +8895,7 @@ export default function App() {
                       Autonomous Agent
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
-                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
                       Plans steps, researches live facts, builds, and self-verifies automatically
                     </span>
                   </div>
@@ -8498,7 +8935,7 @@ export default function App() {
                         setInputPrompt(starter.prompt);
                         inlineTextareaRef.current?.focus();
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-[#262624]/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {starter.label}
                     </button>
@@ -8507,8 +8944,131 @@ export default function App() {
               </div>
             )}
 
+            {activeMode === "pdf" && (
+              <div className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/35 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      PDF Maker Studio
+                    </span>
+                    <span className="hidden sm:inline text-slate-400">·</span>
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
+                      Generates real downloadable .pdf &amp; shareable online links
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#3A3835] p-0.5 bg-slate-50 dark:bg-[#262624]/60">
+                      {(
+                        [
+                          { id: "executive", label: "Executive Report" },
+                          { id: "study", label: "Study Notes" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setPdfOptions((prev) => ({ ...prev, layout: opt.id }))
+                          }
+                          className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                            pdfOptions.layout === opt.id
+                              ? "bg-[#C96A3D] text-white"
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMode("general")}
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-white px-1.5 py-0.5 rounded-md cursor-pointer shrink-0"
+                      aria-label="Exit PDF Maker mode"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      {
+                        label: "Q4 Strategy Brief",
+                        layout: "executive" as PdfDocumentLayout,
+                        prompt:
+                          "Create an executive Q4 SaaS growth strategy brief covering revenue KPIs, channel mix, key risks, 90-day execution roadmap table, and leadership recommendations.",
+                      },
+                      {
+                        label: "Market Research",
+                        layout: "executive" as PdfDocumentLayout,
+                        prompt:
+                          "Create a polished executive market research report on India's EV two-wheeler market with market size metrics, top brand comparison table, buyer insights, and outlook.",
+                      },
+                      {
+                        label: "Exam Cheat Sheet",
+                        layout: "study" as PdfDocumentLayout,
+                        prompt:
+                          "Create a crisp 1-stop exam cheat sheet PDF for Operating Systems (processes, threads, deadlocks, scheduling algorithms table, memory paging, and quick revision checklist).",
+                      },
+                      {
+                        label: "System Design Notes",
+                        layout: "study" as PdfDocumentLayout,
+                        prompt:
+                          "Create clean structured study notes PDF on System Design fundamentals covering load balancing, caching, sharding, CAP theorem, comparison table, and interview checklist.",
+                      },
+                    ].map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        onClick={() => {
+                          setPdfOptions((prev) => ({
+                            ...prev,
+                            layout: starter.layout,
+                          }));
+                          setInputPrompt(starter.prompt);
+                          inlineTextareaRef.current?.focus();
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-slate-50 dark:bg-[#262624]/50 text-slate-700 dark:text-slate-300 hover:text-[#C96A3D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {starter.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0" aria-label="PDF accent color">
+                    {(
+                      [
+                        { id: "terracotta", color: "#C96A3D", label: "Terracotta" },
+                        { id: "navy", color: "#14213D", label: "Navy" },
+                        { id: "forest", color: "#1B5E4A", label: "Forest" },
+                        { id: "mono", color: "#1F2937", label: "Mono" },
+                      ] as const
+                    ).map((sw) => (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        title={`Accent: ${sw.label}`}
+                        aria-label={`PDF accent ${sw.label}`}
+                        onClick={() =>
+                          setPdfOptions((prev) => ({ ...prev, accent: sw.id }))
+                        }
+                        className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                          pdfOptions.accent === sw.id
+                            ? "ring-2 ring-offset-1 ring-[#C96A3D] dark:ring-offset-[#262624] scale-110"
+                            : "opacity-75 hover:opacity-100"
+                        }`}
+                        style={{ backgroundColor: sw.color }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {FEATURE_FLAGS.VIDEO_STUDIO_ENABLED && activeMode === "video" && (
-              <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]">
+              <div className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#262624] space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Film className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
@@ -8516,7 +9076,7 @@ export default function App() {
                       Imbris Video Studio
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
-                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
                       Free multi-scene AI video, synced audio &amp; code reels
                     </span>
                   </div>
@@ -8531,7 +9091,7 @@ export default function App() {
 
                 {/* Clean core toolbar: Aspect Ratio, Duration, FPS/Quality, Audio */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {(["16:9", "9:16", "1:1"] as CinematicVideoAspectRatio[]).map((ratio) => (
                       <button
                         key={ratio}
@@ -8542,7 +9102,7 @@ export default function App() {
                         className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           videoOptions.aspectRatio === ratio
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {ratio}
@@ -8550,7 +9110,7 @@ export default function App() {
                     ))}
                   </div>
 
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {([6, 10, 15] as CinematicVideoDuration[]).map((dur) => (
                       <button
                         key={dur}
@@ -8561,7 +9121,7 @@ export default function App() {
                         className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           videoOptions.durationSec === dur
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {dur}s
@@ -8569,7 +9129,7 @@ export default function App() {
                     ))}
                   </div>
 
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {(
                       [
                         { id: "720p24", label: "720p · 24fps" },
@@ -8585,7 +9145,7 @@ export default function App() {
                         className={`px-2 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           videoOptions.quality === q.id
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {q.label}
@@ -8604,7 +9164,7 @@ export default function App() {
                     className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       videoOptions.audioEnabled
                         ? "border-[#C96A3D]/50 bg-[#C96A3D]/10 text-[#C96A3D]"
-                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                        : "border-slate-200 dark:border-[#4A4742] bg-slate-50 dark:bg-[#262624] text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     {videoOptions.audioEnabled ? "Audio On" : "Audio Off"}
@@ -8612,8 +9172,8 @@ export default function App() {
                 </div>
 
                 {/* Hybrid mode selector + quick prompts */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/70">
-                  <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-[#3A3835]/70">
+                  <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {(
                       [
                         { id: "auto", label: "Auto" },
@@ -8630,7 +9190,7 @@ export default function App() {
                         className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           videoFormatHint === opt.id
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {opt.label}
@@ -8656,7 +9216,7 @@ export default function App() {
                         key={preset.label}
                         type="button"
                         onClick={() => setInputPrompt(preset.text)}
-                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-[#4A4742]/80 hover:border-[#C96A3D]/60 text-[10.5px] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {preset.label}
                       </button>
@@ -8670,7 +9230,7 @@ export default function App() {
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/25 bg-white dark:bg-[#11192e] flex items-center gap-2.5 text-[12px] text-slate-700 dark:text-slate-200"
+                className="mb-2 px-3 py-2 rounded-xl border border-[#C96A3D]/25 bg-white dark:bg-[#262624] flex items-center gap-2.5 text-[12px] text-slate-700 dark:text-slate-200"
               >
                 <Loader2 className="w-3.5 h-3.5 text-[#C96A3D] animate-spin shrink-0" />
                 <span className="truncate">{imageGenProgress.message}</span>
@@ -8680,7 +9240,7 @@ export default function App() {
             {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && activeMode === "image" && (
               <div
                 id="imbris-image-studio-toolbar"
-                className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#11192e] space-y-2 text-[11px]"
+                className="mb-2 px-3 py-2.5 rounded-xl border border-[#C96A3D]/30 bg-white dark:bg-[#262624] space-y-2 text-[11px]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -8689,7 +9249,7 @@ export default function App() {
                       Imbris Image Studio
                     </span>
                     <span className="hidden sm:inline text-slate-400">·</span>
-                    <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+                    <span className="hidden sm:inline text-slate-500 dark:text-[#A8A49B] truncate">
                       Free AI Photos &amp; Code Diagrams
                     </span>
                   </div>
@@ -8705,7 +9265,7 @@ export default function App() {
                 {/* Primary clean controls: Aspect Ratio · Quality · Transparent · Engine */}
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Aspect Ratio */}
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {(["1:1", "16:9", "4:3", "3:4"] as ImageGenerationAspectRatio[]).map((ratio) => (
                       <button
                         key={ratio}
@@ -8716,7 +9276,7 @@ export default function App() {
                         className={`px-2 py-1 rounded-md text-[10.5px] font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           imageOptions.aspectRatio === ratio
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {ratio}
@@ -8725,7 +9285,7 @@ export default function App() {
                   </div>
 
                   {/* Quality Tier */}
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                     {(
                       [
                         { id: "standard", label: "Standard" },
@@ -8742,7 +9302,7 @@ export default function App() {
                         className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           imageOptions.quality === q.id
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {q.label}
@@ -8760,7 +9320,7 @@ export default function App() {
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       imageOptions.transparent
                         ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D] font-semibold"
-                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/50"
+                        : "border-slate-200 dark:border-[#4A4742] bg-slate-50 dark:bg-[#262624] text-slate-600 dark:text-slate-300 hover:border-[#C96A3D]/50"
                     }`}
                   >
                     <span>Transparent</span>
@@ -8770,7 +9330,7 @@ export default function App() {
                   </button>
 
                   {/* Engine Selector: Auto / AI Photo / Code Card */}
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ml-auto">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] ml-auto">
                     {(
                       [
                         { id: "auto", label: "Auto" },
@@ -8787,7 +9347,7 @@ export default function App() {
                         className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           imageOptions.enginePreference === eng.id
                             ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         {eng.label}
@@ -8798,8 +9358,8 @@ export default function App() {
 
                 {/* Code-to-Image sub-format selector shown cleanly only when Code Card mode is picked */}
                 {imageOptions.enginePreference === "code" && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
-                    <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-[#3A3835]/80">
+                    <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                       {(
                         [
                           { id: "auto", label: "Auto" },
@@ -8816,7 +9376,7 @@ export default function App() {
                           className={`px-2.5 py-1 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                             imageFormatHint === opt.id
                               ? "bg-white dark:bg-[#1a243d] text-[#C96A3D] shadow-sm font-semibold"
-                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                              : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                           }`}
                         >
                           {opt.label}
@@ -8829,6 +9389,58 @@ export default function App() {
             )}
 
             {/* Text input controller box */}
+            {activePersona && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[#E2DFD7] dark:border-[#3A3835] bg-[#FAF9F5] dark:bg-[#22211F] text-xs">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A1918] dark:text-[#F4F1EA] whitespace-nowrap">
+                    <Sparkles className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
+                    <span>{activePersona.name}</span>
+                  </span>
+                  {activePersona.attachedDocIds.length > 0 && (
+                    <span className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums whitespace-nowrap">
+                      · {activePersona.attachedDocIds.length} RAG file
+                      {activePersona.attachedDocIds.length > 1 ? "s" : ""}
+                    </span>
+                  )}
+                  {!inputPrompt.trim() &&
+                    activePersona.starterPrompts.slice(0, 2).map((sp, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => {
+                          setInputPrompt(sp);
+                          inlineTextareaRef.current?.focus();
+                        }}
+                        className="text-[11px] text-slate-600 dark:text-[#C5C0B6] hover:text-[#C96A3D] border border-[#E2DFD7] dark:border-[#3A3835] hover:border-[#C96A3D]/60 bg-white dark:bg-[#262624] rounded-lg px-2 py-0.5 truncate max-w-[210px] cursor-pointer transition-colors"
+                        title={sp}
+                      >
+                        {sp}
+                      </button>
+                    ))}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspacesTab("personas");
+                      setIsWorkspacesOpen(true);
+                    }}
+                    className="text-[11px] text-slate-500 hover:text-[#C96A3D] cursor-pointer whitespace-nowrap"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPersona(null)}
+                    className="p-0.5 text-slate-400 hover:text-[#1A1918] dark:hover:text-white cursor-pointer"
+                    aria-label="Exit active persona"
+                    title="Switch back to Default Imbris"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -8848,14 +9460,14 @@ export default function App() {
                   processUploadedFile(e.dataTransfer.files[0]);
                 }
               }}
-              className={`bg-white dark:bg-[#11192e] border shadow-sm transition-all ${
+              className={`bg-white dark:bg-[#262624] border shadow-sm transition-all ${
                 isComposerMultiLine
                   ? "flex flex-wrap items-center gap-x-1.5 gap-y-1.5 px-2.5 pt-2.5 pb-2 rounded-3xl"
                   : "flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full"
               } ${
                 dragActive 
                   ? "border-2 border-dashed border-[#C96A3D] bg-[#C96A3D]/5" 
-                  : "border-slate-200 dark:border-slate-800 focus-within:border-[#C96A3D]/80 dark:focus-within:border-[#C96A3D]/70"
+                  : "border-slate-200 dark:border-[#3A3835] focus-within:border-[#C96A3D]/80 dark:focus-within:border-[#C96A3D]/70"
               }`}
             >
               <div
@@ -8894,7 +9506,7 @@ export default function App() {
                           return !prev;
                         });
                       }}
-                      className={`p-2 w-9 h-9 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60 rounded-full transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
+                      className={`p-2 w-9 h-9 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 rounded-full transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
                         activeSmartLabels.length > 0 ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"
                       }`}
                       title={plusTooltip}
@@ -8911,12 +9523,12 @@ export default function App() {
                     routingProfile === "auto"
                       ? "Auto"
                       : routingProfile === "fast"
-                      ? "Fast"
+                      ? "Instant"
                       : routingProfile === "balanced"
                       ? "Balanced"
                       : "Deep";
                   const modeRows: Array<{ id: string; name: string; icon: React.ReactNode }> = [
-                    { id: "general", name: "General Chat", icon: <HelpCircle className="w-4 h-4 text-slate-500 dark:text-slate-400" /> },
+                    { id: "general", name: "General Chat", icon: <HelpCircle className="w-4 h-4 text-slate-500 dark:text-[#A8A49B]" /> },
                     { id: "research", name: "Deep Research", icon: <Search className="w-4 h-4 text-sky-500" /> },
                     { id: "study", name: "Study Mode", icon: <BookOpen className="w-4 h-4 text-amber-500" /> },
                     { id: "coach", name: "Study Coach", icon: <GraduationCap className="w-4 h-4 text-[#C96A3D]" /> },
@@ -8931,6 +9543,7 @@ export default function App() {
                       : []),
                     { id: "reels", name: "Reel Studio", icon: <Clapperboard className="w-4 h-4 text-[#C96A3D]" /> },
                     { id: "builder", name: "App Builder", icon: <Code2 className="w-4 h-4 text-[#C96A3D]" /> },
+                    { id: "pdf", name: "PDF Maker", icon: <FileText className="w-4 h-4 text-[#C96A3D]" /> },
                     { id: "agent", name: "Agent Mode", icon: <Cpu className="w-4 h-4 text-[#C96A3D]" /> },
                   ];
                   const activeModeLabel =
@@ -8942,7 +9555,7 @@ export default function App() {
                         type="button"
                         onClick={() => setPlusSubmenu(backTo)}
                         aria-label="Back"
-                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] cursor-pointer"
+                        className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-[#A8A49B] dark:hover:text-white dark:hover:bg-white/[0.08] cursor-pointer"
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
@@ -8970,7 +9583,7 @@ export default function App() {
                               className={rowClass}
                             >
                               <span className="flex items-center gap-2.5 min-w-0">
-                                <Upload className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                                <Upload className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                                 <span className="truncate font-medium">Upload &amp; capture</span>
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -8989,7 +9602,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <Feather className={`w-4 h-4 shrink-0 ${writingStylePreset !== "normal" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <Feather className={`w-4 h-4 shrink-0 ${writingStylePreset !== "normal" ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span className="truncate">Writing style</span>
                             </span>
                             <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[96px]">
@@ -9007,7 +9620,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <Zap className={`w-4 h-4 shrink-0 ${routingProfile !== "auto" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <Zap className={`w-4 h-4 shrink-0 ${routingProfile !== "auto" ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span className="truncate">Routing</span>
                             </span>
                             <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0">
@@ -9027,7 +9640,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <ListChecks className={`w-4 h-4 shrink-0 ${planMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <ListChecks className={`w-4 h-4 shrink-0 ${planMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span className="truncate">Plan &amp; execute</span>
                             </span>
                             <span
@@ -9048,7 +9661,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <Columns2 className={`w-4 h-4 shrink-0 ${compareMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <Columns2 className={`w-4 h-4 shrink-0 ${compareMode ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span className="truncate">Side-by-side compare</span>
                             </span>
                             <span
@@ -9069,7 +9682,7 @@ export default function App() {
                               className={rowClass}
                             >
                               <span className="flex items-center gap-2.5 min-w-0">
-                                <LayoutGrid className={`w-4 h-4 shrink-0 ${activeMode !== "general" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                                <LayoutGrid className={`w-4 h-4 shrink-0 ${activeMode !== "general" ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                                 <span className="truncate">Modes &amp; studios</span>
                               </span>
                               <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[92px]">
@@ -9090,7 +9703,7 @@ export default function App() {
                               className={rowClass}
                             >
                               <span className="flex items-center gap-2.5 min-w-0">
-                                <Sliders className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                                <Sliders className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                                 <span className="truncate">Answer options</span>
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -9104,7 +9717,7 @@ export default function App() {
                               className={rowClass}
                             >
                               <span className="flex items-center gap-2.5 min-w-0">
-                                <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                                <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                                 <span className="truncate">Workspace</span>
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -9191,9 +9804,9 @@ export default function App() {
                           {(
                             [
                               { id: "auto", label: "Auto", desc: "Smart routing" },
-                              { id: "fast", label: "Fast", desc: "Lowest latency" },
+                              { id: "fast", label: "Instant", desc: "Minimal thinking" },
                               { id: "balanced", label: "Balanced", desc: "Quality & speed" },
-                              { id: "deep", label: "Deep", desc: "Hard reasoning" },
+                              { id: "deep", label: "Deep", desc: "Extended reasoning" },
                             ] as Array<{ id: RoutingProfile; label: string; desc: string }>
                           ).map((opt) => {
                             const selected = routingProfile === opt.id;
@@ -9202,8 +9815,7 @@ export default function App() {
                                 key={opt.id}
                                 type="button"
                                 onClick={() => {
-                                  setRoutingProfile(opt.id);
-                                  safeStorage.setItem("imbris_routing_profile", opt.id);
+                                  handleChangeRoutingProfile(opt.id);
                                 }}
                                 className={rowClass}
                               >
@@ -9298,7 +9910,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5">
-                              <ListCollapse className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.autoTldr ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <ListCollapse className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.autoTldr ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span>Auto TL;DR</span>
                             </span>
                             {smartToolbarPrefs.autoTldr && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
@@ -9313,7 +9925,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5">
-                              <Table2 className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.compareTable ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <Table2 className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.compareTable ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span>Comparison table</span>
                             </span>
                             {smartToolbarPrefs.compareTable && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
@@ -9328,7 +9940,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5">
-                              <Shapes className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.visualAnswer ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <Shapes className={`w-4 h-4 shrink-0 ${smartToolbarPrefs.visualAnswer ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span>Visual diagrams</span>
                             </span>
                             {smartToolbarPrefs.visualAnswer && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
@@ -9345,7 +9957,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5">
-                              <Slash className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                              <Slash className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                               <span>Prompt library</span>
                             </span>
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -9362,7 +9974,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <FolderKanban className={`w-4 h-4 shrink-0 ${activeChatSpace ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span className="truncate">Project Space</span>
                             </span>
                             <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0 max-w-[96px]">
@@ -9393,6 +10005,25 @@ export default function App() {
 
                           <button
                             type="button"
+                            id="plus-menu-personas-btn"
+                            onClick={() => {
+                              setShowUploadOptions(false);
+                              setWorkspacesTab("personas");
+                              setIsWorkspacesOpen(true);
+                            }}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Sparkles className="w-4 h-4 text-[#C96A3D] shrink-0" />
+                              <span>Personas</span>
+                            </span>
+                            <span className="text-[11.5px] text-slate-400 tabular-nums shrink-0 max-w-[96px] truncate">
+                              {activePersona ? activePersona.name : personas.length}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
                             id="plus-menu-canvas-btn"
                             onClick={() => {
                               setShowUploadOptions(false);
@@ -9401,7 +10032,7 @@ export default function App() {
                             className={rowClass}
                           >
                             <span className="flex items-center gap-2.5">
-                              <PanelRightOpen className={`w-4 h-4 shrink-0 ${isCanvasOpen ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-400"}`} />
+                              <PanelRightOpen className={`w-4 h-4 shrink-0 ${isCanvasOpen ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
                               <span>Canvas</span>
                             </span>
                             <span className="text-[11.5px] text-slate-400 tabular-nums shrink-0">
@@ -9417,7 +10048,7 @@ export default function App() {
                             <>
                               <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
                               <div className="px-3 py-2 space-y-2">
-                                <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
+                                <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-[#A8A49B]">
                                   <span>Chat context</span>
                                   <span className="font-mono tabular-nums">
                                     {formatCompactTokens(contextUsage.estimatedTokens)} · {contextUsage.pct}%
@@ -9465,7 +10096,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setPlusSubmenu("workspace")}
-                              className="inline-flex items-center gap-1 p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                              className="inline-flex items-center gap-1 p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-[#A8A49B] dark:hover:text-white cursor-pointer"
                             >
                               <ChevronLeft className="w-4 h-4" />
                               <span className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100">
@@ -9547,7 +10178,7 @@ export default function App() {
                                     onChange={() =>
                                       handleToggleSpaceDocFromComposer(activeChatSpace.id, doc.id)
                                     }
-                                    className="rounded border-slate-300 dark:border-slate-700 accent-[#C96A3D] cursor-pointer shrink-0"
+                                    className="rounded border-slate-300 dark:border-[#4A4742] accent-[#C96A3D] cursor-pointer shrink-0"
                                   />
                                   <span
                                     className={`truncate ${
@@ -9651,6 +10282,8 @@ export default function App() {
                       ? "Describe your Reel, Short, or clip idea for hooks & a shoot-ready script..."
                       : activeMode === "builder"
                       ? "Describe the website or interactive app you want to build & preview..."
+                      : activeMode === "pdf"
+                      ? "Describe the report, brief, or study cheat sheet PDF you want to create..."
                       : activeMode === "agent"
                       ? "Give Imbris a multi-step goal to plan, research, build & verify..."
                       : activeMode === "image"
@@ -9675,7 +10308,7 @@ export default function App() {
                       setShowPlusSpacePicker(false);
                       setIsComposerExpanded(true);
                     }}
-                    className="absolute top-0 right-0 p-1.5 min-w-[36px] min-h-[36px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                    className="absolute top-0 right-0 p-1.5 min-w-[36px] min-h-[36px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 transition-all flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
                     title="Expand composer"
                     aria-label="Expand composer"
                   >
@@ -9684,31 +10317,24 @@ export default function App() {
                 )}
               </div>
 
-              {/* Right Control Cluster: Think toggle pill + always-visible Mic + circular Live/Send/Stop */}
+              {/* Right Control Cluster: Persona + Reasoning Effort selector + always-visible Mic + circular Live/Send/Stop */}
               <div className="order-3 shrink-0 flex items-center gap-1 sm:gap-1.5">
-                <button
-                  type="button"
-                  id="composer-thinking-toggle"
-                  aria-pressed={thinkingPreference === "on"}
-                  onClick={() => {
-                    const next: ThinkingPreference = thinkingPreference === "on" ? "off" : "on";
-                    setThinkingPreference(next);
-                    safeStorage.setItem("imbris_thinking_pref", next);
+                <PersonaChipSelector
+                  personas={personas}
+                  activePersona={activePersona}
+                  onSelect={(p) => handleSelectPersona(p)}
+                  onManage={() => {
+                    setWorkspacesTab("personas");
+                    setIsWorkspacesOpen(true);
                   }}
-                  title={
-                    thinkingPreference === "on"
-                      ? "Think: On (click to turn off)"
-                      : "Think: Off (click to turn on)"
-                  }
-                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D] ${
-                    thinkingPreference === "on"
-                      ? "bg-[#C96A3D]/15 dark:bg-[#C96A3D]/20 text-[#C96A3D]"
-                      : "bg-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-700 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <Brain className="w-4 h-4 shrink-0" />
-                  <span>Think</span>
-                </button>
+                  disabled={isSharedSession && sharedRole === "viewer"}
+                />
+                <ReasoningEffortSelector
+                  value={routingProfile}
+                  onChange={handleChangeRoutingProfile}
+                  disabled={isSharedSession && sharedRole === "viewer"}
+                  compact
+                />
 
                 <button
                   id="nexa-voice-button"
@@ -9722,7 +10348,7 @@ export default function App() {
                       ? "bg-[#C96A3D]/15 border border-[#C96A3D]/30"
                       : voiceState === "speaking"
                       ? "bg-emerald-500/15 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
-                      : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                      : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/60"
                   }`}
                   title={
                     !speechSupported
@@ -9869,7 +10495,7 @@ export default function App() {
                       e.preventDefault();
                       handleChatSubmit();
                     }}
-                    className="w-full max-w-3xl h-[60vh] min-h-[340px] max-h-[680px] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 sm:p-4"
+                    className="w-full max-w-3xl h-[60vh] min-h-[340px] max-h-[680px] flex flex-col bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl p-3 sm:p-4"
                   >
                     <div className="flex-1 min-h-0 relative flex flex-col">
                       <button
@@ -9879,7 +10505,7 @@ export default function App() {
                           setIsComposerExpanded(false);
                           setTimeout(() => inlineTextareaRef.current?.focus(), 40);
                         }}
-                        className="absolute top-0 right-0 z-10 p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
+                        className="absolute top-0 right-0 z-10 p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C96A3D]"
                         title="Collapse composer (Esc)"
                         aria-label="Collapse composer"
                       >
@@ -9906,7 +10532,7 @@ export default function App() {
                       />
                     </div>
 
-                    <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
+                    <div className="pt-3 mt-2 border-t border-slate-100 dark:border-[#3A3835]/70 flex items-center justify-between gap-3 shrink-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <button
                           type="button"
@@ -9914,13 +10540,13 @@ export default function App() {
                             setIsComposerExpanded(false);
                             setTimeout(() => setShowUploadOptions(true), 50);
                           }}
-                          className="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-center cursor-pointer"
+                          className="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 transition-colors flex items-center justify-center cursor-pointer"
                           title="Open tools & attachments"
                           aria-label="Open tools and attachments"
                         >
                           <Plus className="w-5 h-5" />
                         </button>
-                        <div className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                        <div className="text-[11.5px] text-slate-500 dark:text-[#A8A49B] truncate tabular-nums">
                           <span>{inputPrompt.length} chars</span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
                           <span className="hidden sm:inline">Shift+Enter for new line · Esc to collapse</span>
@@ -9929,28 +10555,22 @@ export default function App() {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          aria-pressed={thinkingPreference === "on"}
-                          onClick={() => {
-                            const next: ThinkingPreference = thinkingPreference === "on" ? "off" : "on";
-                            setThinkingPreference(next);
-                            safeStorage.setItem("imbris_thinking_pref", next);
+                        <PersonaChipSelector
+                          personas={personas}
+                          activePersona={activePersona}
+                          onSelect={(p) => handleSelectPersona(p)}
+                          onManage={() => {
+                            setIsComposerExpanded(false);
+                            setWorkspacesTab("personas");
+                            setIsWorkspacesOpen(true);
                           }}
-                          title={
-                            thinkingPreference === "on"
-                              ? "Think: On (click to turn off)"
-                              : "Think: Off (click to turn on)"
-                          }
-                          className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                            thinkingPreference === "on"
-                              ? "bg-[#C96A3D]/15 dark:bg-[#C96A3D]/20 text-[#C96A3D]"
-                              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
-                          }`}
-                        >
-                          <Brain className="w-4 h-4 shrink-0" />
-                          <span>Think</span>
-                        </button>
+                          disabled={isSharedSession && sharedRole === "viewer"}
+                        />
+                        <ReasoningEffortSelector
+                          value={routingProfile}
+                          onChange={handleChangeRoutingProfile}
+                          disabled={isSharedSession && sharedRole === "viewer"}
+                        />
 
                         <button
                           type="button"
@@ -9958,7 +10578,7 @@ export default function App() {
                           className={`w-9 h-9 rounded-full transition-colors flex items-center justify-center cursor-pointer ${
                             voiceState === "listening"
                               ? "bg-rose-500/15 text-rose-500"
-                              : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                              : "text-slate-500 dark:text-slate-300 hover:text-[#C96A3D] hover:bg-slate-100 dark:hover:bg-[#302F2C]/60"
                           }`}
                           title={!speechSupported ? "Voice input (opens Live Voice)" : "Voice input"}
                           aria-label={!speechSupported ? "Open Live Voice input" : "Voice input"}
@@ -10033,6 +10653,14 @@ export default function App() {
                       onRequestAiEdit={handleRequestCanvasAiEdit}
                       onRequestAiFix={handleRequestCanvasAiFix}
                       onRestoreVersion={handleRestoreCanvasVersion}
+                      onExportToPdf={(art) =>
+                        setActivePdfStudio({
+                          doc: parseMarkdownToPdfDocument(art.code, {
+                            layout: pdfOptions.layout,
+                            accent: pdfOptions.accent,
+                          }),
+                        })
+                      }
                     />
                   </Suspense>
                 </aside>
@@ -10041,7 +10669,7 @@ export default function App() {
               {/* Mobile & Tablet (< lg) Full-Height Canvas Sheet */}
               {isCanvasOpen && activeCanvasArtifact && (
                 <div
-                  className="fixed inset-0 z-50 lg:hidden flex flex-col bg-white dark:bg-[#0e1628]"
+                  className="fixed inset-0 z-50 lg:hidden flex flex-col bg-white dark:bg-[#1A1918]"
                   style={{ paddingTop: "env(safe-area-inset-top)" }}
                 >
                   <Suspense fallback={LazyPanelFallback}>
@@ -10062,6 +10690,14 @@ export default function App() {
                       onRequestAiEdit={handleRequestCanvasAiEdit}
                       onRequestAiFix={handleRequestCanvasAiFix}
                       onRestoreVersion={handleRestoreCanvasVersion}
+                      onExportToPdf={(art) =>
+                        setActivePdfStudio({
+                          doc: parseMarkdownToPdfDocument(art.code, {
+                            layout: pdfOptions.layout,
+                            accent: pdfOptions.accent,
+                          }),
+                        })
+                      }
                     />
                   </Suspense>
                 </div>
@@ -10221,7 +10857,7 @@ export default function App() {
                   initial={{ opacity: 0, y: 50, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                  className="flex items-center justify-between gap-3 p-4 bg-slate-900/95 dark:bg-slate-950/95 text-white rounded-2xl shadow-2xl border border-slate-800 backdrop-blur-md"
+                  className="flex items-center justify-between gap-3 p-4 bg-slate-900/95 dark:bg-[#1A1918]/95 text-white rounded-2xl shadow-2xl border border-slate-800 backdrop-blur-md"
                 >
                   <span className="text-xs font-medium text-slate-200">{undoToast.message}</span>
                   {undoToast.actionLabel && (
@@ -10383,6 +11019,54 @@ export default function App() {
                 });
               }
             }}
+            autoMemoryEnabled={settings.autoMemoryEnabled !== false}
+            onToggleAutoMemory={(enabled) =>
+              setSettings((prev) => ({ ...prev, autoMemoryEnabled: enabled }))
+            }
+            onOrganizeNow={handleOrganizeMemoriesNow}
+            isOrganizing={isOrganizingMemory}
+          />
+        </Suspense>
+      )}
+
+      {isWorkspacesOpen && (
+        <Suspense fallback={null}>
+          <WorkspacesHubModal
+            isOpen={isWorkspacesOpen}
+            initialTab={workspacesTab}
+            onClose={() => setIsWorkspacesOpen(false)}
+            spaces={spaces}
+            activeSpaceId={activeSpaceFilterId}
+            onOpenWorkspace={handleOpenWorkspaceItem}
+            onOpenMarkdownDeliverable={handleOpenCoworkDeliverable}
+            onUnreadCountChange={(count) => {
+              setUnreadAutomationCount(count);
+              lastUnreadAlertCountRef.current = count;
+            }}
+            onNotice={(msg) =>
+              setCustomToast({
+                title: "Workspace",
+                message: msg,
+                type: "success",
+              })
+            }
+            personas={personas}
+            activePersonaId={activePersonaId}
+            onPersonasChange={setPersonas}
+            onSelectPersona={(persona) => {
+              handleSelectPersona(persona);
+              if (persona) {
+                setCustomToast({
+                  title: "Persona Active",
+                  message: `Now chatting with ${persona.name}.`,
+                  type: "success",
+                });
+              }
+            }}
+            onAskCoach={(prompt) => {
+              setInputPrompt(prompt);
+              inlineTextareaRef.current?.focus();
+            }}
           />
         </Suspense>
       )}
@@ -10439,12 +11123,12 @@ export default function App() {
             animate={isShaking ? { x: [-10, 10, -8, 8, -5, 5, -2, 2, 0] } : { x: 0 }}
             transition={{ duration: 0.4, ease: "easeInOut" }}
             onAnimationComplete={() => setIsShaking(false)}
-            className="relative w-full max-w-sm p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200"
+            className="relative w-full max-w-sm p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200"
           >
             <button
                onClick={() => setShowAdminUnlock(false)}
                aria-label="Close admin authentication dialog"
-               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-full transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -10480,7 +11164,7 @@ export default function App() {
                   value={adminUnlockKey}
                   onChange={(e) => setAdminUnlockKey(e.target.value)}
                   disabled={adminUnlockLoading}
-                  className="w-full text-xs py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-indigo-500 outline-none text-[#14213D] dark:text-white font-mono placeholder:text-slate-350 dark:placeholder:text-slate-600 transition-all focus:ring-2 focus:ring-indigo-500/10"
+                  className="w-full text-xs py-3 px-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] focus:border-indigo-500 outline-none text-[#14213D] dark:text-white font-mono placeholder:text-slate-350 dark:placeholder:text-slate-600 transition-all focus:ring-2 focus:ring-indigo-500/10"
                   autoFocus
                 />
               </div>
@@ -10490,7 +11174,7 @@ export default function App() {
                   type="button"
                   onClick={() => setShowAdminUnlock(false)}
                   disabled={adminUnlockLoading}
-                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all active:scale-98 cursor-pointer"
+                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-[#3A3835] hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-xl transition-all active:scale-98 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -10756,6 +11440,92 @@ export default function App() {
       />
         </Suspense>
       )}
+
+      {/* Lazy-loaded Imbris PDF Studio Modal */}
+      {activePdfStudio && (
+        <Suspense fallback={null}>
+          <PdfStudioModal
+            document={activePdfStudio.doc}
+            onClose={() => setActivePdfStudio(null)}
+            onUpdateDocument={(next) => {
+              const targetMsgId = activePdfStudio.messageId;
+              setActivePdfStudio((prev) => (prev ? { ...prev, doc: next } : null));
+              if (targetMsgId && activeSessionId) {
+                setSessions((prev) =>
+                  prev.map((s) =>
+                    s.id === activeSessionId
+                      ? {
+                          ...s,
+                          messages: s.messages.map((m) =>
+                            m.id === targetMsgId ? { ...m, pdfDocument: next } : m
+                          ),
+                        }
+                      : s
+                  )
+                );
+              }
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Background Task Completion Toast (when user switched chats) */}
+      <AnimatePresence>
+        {backgroundAlertToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            role="status"
+            aria-live="polite"
+            className="fixed top-4 right-4 z-[90] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-[#C96A3D]/40 bg-white/95 dark:bg-[#262624]/95 backdrop-blur-md shadow-xl p-3.5 text-left"
+          >
+            <div className="flex items-start gap-2.5">
+              <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-semibold text-slate-900 dark:text-white truncate">
+                  {backgroundAlertToast.title}
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-[#A8A49B] line-clamp-2 leading-snug">
+                  {backgroundAlertToast.preview}
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      activeSessionIdRef.current = backgroundAlertToast.sessionId;
+                      setActiveSessionId(backgroundAlertToast.sessionId);
+                      setCurrentView("chat");
+                      setBackgroundAlertToast(null);
+                      unreadTabAlertsRef.current = 0;
+                      clearUnreadTabAlertTitle();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#C96A3D] hover:bg-[#b55c32] text-white text-[11.5px] font-medium transition-colors cursor-pointer"
+                  >
+                    View reply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBackgroundAlertToast(null)}
+                    className="px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-[#A8A49B] dark:hover:text-white text-[11.5px] font-medium cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBackgroundAlertToast(null)}
+                aria-label="Dismiss completion alert"
+                className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Vercel Analytics tracking tag */}
       <Analytics />

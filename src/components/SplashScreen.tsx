@@ -33,7 +33,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-white dark:bg-[#0c1222] select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-white dark:bg-[#1E1D1B] select-none"
       id="nexa-splash-screen"
     >
       <motion.div

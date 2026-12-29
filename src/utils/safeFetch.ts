@@ -15,6 +15,22 @@ export async function getSupabaseBearerToken(): Promise<string | null> {
   }
 }
 
+export function getOrCreateWorkspaceKey(): string {
+  if (typeof window === "undefined") return "server_workspace_key_00";
+  const storageKey = "imbris_workspace_owner_key_v1";
+  try {
+    let key = window.localStorage.getItem(storageKey);
+    if (key && /^[a-zA-Z0-9_-]{16,128}$/.test(key)) return key;
+    const bytes = new Uint8Array(18);
+    window.crypto.getRandomValues(bytes);
+    key = `imbris_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    window.localStorage.setItem(storageKey, key);
+    return key;
+  } catch {
+    return "imbris_session_default_key";
+  }
+}
+
 export async function getAuthHeaders(extra?: HeadersInit): Promise<Headers> {
   const headers = new Headers(extra || {});
   if (!headers.has("Authorization")) {
@@ -22,6 +38,9 @@ export async function getAuthHeaders(extra?: HeadersInit): Promise<Headers> {
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
+  }
+  if (!headers.has("X-Imbris-Workspace-Key")) {
+    headers.set("X-Imbris-Workspace-Key", getOrCreateWorkspaceKey());
   }
   return headers;
 }
@@ -234,6 +253,7 @@ export interface ChatResponsePayload {
   studyPack?: StudyPack;
   reelProject?: ReelProject;
   agentRun?: import("../types").AgentRun;
+  pdfDocument?: import("../types").PdfDocument;
   isError?: boolean;
   errorCategory?: string;
   error?: string;

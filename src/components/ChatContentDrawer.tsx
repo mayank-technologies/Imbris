@@ -232,7 +232,7 @@ export function ChatContentDrawer({
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: "100%", opacity: 0.8 }}
               transition={{ type: "spring", stiffness: 380, damping: 36 }}
-              className="fixed lg:relative right-0 top-0 bottom-0 z-50 lg:z-20 w-[min(92vw,340px)] lg:w-[320px] xl:w-[348px] shrink-0 flex flex-col h-full bg-white dark:bg-[#11192E] border-l border-slate-200 dark:border-white/[0.08] shadow-2xl lg:shadow-none"
+              className="fixed lg:relative right-0 top-0 bottom-0 z-50 lg:z-20 w-[min(92vw,340px)] lg:w-[320px] xl:w-[348px] shrink-0 flex flex-col h-full bg-white dark:bg-[#262624] border-l border-slate-200 dark:border-white/[0.08] shadow-2xl lg:shadow-none"
             >
               {/* Header */}
               <div className="flex items-center justify-between gap-2 h-14 px-4 border-b border-slate-200/80 dark:border-white/[0.07] shrink-0">
@@ -240,7 +240,7 @@ export function ChatContentDrawer({
                   <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white tracking-tight truncate">
                     Content
                   </h3>
-                  <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="text-[11.5px] font-medium text-slate-500 dark:text-[#A8A49B] tabular-nums">
                     {counts.all}
                   </span>
                 </div>
@@ -248,7 +248,7 @@ export function ChatContentDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close content panel"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-[#A8A49B] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -257,7 +257,7 @@ export function ChatContentDrawer({
               {/* Filter Tabs */}
               <div className="px-3 py-2.5 border-b border-slate-200/70 dark:border-white/[0.06] shrink-0">
                 <div
-                  className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0E1628] border border-slate-200/60 dark:border-white/[0.06]"
+                  className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#1A1918] border border-slate-200/60 dark:border-white/[0.06]"
                   role="tablist"
                   aria-label="Filter shared chat content"
                 >
@@ -273,7 +273,7 @@ export function ChatContentDrawer({
                         className={`min-h-[30px] px-1.5 rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
                           active
                             ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                            : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                            : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200"
                         }`}
                       >
                         {tab.label}
@@ -295,7 +295,7 @@ export function ChatContentDrawer({
                         ? "No files in this chat"
                         : `No ${filter} yet`}
                     </p>
-                    <p className="mt-1 text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="mt-1 text-[11.5px] text-slate-500 dark:text-[#A8A49B] leading-relaxed">
                       Images, videos, PDFs, and documents shared in this conversation will appear here.
                     </p>
                   </div>
@@ -308,7 +308,7 @@ export function ChatContentDrawer({
                           key={item.id}
                           type="button"
                           onClick={() => setSelectedItem(item)}
-                          className="group relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200/90 dark:border-white/[0.09] bg-slate-50 dark:bg-[#0E1628] hover:border-[#C96A3D]/60 transition-all cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+                          className="group relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200/90 dark:border-white/[0.09] bg-slate-50 dark:bg-[#1A1918] hover:border-[#C96A3D]/60 transition-all cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                           title={item.name}
                         >
                           {item.category === "images" && url ? (
@@ -378,14 +378,14 @@ export function ChatContentDrawer({
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-white dark:bg-[#11192E] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden"
+              className="relative w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-white dark:bg-[#262624] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden"
             >
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] shrink-0">
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate">
                     {selectedItem.name}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B]">
                     {selectedItem.badge}
                     {selectedItem.size ? ` · ${selectedItem.size}` : ""}
                   </p>
@@ -422,14 +422,14 @@ export function ChatContentDrawer({
                     type="button"
                     onClick={() => setSelectedItem(null)}
                     aria-label="Close preview"
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-[#A8A49B] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-auto p-4 flex items-center justify-center bg-slate-50 dark:bg-[#0B1120]">
+              <div className="flex-1 min-h-0 overflow-auto p-4 flex items-center justify-center bg-slate-50 dark:bg-[#1A1918]">
                 {selectedItem.category === "images" && getUrl(selectedItem) ? (
                   <img
                     src={getUrl(selectedItem)}
@@ -453,7 +453,7 @@ export function ChatContentDrawer({
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                       {selectedItem.name}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1">
                       Use Download to open this file locally.
                     </p>
                   </div>

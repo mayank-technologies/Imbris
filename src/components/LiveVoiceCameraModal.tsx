@@ -635,7 +635,7 @@ export function LiveVoiceCameraModal({
             className={`absolute inset-0 pointer-events-none ${
               cameraEnabled || isScreenSharing
                 ? "bg-gradient-to-b from-black/70 via-black/15 to-black/85"
-                : "bg-radial from-[#C96A3D]/20 via-[#0e1628] to-[#080d1a]"
+                : "bg-radial from-[#C96A3D]/20 via-[#1A1918] to-[#080d1a]"
             }`}
           />
 

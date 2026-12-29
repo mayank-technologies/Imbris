@@ -77,13 +77,13 @@ export function PermissionsModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
         transition={{ type: "spring", duration: 0.4 }}
-        className="relative w-full max-w-md p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl space-y-5"
+        className="relative w-full max-w-md p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-3xl shadow-2xl space-y-5"
         id="nexa-permissions-popup"
       >
         {/* Close Button Pin */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-full transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -102,7 +102,7 @@ export function PermissionsModal({
                 <Sparkles className="w-2.5 h-2.5" /> Required
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1 leading-relaxed">
               Imbris platform requires simulated container hardware routing access to parse your attached documents, process photos, and transcribe voice streams.
             </p>
           </div>
@@ -116,7 +116,7 @@ export function PermissionsModal({
             className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer select-none ${
               states.camera 
                 ? "border-[#C96A3D]/45 bg-[#C96A3D]/5 dark:bg-[#C96A3D]/3" 
-                : "border-slate-100 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-900/10 hover:border-slate-200"
+                : "border-slate-100 dark:border-[#3A3835]/40 bg-slate-50/50 dark:bg-[#262624]/10 hover:border-slate-200"
             }`}
           >
             <div className="flex items-center gap-3">
@@ -156,7 +156,7 @@ export function PermissionsModal({
             className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer select-none ${
               states.photos 
                 ? "border-[#C96A3D]/45 bg-[#C96A3D]/5 dark:bg-[#C96A3D]/3" 
-                : "border-slate-100 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-900/10 hover:border-slate-200"
+                : "border-slate-100 dark:border-[#3A3835]/40 bg-slate-50/50 dark:bg-[#262624]/10 hover:border-slate-200"
             }`}
           >
             <div className="flex items-center gap-3">
@@ -196,7 +196,7 @@ export function PermissionsModal({
             className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer select-none ${
               states.document 
                 ? "border-[#C96A3D]/45 bg-[#C96A3D]/5 dark:bg-[#C96A3D]/3" 
-                : "border-slate-100 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-900/10 hover:border-slate-200"
+                : "border-slate-100 dark:border-[#3A3835]/40 bg-slate-50/50 dark:bg-[#262624]/10 hover:border-slate-200"
             }`}
           >
             <div className="flex items-center gap-3">
@@ -236,7 +236,7 @@ export function PermissionsModal({
             className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer select-none ${
               states.microphone 
                 ? "border-[#C96A3D]/45 bg-[#C96A3D]/5 dark:bg-[#C96A3D]/3" 
-                : "border-slate-100 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-900/10 hover:border-slate-200"
+                : "border-slate-100 dark:border-[#3A3835]/40 bg-slate-50/50 dark:bg-[#262624]/10 hover:border-slate-200"
             }`}
           >
             <div className="flex items-center gap-3">

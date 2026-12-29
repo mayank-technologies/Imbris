@@ -431,7 +431,7 @@ function CodeImageGenerationCard({
   return (
     <>
       <div
-        className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] overflow-hidden select-none"
+        className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] overflow-hidden select-none"
         id={`image-generation-card-${imageGeneration.id}`}
       >
         {/* Image Viewport */}
@@ -485,7 +485,7 @@ function CodeImageGenerationCard({
         </div>
 
         {/* Metadata & Export Controls */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-[#3A3835] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="min-w-0">
             <p
               className="text-xs font-semibold text-slate-900 dark:text-white truncate"
@@ -493,7 +493,7 @@ function CodeImageGenerationCard({
             >
               {activeSpec.title}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums mt-0.5">
               {width}×{height} · {aspectRatio} · {getEngineLabel()}
             </p>
           </div>
@@ -512,7 +512,7 @@ function CodeImageGenerationCard({
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 showDrawer && drawerTab === "source"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+                  : "border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
               title="Inspect the generated code created from your text"
             >
@@ -533,7 +533,7 @@ function CodeImageGenerationCard({
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 showDrawer && drawerTab === "editor"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+                  : "border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
               title="Customize theme, code, or data and re-render"
             >
@@ -571,7 +571,7 @@ function CodeImageGenerationCard({
                   svgCode: exportedSvg,
                 })
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] disabled:opacity-50 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] disabled:opacity-50 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               <span>JPEG</span>
@@ -588,7 +588,7 @@ function CodeImageGenerationCard({
                   svgCode: exportedSvg,
                 })
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               <span>SVG</span>
@@ -598,16 +598,16 @@ function CodeImageGenerationCard({
 
         {/* Expandable Inline Studio Editor Drawer */}
         {showDrawer && (
-          <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090f1d] p-4 space-y-3 select-text">
+          <div className="border-t border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#090f1d] p-4 space-y-3 select-text">
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
                 <button
                   type="button"
                   onClick={() => setDrawerTab("editor")}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     drawerTab === "editor"
-                      ? "bg-white dark:bg-[#11192e] text-slate-900 dark:text-white shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-white dark:bg-[#262624] text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   Live Editor
@@ -617,8 +617,8 @@ function CodeImageGenerationCard({
                   onClick={() => setDrawerTab("source")}
                   className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     drawerTab === "source"
-                      ? "bg-white dark:bg-[#11192e] text-slate-900 dark:text-white shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-white dark:bg-[#262624] text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   <Code2 className="w-3 h-3" />
@@ -639,7 +639,7 @@ function CodeImageGenerationCard({
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {copiedCode ? (
                     <>
@@ -662,13 +662,13 @@ function CodeImageGenerationCard({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Backdrop Theme
                         </span>
                         <select
                           value={draftCodeTheme}
                           onChange={(e) => setDraftCodeTheme(e.target.value as CodeCardTheme)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         >
                           <option value="sunset">Sunset</option>
                           <option value="midnight">Midnight</option>
@@ -678,14 +678,14 @@ function CodeImageGenerationCard({
                         </select>
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Filename
                         </span>
                         <input
                           type="text"
                           value={draftFilename}
                           onChange={(e) => setDraftFilename(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         />
                       </label>
                       <label className="flex items-end gap-2 pb-1.5 cursor-pointer">
@@ -704,7 +704,7 @@ function CodeImageGenerationCard({
                       rows={6}
                       value={draftCodeText}
                       onChange={(e) => setDraftCodeText(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
+                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
                     />
                   </>
                 )}
@@ -713,24 +713,24 @@ function CodeImageGenerationCard({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Diagram Title
                         </span>
                         <input
                           type="text"
                           value={draftDiagramTitle}
                           onChange={(e) => setDraftDiagramTitle(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Diagram / Chart Type
                         </span>
                         <select
                           value={draftDiagramKind}
                           onChange={(e) => setDraftDiagramKind(e.target.value as DiagramChartKind)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         >
                           <option value="flowchart">Flowchart (Mermaid)</option>
                           <option value="bar">Bar Chart</option>
@@ -743,7 +743,7 @@ function CodeImageGenerationCard({
                       rows={5}
                       value={draftDiagramSource}
                       onChange={(e) => setDraftDiagramSource(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
+                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
                     />
                   </>
                 )}
@@ -752,48 +752,48 @@ function CodeImageGenerationCard({
                   <div className="space-y-2.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="space-y-1 sm:col-span-2">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Card Heading
                         </span>
                         <input
                           type="text"
                           value={draftHtmlHeading}
                           onChange={(e) => setDraftHtmlHeading(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Subheading
                         </span>
                         <input
                           type="text"
                           value={draftHtmlSubheading}
                           onChange={(e) => setDraftHtmlSubheading(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                           Accent Hex Color
                         </span>
                         <input
                           type="text"
                           value={draftHtmlAccent}
                           onChange={(e) => setDraftHtmlAccent(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                          className="w-full px-2.5 py-1.5 rounded-lg font-mono border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                         />
                       </label>
                     </div>
                     <label className="space-y-1 block">
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                         HTML / CSS Markup
                       </span>
                       <textarea
                         rows={6}
                         value={draftHtmlCode}
                         onChange={(e) => setDraftHtmlCode(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
+                        className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
                       />
                     </label>
                   </div>
@@ -802,13 +802,13 @@ function CodeImageGenerationCard({
                 {(!activeSpec.renderKind || activeSpec.renderKind === "svg_art") && (
                   <>
                     <label className="space-y-1 block">
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                         Canvas Particle Layer
                       </span>
                       <select
                         value={draftParticles}
                         onChange={(e) => setDraftParticles(e.target.value as ImageParticleStyle)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white"
                       >
                         <option value="dust">Warm Dust</option>
                         <option value="stars">Stars</option>
@@ -822,7 +822,7 @@ function CodeImageGenerationCard({
                       rows={5}
                       value={draftSvgSource}
                       onChange={(e) => setDraftSvgSource(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
+                      className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200"
                     />
                   </>
                 )}
@@ -862,7 +862,7 @@ function CodeImageGenerationCard({
           aria-label={activeSpec.title}
         >
           <div
-            className="w-full max-w-4xl rounded-2xl border border-slate-700/70 bg-[#0e1628] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+            className="w-full max-w-4xl rounded-2xl border border-slate-700/70 bg-[#1A1918] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">

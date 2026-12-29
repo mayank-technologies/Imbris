@@ -722,7 +722,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-[#A8A49B] dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
           >
             <X className="w-[18px] h-[18px]" />
           </button>
@@ -788,7 +788,7 @@ export function SettingsModal({
                         <img
                           src={user.avatarUrl}
                           alt={user.fullName}
-                          className="w-5 h-5 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                          className="w-5 h-5 rounded-full object-cover border border-slate-200 dark:border-[#4A4742] shrink-0"
                         />
                       ) : (
                         <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-semibold text-[10px] shrink-0">
@@ -835,7 +835,7 @@ export function SettingsModal({
                           className={`w-4 h-4 shrink-0 ${
                             isActive
                               ? "text-slate-900 dark:text-white"
-                              : "text-slate-500 dark:text-slate-400"
+                              : "text-slate-500 dark:text-[#A8A49B]"
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
@@ -847,7 +847,7 @@ export function SettingsModal({
 
               {!showProfileInNav && visibleGroups.length === 0 && (
                 <div className="px-3 py-8 text-center space-y-2">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-[#A8A49B]">
                     No matching settings found.
                   </p>
                   <button
@@ -874,22 +874,22 @@ export function SettingsModal({
             {/* ==================== PROFILE ==================== */}
             {activeSection === "profile" && (
               <section className="space-y-8">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Profile
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Customize your Imbris identity and explore your unlocked badges.
                   </p>
                 </header>
 
                 {user.isGuest ? (
-                  <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="p-6 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                         Sign in to customize your profile
                       </h3>
-                      <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Profile editing, avatar uploads, and persistent badges require a signed-in account.
                       </p>
                     </div>
@@ -915,7 +915,7 @@ export function SettingsModal({
                         <img
                           src={avatarUrlState}
                           alt={profileName}
-                          className="w-16 h-16 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                          className="w-16 h-16 rounded-full object-cover border border-slate-200 dark:border-[#4A4742] shrink-0"
                         />
                       ) : (
                         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-semibold text-xl shrink-0">
@@ -927,7 +927,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="py-1.5 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] hover:bg-slate-50 dark:hover:bg-slate-800 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                            className="py-1.5 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] hover:bg-slate-50 dark:hover:bg-[#302F2C] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
                           >
                             Upload photo
                           </button>
@@ -974,14 +974,14 @@ export function SettingsModal({
                           type="text"
                           value={profileName}
                           onChange={(e) => setProfileName(e.target.value)}
-                          className="w-full py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13.5px] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                          className="w-full py-2 px-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[13.5px] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                         />
                       </div>
                       <div className="space-y-1.5">
                         <span className="block text-[13px] font-medium text-slate-700 dark:text-slate-300">
                           Email address
                         </span>
-                        <div className="w-full py-2 px-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50 dark:bg-[#11192e]/60 text-[13.5px] text-slate-500 dark:text-slate-400 truncate">
+                        <div className="w-full py-2 px-3 rounded-xl border border-slate-200/80 dark:border-[#3A3835]/80 bg-slate-50 dark:bg-[#262624]/60 text-[13.5px] text-slate-500 dark:text-[#A8A49B] truncate">
                           {user.email || "Active User"}
                         </div>
                       </div>
@@ -1007,17 +1007,17 @@ export function SettingsModal({
                 )}
 
                 {/* Achievements & Badges Section inside Profile */}
-                <div className="pt-6 border-t border-slate-200/80 dark:border-slate-800 space-y-4">
+                <div className="pt-6 border-t border-slate-200/80 dark:border-[#3A3835] space-y-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
                       <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                         Badges
                       </h3>
-                      <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                         Unlock badges as you chat, research, study, and complete quizzes.
                       </p>
                     </div>
-                    <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                       {unlockedBadges.length} / {BADGES.length} unlocked
                     </span>
                   </div>
@@ -1033,8 +1033,8 @@ export function SettingsModal({
                           onClick={() => setSelectedBadgeId(isSelected ? null : badge.id)}
                           className={`p-4 rounded-2xl border text-left transition-colors cursor-pointer ${
                             isUnlocked
-                              ? "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] hover:border-slate-300 dark:hover:border-slate-700"
-                              : "border-slate-200/60 dark:border-slate-800/60 bg-slate-50/60 dark:bg-[#090e1a]/50 opacity-75"
+                              ? "border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] hover:border-slate-300 dark:hover:border-slate-700"
+                              : "border-slate-200/60 dark:border-[#3A3835]/60 bg-slate-50/60 dark:bg-[#090e1a]/50 opacity-75"
                           }`}
                         >
                           <div className="flex items-start gap-3">
@@ -1060,11 +1060,11 @@ export function SettingsModal({
                                   {badge.rarity} · +{badge.pointsAwarded} XP
                                 </span>
                               </div>
-                              <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-snug">
+                              <p className="text-[12px] text-slate-500 dark:text-[#A8A49B] leading-snug">
                                 {isUnlocked ? badge.description : "Locked badge — click to view requirement."}
                               </p>
                               {isSelected && (
-                                <p className="text-[11.5px] text-slate-600 dark:text-slate-300 pt-2 mt-2 border-t border-slate-100 dark:border-slate-800">
+                                <p className="text-[11.5px] text-slate-600 dark:text-slate-300 pt-2 mt-2 border-t border-slate-100 dark:border-[#3A3835]">
                                   {getBadgeRequirementText(badge.id)}
                                 </p>
                               )}
@@ -1081,11 +1081,11 @@ export function SettingsModal({
             {/* ==================== ACCOUNT ==================== */}
             {activeSection === "account" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Account
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Review your active account identity, plan tier, and support options.
                   </p>
                 </header>
@@ -1096,14 +1096,14 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Account holder
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                         {user.isGuest ? "Guest User (Local session)" : user.fullName}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleSelectNav("profile")}
-                      className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer transition-colors whitespace-nowrap shrink-0"
                     >
                       Edit profile
                     </button>
@@ -1114,7 +1114,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Email
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5 truncate">
                         {user.email || "guest@nexa.ai"}
                       </div>
                     </div>
@@ -1125,7 +1125,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Imbris plan
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                         {isPremium
                           ? "Imbris Premium — Full waitlist & sharing access"
                           : "Free plan — Upgrade for priority access and sharing"}
@@ -1138,7 +1138,7 @@ export function SettingsModal({
                           onClose();
                           onOpenPremium();
                         }}
-                        className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#11192e] hover:bg-slate-100 dark:hover:bg-slate-800 text-[12.5px] font-medium text-slate-800 dark:text-slate-100 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] bg-slate-50 dark:bg-[#262624] hover:bg-slate-100 dark:hover:bg-[#302F2C] text-[12.5px] font-medium text-slate-800 dark:text-slate-100 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                       >
                         <Gift className="w-3.5 h-3.5 text-[#C96A3D]" />
                         <span>Upgrade to Premium</span>
@@ -1152,14 +1152,14 @@ export function SettingsModal({
                         <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                           Feedback & support
                         </div>
-                        <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                           Share suggestions or report an issue directly to the team.
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={onOpenFeedback}
-                        className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer transition-colors whitespace-nowrap shrink-0"
                       >
                         <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
                         <span>Send feedback</span>
@@ -1172,7 +1172,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         {user.isGuest ? "Sign in to sync" : "Session"}
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                         {user.isGuest
                           ? "Sign in to save your chats, badges, and preferences across devices."
                           : "Sign out of Imbris on this browser."}
@@ -1215,17 +1215,17 @@ export function SettingsModal({
             {/* ==================== USAGE ==================== */}
             {activeSection === "usage" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Usage
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Track your Imbris XP level, mode activity, and conversation totals.
                   </p>
                 </header>
 
                 {/* XP Milestone Summary */}
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e] space-y-4">
+                <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624] space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-xl bg-[#C96A3D] text-white flex flex-col items-center justify-center shrink-0">
@@ -1237,7 +1237,7 @@ export function SettingsModal({
                           <Zap className="w-4 h-4 text-amber-500 shrink-0" />
                           <span>{points} XP earned</span>
                         </div>
-                        <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] mt-0.5 tabular-nums">
                           {pointsToNext > 0
                             ? `${pointsToNext} XP needed for Level ${level + 1}`
                             : "Maximum milestone reached"}
@@ -1254,7 +1254,7 @@ export function SettingsModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <div className="flex justify-between text-[12px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                       <span>Level {level} progress</span>
                       <span>
                         {xpInCurrentLevel} / {xpNeededForNext} XP
@@ -1271,32 +1271,32 @@ export function SettingsModal({
 
                 {/* Activity Stats Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       Messages sent
                     </div>
                     <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
                       {stats.chatsCompleted}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       Deep research
                     </div>
                     <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
                       {stats.deepResearchCompleted}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       Study sessions
                     </div>
                     <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
                       {stats.studyCompleted}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       Quizzes taken
                     </div>
                     <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
@@ -1306,16 +1306,16 @@ export function SettingsModal({
                       {stats.perfectQuizzes} perfect score
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                       Fact checks
                     </div>
                     <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1.5 tabular-nums">
                       {stats.factChecksCompleted}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]">
-                    <div className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]">
+                    <div className="text-[12px] text-slate-500 dark:text-[#A8A49B] flex items-center gap-1.5">
                       <Cpu className="w-3.5 h-3.5 text-[#C96A3D]" />
                       <span>AI engines used</span>
                     </div>
@@ -1327,7 +1327,7 @@ export function SettingsModal({
                 </div>
 
                 {/* Workspace Inventory */}
-                <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border-t border-slate-200/80 dark:border-slate-800">
+                <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border-t border-slate-200/80 dark:border-[#3A3835]">
                   <div className="py-3.5 flex items-center justify-between text-[13px]">
                     <span className="text-slate-600 dark:text-slate-300">Active conversations</span>
                     <span className="font-medium text-slate-900 dark:text-white tabular-nums">
@@ -1353,11 +1353,11 @@ export function SettingsModal({
             {/* ==================== GENERAL ==================== */}
             {activeSection === "general" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     General
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Configure language, response behavior, audio effects, and device access.
                   </p>
                 </header>
@@ -1369,14 +1369,14 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Language
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Default language for Imbris responses.
                       </div>
                     </div>
                     <select
                       value={settings.language}
                       onChange={(e) => onUpdateSettings({ language: e.target.value })}
-                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
+                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
                     >
                       {LANGUAGES_LIST.map((lang) => (
                         <option key={lang} value={lang}>
@@ -1393,7 +1393,7 @@ export function SettingsModal({
                         <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                           Imbris voice
                         </div>
-                        <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                           Natural voice used in Live Mode, Read Aloud, and Voice Chat.
                         </div>
                       </div>
@@ -1401,7 +1401,7 @@ export function SettingsModal({
                         aria-label="Voice language"
                         value={resolveVoiceLanguage(settings.voiceLanguage)}
                         onChange={(e) => onUpdateSettings({ voiceLanguage: e.target.value })}
-                        className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
+                        className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
                       >
                         {VOICE_LANGUAGE_OPTIONS.map((opt) => (
                           <option key={opt.code} value={opt.code}>
@@ -1411,7 +1411,7 @@ export function SettingsModal({
                       </select>
                     </div>
 
-                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden bg-slate-50/50 dark:bg-[#0d1426]/60">
+                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-[#3A3835] rounded-xl overflow-hidden bg-slate-50/50 dark:bg-[#0d1426]/60">
                       {VOICE_PRESETS.map((preset) => {
                         const activeVoiceId = resolveNeuralVoiceId(settings.voiceSetting);
                         const isSelected = activeVoiceId === preset.id;
@@ -1427,7 +1427,7 @@ export function SettingsModal({
                             className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
                               isSelected
                                 ? "bg-[#C96A3D]/[0.06] dark:bg-[#C96A3D]/[0.12]"
-                                : "hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
+                                : "hover:bg-slate-100/70 dark:hover:bg-[#302F2C]/40"
                             }`}
                           >
                             <button
@@ -1451,7 +1451,7 @@ export function SettingsModal({
                                 <div className="text-[13px] font-medium text-slate-900 dark:text-white truncate">
                                   {preset.label}
                                 </div>
-                                <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
+                                <div className="text-[12px] text-slate-500 dark:text-[#A8A49B] truncate">
                                   {preset.gender === "male" ? "Male" : "Female"}
                                   <span aria-hidden="true"> · </span>
                                   {preset.description}
@@ -1481,7 +1481,7 @@ export function SettingsModal({
                               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
                                 isPreviewActive
                                   ? "border-[#C96A3D] bg-[#C96A3D] text-white"
-                                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
+                                  : "border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
                               }`}
                             >
                               {isPreviewLoading ? (
@@ -1511,7 +1511,7 @@ export function SettingsModal({
                         <div className="text-[13px] font-medium text-slate-900 dark:text-white">
                           Speaking speed
                         </div>
-                        <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                           Adjust how fast Imbris reads aloud.
                         </div>
                       </div>
@@ -1541,7 +1541,7 @@ export function SettingsModal({
                         <div className="text-[13px] font-medium text-slate-900 dark:text-white">
                           Auto-play replies
                         </div>
-                        <div className="text-[12px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[12px] text-slate-500 dark:text-[#A8A49B]">
                           Automatically speak new assistant answers using the selected voice.
                         </div>
                       </div>
@@ -1573,7 +1573,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Follow-up suggestions
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Show quick next-question chips under the latest reply.
                       </div>
                     </div>
@@ -1598,13 +1598,87 @@ export function SettingsModal({
                     </button>
                   </div>
 
+                  {/* Background Completion Alerts */}
+                  <div className="py-4 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
+                        Background alerts
+                      </div>
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
+                        Alert you with a chime, tab badge, or desktop notification when a task finishes in another tab or chat.
+                      </div>
+                      {settings.backgroundAlerts !== false &&
+                        typeof window !== "undefined" &&
+                        typeof Notification !== "undefined" && (
+                          <div className="mt-1.5 flex items-center gap-2 text-[11.5px]">
+                            {Notification.permission === "granted" ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                Desktop notifications enabled
+                              </span>
+                            ) : Notification.permission === "denied" ? (
+                              <span className="text-slate-400 dark:text-slate-500">
+                                Desktop notifications blocked in browser — tab badge &amp; in-app alert remain active
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await Notification.requestPermission();
+                                    onUpdateSettings({ backgroundAlerts: true });
+                                  } catch {
+                                    // ignore permission error
+                                  }
+                                }}
+                                className="text-[#C96A3D] hover:underline font-medium cursor-pointer"
+                              >
+                                Enable desktop notifications
+                              </button>
+                            )}
+                          </div>
+                        )}
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.backgroundAlerts !== false}
+                      onClick={async () => {
+                        const nextVal = !(settings.backgroundAlerts !== false);
+                        onUpdateSettings({ backgroundAlerts: nextVal });
+                        if (
+                          nextVal &&
+                          typeof window !== "undefined" &&
+                          typeof Notification !== "undefined" &&
+                          Notification.permission === "default"
+                        ) {
+                          try {
+                            await Notification.requestPermission();
+                          } catch {
+                            // ignore permission error
+                          }
+                        }
+                      }}
+                      className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                        settings.backgroundAlerts !== false
+                          ? "bg-[#C96A3D]"
+                          : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                          settings.backgroundAlerts !== false ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   {/* Default AI Mode */}
                   <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Default AI mode
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Starting mode for new conversations.
                       </div>
                     </div>
@@ -1615,7 +1689,7 @@ export function SettingsModal({
                           defaultAiMode: e.target.value as AppSettings["defaultAiMode"],
                         })
                       }
-                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
+                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
                     >
                       <option value="general">General AI Assistant</option>
                       <option value="research">Deep Research Specialist</option>
@@ -1634,7 +1708,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Response streaming speed
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Control how quickly text renders on screen.
                       </div>
                     </div>
@@ -1645,7 +1719,7 @@ export function SettingsModal({
                           renderingSpeed: e.target.value as AppSettings["renderingSpeed"],
                         })
                       }
-                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
+                      className="text-[13px] py-2 px-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D] cursor-pointer"
                     >
                       <option value="slow">Slow (Typewriter)</option>
                       <option value="normal">Normal</option>
@@ -1661,7 +1735,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Imbris Turbo Mode
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Prioritize faster low-latency replies across general prompts.
                       </div>
                     </div>
@@ -1690,7 +1764,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Sound effects
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Play subtle feedback tones on completions and UI actions.
                       </div>
                     </div>
@@ -1719,12 +1793,12 @@ export function SettingsModal({
                 </div>
 
                 {/* Device Permissions */}
-                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="pt-4 border-t border-slate-200/80 dark:border-[#3A3835] space-y-3">
                   <div>
                     <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white">
                       Device permissions
                     </h3>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                       Control which attachment and capture inputs are enabled in the composer.
                     </p>
                   </div>
@@ -1750,7 +1824,7 @@ export function SettingsModal({
                           className={`flex items-center justify-between p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                             enabled
                               ? "border-[#C96A3D]/40 bg-[#C96A3D]/5 text-slate-900 dark:text-white"
-                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-500 dark:text-slate-400"
+                              : "border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-500 dark:text-[#A8A49B]"
                           }`}
                         >
                           <span className="flex items-center gap-2.5 text-[13px] font-medium">
@@ -1773,12 +1847,12 @@ export function SettingsModal({
                 </div>
 
                 {/* App Installation (PWA / Android) */}
-                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="pt-4 border-t border-slate-200/80 dark:border-[#3A3835] space-y-3">
                   <div>
                     <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white">
                       App installation
                     </h3>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                       Install Imbris as a standalone app on Android, iOS, or desktop.
                     </p>
                   </div>
@@ -1790,11 +1864,11 @@ export function SettingsModal({
             {/* ==================== APPEARANCE ==================== */}
             {activeSection === "appearance" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Appearance
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Select the theme for your Imbris workspace.
                   </p>
                 </header>
@@ -1805,8 +1879,8 @@ export function SettingsModal({
                     onClick={() => onUpdateSettings({ theme: "light" })}
                     className={`p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-3 ${
                       settings.theme === "light"
-                        ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/25 bg-slate-50/70 dark:bg-[#11192e]"
-                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/25 bg-slate-50/70 dark:bg-[#262624]"
+                        : "border-slate-200 dark:border-[#3A3835] hover:border-slate-300 dark:hover:border-slate-700"
                     }`}
                   >
                     <div className="h-24 rounded-xl border border-slate-200 bg-white p-3 flex flex-col justify-between">
@@ -1835,11 +1909,11 @@ export function SettingsModal({
                     onClick={() => onUpdateSettings({ theme: "dark" })}
                     className={`p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-3 ${
                       settings.theme === "dark"
-                        ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/25 bg-slate-50/70 dark:bg-[#11192e]"
-                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        ? "border-[#C96A3D] ring-2 ring-[#C96A3D]/25 bg-slate-50/70 dark:bg-[#262624]"
+                        : "border-slate-200 dark:border-[#3A3835] hover:border-slate-300 dark:hover:border-slate-700"
                     }`}
                   >
-                    <div className="h-24 rounded-xl border border-slate-800 bg-[#0c1222] p-3 flex flex-col justify-between">
+                    <div className="h-24 rounded-xl border border-slate-800 bg-[#1E1D1B] p-3 flex flex-col justify-between">
                       <div className="flex items-center gap-2">
                         <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
                         <span className="h-2 w-20 rounded bg-slate-700" />
@@ -1866,11 +1940,11 @@ export function SettingsModal({
             {/* ==================== PERSONALIZATION ==================== */}
             {activeSection === "personalization" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Personalization
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Help Imbris understand your background, goals, and preferred tone.
                   </p>
                 </header>
@@ -1880,7 +1954,7 @@ export function SettingsModal({
                     <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                       Enable personalization memory
                     </div>
-                    <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                    <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                       Apply your custom context notes automatically in new conversations.
                     </div>
                   </div>
@@ -1921,7 +1995,7 @@ export function SettingsModal({
                     onChange={(e) => setPersonalization(e.target.value)}
                     rows={5}
                     placeholder="Tell Imbris who you are (e.g., 'I am studying computer science and prefer concise examples') or specify response formatting preferences."
-                    className="w-full p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] leading-relaxed"
+                    className="w-full p-3.5 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] leading-relaxed"
                   />
                 </div>
 
@@ -1947,16 +2021,16 @@ export function SettingsModal({
             {/* ==================== ARCHIVED CHATS ==================== */}
             {activeSection === "archived" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4 flex flex-wrap items-baseline justify-between gap-2">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4 flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                       Archived chats
                     </h2>
-                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                       View, open, restore, or delete archived conversations directly.
                     </p>
                   </div>
-                  <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                     {archivedSessions.length} archived
                   </span>
                 </header>
@@ -1969,7 +2043,7 @@ export function SettingsModal({
                       value={archiveSearch}
                       onChange={(e) => setArchiveSearch(e.target.value)}
                       placeholder="Search archived chats..."
-                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
                     />
                     {archiveSearch && (
                       <button
@@ -1984,29 +2058,29 @@ export function SettingsModal({
                 )}
 
                 {filteredArchived.length === 0 ? (
-                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-[#3A3835] space-y-2">
                     <Archive className="w-7 h-7 text-slate-400 mx-auto" />
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                       {archiveSearch ? "No matching archived chats" : "No archived conversations"}
                     </h3>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] max-w-sm mx-auto">
                       {archiveSearch
                         ? "Try a different keyword or clear the filter."
                         : "Conversations you archive from the sidebar menu will appear here."}
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-[#3A3835] rounded-2xl overflow-hidden bg-white dark:bg-[#262624]">
                     {filteredArchived.map((session) => (
                       <div
                         key={session.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#302F2C]/30 transition-colors"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate">
                             {session.title}
                           </div>
-                          <div className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-2 tabular-nums">
+                          <div className="text-[12px] text-slate-500 dark:text-[#A8A49B] flex items-center gap-2 tabular-nums">
                             <span className="capitalize">{session.mode}</span>
                             <span aria-hidden="true">·</span>
                             <span>{session.messages.length} messages</span>
@@ -2023,7 +2097,7 @@ export function SettingsModal({
                                 onSelectSession(session.id);
                                 onClose();
                               }}
-                              className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                              className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer whitespace-nowrap"
                             >
                               Open
                             </button>
@@ -2059,18 +2133,18 @@ export function SettingsModal({
             {/* ==================== RECENTLY DELETED ==================== */}
             {activeSection === "recently-deleted" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4 flex flex-wrap items-start justify-between gap-3">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                       Recently deleted
                     </h2>
-                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                       Deleted chats stay recoverable for 30 days before permanent removal.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                       {deletedSessions.length} deleted
                     </span>
                     {deletedSessions.length > 0 && onEmptyRecycleBin && (
@@ -2099,7 +2173,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => setConfirmEmptyBin(false)}
-                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -2117,7 +2191,7 @@ export function SettingsModal({
                       value={deletedSearch}
                       onChange={(e) => setDeletedSearch(e.target.value)}
                       placeholder="Search deleted chats..."
-                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
                     />
                     {deletedSearch && (
                       <button
@@ -2132,19 +2206,19 @@ export function SettingsModal({
                 )}
 
                 {filteredDeleted.length === 0 ? (
-                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-[#3A3835] space-y-2">
                     <Trash2 className="w-7 h-7 text-slate-400 mx-auto" />
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                       {deletedSearch ? "No matching deleted chats" : "Recycle bin is empty"}
                     </h3>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] max-w-sm mx-auto">
                       {deletedSearch
                         ? "Try a different keyword or clear the filter."
                         : "Conversations you delete will appear here for 30 days."}
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-[#3A3835] rounded-2xl overflow-hidden bg-white dark:bg-[#262624]">
                     {filteredDeleted.map((session) => {
                       const remainingDays = getRemainingRetentionDays(
                         session.deletedAt,
@@ -2154,13 +2228,13 @@ export function SettingsModal({
                       return (
                         <div
                           key={session.id}
-                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#302F2C]/30 transition-colors"
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate">
                               {session.title}
                             </div>
-                            <div className="text-[12px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 tabular-nums">
+                            <div className="text-[12px] text-slate-500 dark:text-[#A8A49B] flex flex-wrap items-center gap-2 tabular-nums">
                               <span>
                                 {remainingDays} {remainingDays === 1 ? "day" : "days"} left
                               </span>
@@ -2213,7 +2287,7 @@ export function SettingsModal({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteForeverId(null)}
-                                    className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                                    className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
                                   >
                                     Cancel
                                   </button>
@@ -2232,18 +2306,18 @@ export function SettingsModal({
             {/* ==================== SEARCH HISTORY ==================== */}
             {activeSection === "search-history" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4 flex flex-wrap items-start justify-between gap-3">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                       Search history
                     </h2>
-                    <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                       Re-run past searches in chat, filter your sidebar list, or remove saved queries.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                       {searchHistory.length} saved
                     </span>
                     {searchHistory.length > 0 && (
@@ -2271,7 +2345,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => setConfirmClearHistory(false)}
-                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
+                            className="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] text-slate-600 dark:text-slate-300 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -2289,7 +2363,7 @@ export function SettingsModal({
                       value={historySearch}
                       onChange={(e) => setHistorySearch(e.target.value)}
                       placeholder="Filter saved queries..."
-                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full h-10 pl-10 pr-16 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D]"
                     />
                     {historySearch && (
                       <button
@@ -2304,29 +2378,29 @@ export function SettingsModal({
                 )}
 
                 {filteredSearchHistory.length === 0 ? (
-                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="py-12 px-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-[#3A3835] space-y-2">
                     <History className="w-7 h-7 text-slate-400 mx-auto" />
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                       {historySearch ? "No matching search queries" : "No search history yet"}
                     </h3>
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] max-w-sm mx-auto">
                       {historySearch
                         ? "Try a different keyword or clear the filter."
                         : "Queries you enter in the sidebar chat search bar will appear here."}
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-[#3A3835] rounded-2xl overflow-hidden bg-white dark:bg-[#262624]">
                     {filteredSearchHistory.map((item) => (
                       <div
                         key={item.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#302F2C]/30 transition-colors"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate">
                             {item.query}
                           </div>
-                          <div className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-2 tabular-nums">
+                          <div className="text-[12px] text-slate-500 dark:text-[#A8A49B] flex items-center gap-2 tabular-nums">
                             <span>{formatRelativeTime(item.timestamp)}</span>
                             {(item.count || 1) > 1 && (
                               <>
@@ -2353,7 +2427,7 @@ export function SettingsModal({
                             <button
                               type="button"
                               onClick={() => onFilterChatsFromSearch(item.query)}
-                              className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer whitespace-nowrap"
                               title="Filter sidebar chats with this query"
                             >
                               <Search className="w-3.5 h-3.5" />
@@ -2385,17 +2459,17 @@ export function SettingsModal({
             {/* ==================== IMBRIS STORAGE ==================== */}
             {activeSection === "storage" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Imbris storage
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Review local browser storage used by your chats, cache, and attachments.
                   </p>
                 </header>
 
                 {/* Storage Footprint Summary */}
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#11192e] space-y-4">
+                <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#262624] space-y-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[13.5px] font-medium text-slate-700 dark:text-slate-200">
                       Local Imbris storage used
@@ -2406,7 +2480,7 @@ export function SettingsModal({
                   </div>
                   <div className="divide-y divide-slate-200/70 dark:divide-slate-800 text-[12.5px]">
                     <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-500 dark:text-[#A8A49B]">
                         Conversations & deleted cache
                       </span>
                       <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
@@ -2414,13 +2488,13 @@ export function SettingsModal({
                       </span>
                     </div>
                     <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Search history</span>
+                      <span className="text-slate-500 dark:text-[#A8A49B]">Search history</span>
                       <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
                         {formatBytes(storageBreakdown.searchBytes)}
                       </span>
                     </div>
                     <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-500 dark:text-[#A8A49B]">
                         Preferences & profile
                       </span>
                       <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
@@ -2428,7 +2502,7 @@ export function SettingsModal({
                       </span>
                     </div>
                     <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-slate-500 dark:text-slate-400">Other app state</span>
+                      <span className="text-slate-500 dark:text-[#A8A49B]">Other app state</span>
                       <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
                         {formatBytes(storageBreakdown.otherBytes)}
                       </span>
@@ -2443,14 +2517,14 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Clear search history
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Remove saved sidebar search queries from local storage.
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleClearSearchHistory}
-                      className="py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                      className="py-2 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Clear search cache
                     </button>
@@ -2462,7 +2536,7 @@ export function SettingsModal({
                         <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                           Recycle bin cache ({deletedSessions.length})
                         </div>
-                        <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                           Permanently remove all soft-deleted conversations.
                         </div>
                       </div>
@@ -2493,7 +2567,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => setConfirmEmptyBin(false)}
-                            className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
+                            className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -2511,22 +2585,22 @@ export function SettingsModal({
                 )}
 
                 {/* Chat Attachments */}
-                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="pt-4 border-t border-slate-200/80 dark:border-[#3A3835] space-y-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white">
                       Chat attachments
                     </h3>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[12px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                       {attachmentsList.length} file{attachmentsList.length === 1 ? "" : "s"}
                     </span>
                   </div>
 
                   {attachmentsList.length === 0 ? (
-                    <p className="text-[12.5px] text-slate-500 dark:text-slate-400 py-4">
+                    <p className="text-[12.5px] text-slate-500 dark:text-[#A8A49B] py-4">
                       No uploaded images or documents found in your loaded conversations.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#11192e]">
+                    <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border border-slate-200/80 dark:border-[#3A3835] rounded-2xl overflow-hidden bg-white dark:bg-[#262624]">
                       {attachmentsList.map((att) => (
                         <div
                           key={att.id}
@@ -2536,7 +2610,7 @@ export function SettingsModal({
                             <div className="text-[13px] font-medium text-slate-900 dark:text-white truncate">
                               {att.name}
                             </div>
-                            <div className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                            <div className="text-[11.5px] text-slate-500 dark:text-[#A8A49B] truncate tabular-nums">
                               {att.type.toUpperCase()} · {att.size} · {att.sessionTitle}
                             </div>
                           </div>
@@ -2547,7 +2621,7 @@ export function SettingsModal({
                                 onSelectSession(att.sessionId);
                                 onClose();
                               }}
-                              className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                              className="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer shrink-0"
                             >
                               Open chat
                             </button>
@@ -2563,11 +2637,11 @@ export function SettingsModal({
             {/* ==================== DATA CONTROLS ==================== */}
             {activeSection === "data-controls" && (
               <section className="space-y-6">
-                <header className="border-b border-slate-200/80 dark:border-slate-800 pb-4">
+                <header className="border-b border-slate-200/80 dark:border-[#3A3835] pb-4">
                   <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
                     Data controls
                   </h2>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-[13px] text-slate-500 dark:text-[#A8A49B] mt-1">
                     Manage conversation history recording, JSON exports, and local deletion.
                   </p>
                 </header>
@@ -2579,7 +2653,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Record thread history
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Save conversations in your sidebar history so you can resume them later.
                       </div>
                     </div>
@@ -2612,7 +2686,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
                         Export data
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Download all active and archived conversations as a JSON file.
                       </div>
                       {exportMsg && (
@@ -2624,7 +2698,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={handleExportConversations}
-                      className="inline-flex items-center gap-1.5 py-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 py-2 px-4 rounded-xl border border-slate-200 dark:border-[#4A4742] text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] cursor-pointer transition-colors whitespace-nowrap shrink-0"
                     >
                       <Download className="w-4 h-4" />
                       <span>Export JSON</span>
@@ -2637,7 +2711,7 @@ export function SettingsModal({
                       <div className="text-[13.5px] font-medium text-rose-600 dark:text-rose-400">
                         Purge local history
                       </div>
-                      <div className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                         Permanently clear your active conversation list in this session.
                       </div>
                     </div>
@@ -2665,7 +2739,7 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() => setConfirmPurgeAll(false)}
-                          className="py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[12.5px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
+                          className="py-2 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] text-[12.5px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
                         >
                           Cancel
                         </button>

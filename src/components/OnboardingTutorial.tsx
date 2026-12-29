@@ -121,7 +121,7 @@ export function OnboardingTutorial({
         "ring-4",
         "ring-[#C96A3D]/90",
         "ring-offset-4",
-        "dark:ring-offset-[#0c1222]",
+        "dark:ring-offset-[#1E1D1B]",
         "animate-pulse",
         "relative",
         "z-[60]"
@@ -140,7 +140,7 @@ export function OnboardingTutorial({
           "ring-4",
           "ring-[#C96A3D]/90",
           "ring-offset-4",
-          "dark:ring-offset-[#0c1222]",
+          "dark:ring-offset-[#1E1D1B]",
           "animate-pulse",
           "relative",
           "z-[60]"
@@ -174,7 +174,7 @@ export function OnboardingTutorial({
         "ring-4",
         "ring-[#C96A3D]/90",
         "ring-offset-4",
-        "dark:ring-offset-[#0c1222]",
+        "dark:ring-offset-[#1E1D1B]",
         "animate-pulse",
         "relative",
         "z-[60]"
@@ -201,7 +201,7 @@ export function OnboardingTutorial({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -10 }}
             transition={{ duration: 0.25 }}
-            className={`pointer-events-auto w-full max-w-md bg-white dark:bg-[#0c1222] border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl p-6 md:p-8 relative overflow-hidden ${
+            className={`pointer-events-auto w-full max-w-md bg-white dark:bg-[#1E1D1B] border border-slate-100 dark:border-[#3A3835] rounded-3xl shadow-2xl p-6 md:p-8 relative overflow-hidden ${
               currentStepData.align === "center" ? "" : "md:absolute md:bottom-28 md:right-10"
             }`}
           >
@@ -211,7 +211,7 @@ export function OnboardingTutorial({
             {/* Skip / Close Button */}
             <button
               onClick={handleComplete}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
               title="Skip Tutorial"
             >
               <X className="w-4 h-4" />
@@ -219,7 +219,7 @@ export function OnboardingTutorial({
 
             {/* Step header icon and title */}
             <div className="flex items-start gap-4 mb-4">
-              <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800/80 shrink-0">
+              <div className="p-3 bg-slate-50 dark:bg-[#262624] rounded-2xl border border-slate-100 dark:border-[#3A3835]/80 shrink-0">
                 {currentStepData.icon}
               </div>
               <div className="text-left flex-1 min-w-0">
@@ -229,7 +229,7 @@ export function OnboardingTutorial({
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight font-sans mt-0.5">
                   {currentStepData.title}
                 </h3>
-                <p className="text-xs text-slate-450 dark:text-slate-400 font-semibold mt-0.5 leading-tight italic truncate">
+                <p className="text-xs text-slate-450 dark:text-[#A8A49B] font-semibold mt-0.5 leading-tight italic truncate">
                   {currentStepData.subtitle}
                 </p>
               </div>
@@ -243,7 +243,7 @@ export function OnboardingTutorial({
             </div>
 
             {/* Actions / Footer controls */}
-            <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800/60 pt-4">
+            <div className="flex items-center justify-between border-t border-slate-100 dark:border-[#3A3835]/60 pt-4">
               {/* Skip tour text key */}
               <button
                 onClick={handleComplete}
@@ -256,7 +256,7 @@ export function OnboardingTutorial({
                 {currentStep > 0 && (
                   <button
                     onClick={handleBack}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white rounded-xl text-xs font-bold transition-all"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-transparent text-slate-500 hover:text-slate-800 dark:text-[#A8A49B] dark:hover:text-white rounded-xl text-xs font-bold transition-all"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     Back
@@ -283,7 +283,7 @@ export function OnboardingTutorial({
             </div>
 
             {/* Footer progress pills indicator bar */}
-            <div className="flex gap-1 bg-slate-50 dark:bg-slate-900/40 p-1 rounded-full items-center justify-center mt-5">
+            <div className="flex gap-1 bg-slate-50 dark:bg-[#262624]/40 p-1 rounded-full items-center justify-center mt-5">
               {steps.map((_, idx) => (
                 <div
                   key={idx}

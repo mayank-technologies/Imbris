@@ -18,8 +18,10 @@ import {
 import {
   isAnthropicFeatureEnabled,
   isCrossProviderFallbackAllowed,
+  isGeminiPaidModelsEnabled,
   parseProviderPreference,
 } from "./providerConfig.js";
+import { getDiscoveredBackupModelsSnapshot } from "./providers/backupDiscovery.js";
 import { providerRegistry } from "./providerRegistry.js";
 import type {
   AIProviderName,
@@ -48,6 +50,12 @@ export interface RoutingDecision {
   reason: string;
 }
 
+const ANALYTICAL_INTENT_PATTERN =
+  /\b(why|how does|prove|proof|algorithm|complexity|big[- ]?o|architect|architecture|system design|trade[- ]?off|compare|versus|vs\.?|debug|stack trace|root cause|optimize|refactor|edge case|security|audit|critique|review|evaluate|should i|pros and cons|pros\/cons|analyze|analyse|analysis|deep dive|strategy|roadmap|prd|spec|memo|sql|migration|concurrency|race condition|deadlock|memory leak|bug|fix|kyun|kaise|samjhao|fayda|nuksan|kya better|kaunsa|difference|write|draft|essay|article|report|guide|build|design|create)\b/i;
+
+const TRIVIAL_GREETING_PATTERN =
+  /^(hi|hii+|hello|hey|yo|sup|namaste|salam|good\s+(morning|afternoon|evening|night)|gm|gn|thanks|thank\s*you|thx|ty|ok|okay|k|cool|nice|great|bye|goodbye|shukriya|dhanyawad|haan|ha|nahi|no|yes)[\s!.?]*$/i;
+
 function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard" | "complex" {
   const mode = (params.mode || "general").toLowerCase();
   const engine = (params.engineId || "core").toLowerCase();
@@ -59,6 +67,8 @@ function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard
     mode === "research" ||
     mode === "factcheck" ||
     mode === "agent" ||
+    mode === "pdf" ||
+    mode === "builder" ||
     engine === "reasoning" ||
     params.thinkingDepth === "high"
   ) {
@@ -72,13 +82,23 @@ function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard
     c.parts?.some((p) => Boolean(p.inlineData))
   );
 
+  if (hasAttachments || params.hasUrls || /```[\s\S]*```/.test(promptText)) {
+    return "complex";
+  }
+
+  if (promptText.length > 0 && promptText.length <= 45 && TRIVIAL_GREETING_PATTERN.test(promptText)) {
+    return "simple";
+  }
+
+  if (ANALYTICAL_INTENT_PATTERN.test(promptText) || promptText.length >= 160) {
+    return "complex";
+  }
+
   if (
-    !hasAttachments &&
     mode === "general" &&
     promptText.length > 0 &&
-    promptText.length <= 90 &&
-    !params.useSearch &&
-    !params.hasUrls
+    promptText.length <= 60 &&
+    !params.useSearch
   ) {
     return "simple";
   }
@@ -127,6 +147,17 @@ function chooseModelForProvider(
       };
     }
 
+    if (
+      complexity === "complex" &&
+      isGeminiPaidModelsEnabled() &&
+      !providerRegistry.isModelInCooldown(ACTIVE_GEMINI_MODELS.paidFrontier)
+    ) {
+      return {
+        primary: ACTIVE_GEMINI_MODELS.paidFrontier,
+        secondary: ACTIVE_GEMINI_MODELS.primaryChat,
+      };
+    }
+
     return {
       primary: ACTIVE_GEMINI_MODELS.primaryChat,
       secondary: ACTIVE_GEMINI_MODELS.fallbackChat,
@@ -134,22 +165,24 @@ function chooseModelForProvider(
   }
 
   if (provider === "groq") {
+    const discovered = getDiscoveredBackupModelsSnapshot();
     if (params.taskType === "title" || complexity === "simple") {
       return {
-        primary: FREE_BACKUP_MODELS.groqFast,
-        secondary: FREE_BACKUP_MODELS.groqChat,
+        primary: discovered.groqFast[0] || FREE_BACKUP_MODELS.groqFast,
+        secondary: discovered.groqChat[0] || FREE_BACKUP_MODELS.groqChat,
       };
     }
     return {
-      primary: FREE_BACKUP_MODELS.groqChat,
-      secondary: FREE_BACKUP_MODELS.groqFast,
+      primary: discovered.groqChat[0] || FREE_BACKUP_MODELS.groqChat,
+      secondary: discovered.groqFast[0] || FREE_BACKUP_MODELS.groqFast,
     };
   }
 
   if (provider === "openrouter") {
+    const discovered = getDiscoveredBackupModelsSnapshot();
     return {
-      primary: FREE_BACKUP_MODELS.openrouterFree,
-      secondary: null,
+      primary: discovered.openrouterFree[0] || FREE_BACKUP_MODELS.openrouterFree,
+      secondary: discovered.openrouterFree[1] || null,
     };
   }
 
@@ -161,7 +194,13 @@ function chooseModelForProvider(
     };
   }
 
-  if (complexity === "complex" && (params.engineId === "reasoning" || params.thinkingDepth === "high")) {
+  if (
+    complexity === "complex" &&
+    (params.engineId === "reasoning" ||
+      params.thinkingDepth === "high" ||
+      params.mode === "agent" ||
+      params.mode === "builder")
+  ) {
     return {
       primary: CLAUDE_MODEL_CATALOG.deepReasoning,
       secondary: CLAUDE_MODEL_CATALOG.primaryChat,
@@ -207,15 +246,21 @@ function buildCapabilityFilteredCandidates(
   for (const c of candidates) {
     const key = `${c.provider}:${c.model}`;
     if (seen.has(key)) continue;
-    const entry = getModelEntry(c.model);
-    if (!entry || !entry.enabled) continue;
     if (!providerRegistry.isProviderUsable(c.provider)) continue;
+    const entry = getModelEntry(c.model);
+    const isDynamicBackup =
+      c.tier === "fallback" && (c.provider === "groq" || c.provider === "openrouter");
+    if (!entry && !isDynamicBackup) continue;
+    if (entry && !entry.enabled) continue;
 
     const effectiveReq =
       c.tier === "fallback" && primaryProvider && c.provider !== primaryProvider
         ? fallbackRequired
         : required;
-    if (!supportsRequiredCapabilities(entry, effectiveReq)) continue;
+    if (entry && !supportsRequiredCapabilities(entry, effectiveReq)) continue;
+    if (!entry && (effectiveReq.pdfInput || (c.provider === "groq" && effectiveReq.imageInput))) {
+      continue;
+    }
     seen.add(key);
     valid.push(c);
   }
@@ -387,10 +432,13 @@ export function decideModelRoute(params: UnifiedGenerateParams): RoutingDecision
     } else if (
       anthropicUsable &&
       providerRegistry.getProviderStatus("anthropic").status === "available" &&
-      (complexity === "complex" || params.mode === "writing")
+      complexity !== "simple"
     ) {
       primaryProvider = "anthropic";
-      reason = "smart_router_claude_reasoning_writing";
+      reason =
+        complexity === "complex"
+          ? "smart_router_claude_deep_analysis"
+          : "smart_router_claude_reasoning_writing";
     } else {
       primaryProvider = "gemini";
       reason = "smart_router_gemini_primary";

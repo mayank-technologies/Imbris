@@ -59,7 +59,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
   if (quizFinished) {
     const passed = score >= quiz.questions.length / 2;
     return (
-      <div className="border border-slate-100 dark:border-slate-800 rounded-3xl p-8 bg-slate-50/20 dark:bg-[#12192c]/40 text-center space-y-6 max-w-xl mx-auto my-6" id="nexa-quiz-results-card">
+      <div className="border border-slate-100 dark:border-[#3A3835] rounded-3xl p-8 bg-slate-50/20 dark:bg-[#12192c]/40 text-center space-y-6 max-w-xl mx-auto my-6" id="nexa-quiz-results-card">
         <div className="mx-auto p-4 bg-[#C96A3D]/10 rounded-full w-16 h-16 flex items-center justify-center text-[#C96A3D]">
           <Award className="w-8 h-8" />
         </div>
@@ -75,7 +75,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
           </p>
         </div>
 
-        <div className="p-6 bg-white dark:bg-[#151f38] border border-slate-150 dark:border-slate-800 rounded-2xl max-w-xs mx-auto shadow-2xs">
+        <div className="p-6 bg-white dark:bg-[#151f38] border border-slate-150 dark:border-[#3A3835] rounded-2xl max-w-xs mx-auto shadow-2xs">
           <div className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-1">
             SCORE VALUE
           </div>
@@ -90,7 +90,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
         <div className="flex gap-3 justify-center">
           <button
             onClick={handleReset}
-            className="flex items-center gap-1.5 border border-slate-205 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold px-4 py-2.5 text-xs rounded-xl transition-all"
+            className="flex items-center gap-1.5 border border-slate-205 dark:border-[#3A3835] hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-600 dark:text-slate-300 font-bold px-4 py-2.5 text-xs rounded-xl transition-all"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Restart Quiz
@@ -102,11 +102,11 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
 
   return (
     <div
-      className="border border-[#14213D]/10 dark:border-slate-800 rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 max-w-2xl mx-auto"
+      className="border border-[#14213D]/10 dark:border-[#3A3835] rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 max-w-2xl mx-auto"
       id="nexa-quiz-active-card"
     >
       {/* Quiz Header Info */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-4">
+      <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#3A3835]/80 pb-4">
         <div className="flex items-center gap-2">
           <Brain className="w-5 h-5 text-[#C96A3D]" />
           <div>
@@ -135,7 +135,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
             const isSelected = selectedIdx === idx;
             const isCorrect = idx === currentQuestion.correctOptionIndex;
             
-            let btnClass = "border-slate-100 dark:border-slate-800 bg-white dark:bg-[#151f38] text-slate-700 dark:text-slate-200";
+            let btnClass = "border-slate-100 dark:border-[#3A3835] bg-white dark:bg-[#151f38] text-slate-700 dark:text-slate-200";
             if (isSelected && !submitted) {
               btnClass = "border-[#C96A3D] bg-[#C96A3D]/5 text-[#C96A3D]";
             } else if (submitted) {
@@ -198,7 +198,7 @@ export function QuizGeneratorCenter({ quiz, onRestart, onCompleteQuiz }: QuizGen
 
       {/* Explanation drawer when answered */}
       {submitted && (
-        <div className="p-4 bg-slate-50/60 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800/80 rounded-2xl space-y-1 animate-fadeIn text-xs leading-relaxed font-normal">
+        <div className="p-4 bg-slate-50/60 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835]/80 rounded-2xl space-y-1 animate-fadeIn text-xs leading-relaxed font-normal">
           <h6 className="font-bold text-slate-400 uppercase tracking-widest text-[10px] flex items-center gap-1">
             <HelpCircle className="w-3.5 h-3.5" /> Core Explanation
           </h6>

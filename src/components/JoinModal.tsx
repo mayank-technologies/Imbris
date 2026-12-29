@@ -96,7 +96,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-md bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-7 overflow-hidden text-slate-800 dark:text-slate-100">
+      <div className="relative w-full max-w-md bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-3xl shadow-2xl p-6 sm:p-7 overflow-hidden text-slate-800 dark:text-slate-100">
         
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
@@ -112,7 +112,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Close join dialog"
-            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#302F2C] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -137,7 +137,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
               value={shareInput}
               onChange={(e) => setShareInput(e.target.value)}
               placeholder="e.g. NXA-4K7P-9Q or CHAT-8M2X"
-              className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-white outline-none focus:border-[#C96A3D] dark:focus:border-[#C96A3D] font-mono tracking-wide placeholder:font-sans"
+              className="w-full bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835] rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-white outline-none focus:border-[#C96A3D] dark:focus:border-[#C96A3D] font-mono tracking-wide placeholder:font-sans"
             />
           </div>
 
@@ -153,7 +153,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-slate-550 dark:text-slate-300 text-xs font-black uppercase tracking-wider rounded-xl cursor-pointer"
+              className="px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-[#302F2C]/50 border border-slate-100 dark:border-[#3A3835] text-slate-550 dark:text-slate-300 text-xs font-black uppercase tracking-wider rounded-xl cursor-pointer"
             >
               Cancel
             </button>

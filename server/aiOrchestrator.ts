@@ -12,6 +12,7 @@ import {
   getModelEntry,
 } from "./modelRegistry.js";
 import { decideModelRoute, RouteCandidate } from "./modelRouter.js";
+import { refreshBackupModelsInBackground } from "./providers/backupDiscovery.js";
 import { providerRegistry } from "./providerRegistry.js";
 import {
   classifyErrorCategory,
@@ -234,6 +235,7 @@ async function invokeCandidateWithRetry(
 export async function orchestrateGenerate(
   params: UnifiedGenerateParams
 ): Promise<UnifiedGenerateResult> {
+  refreshBackupModelsInBackground();
   const route = decideModelRoute(params);
   if (!route.ok || !route.primary) {
     throw new OrchestrationError(route.error || "Unable to route AI request.", {
@@ -327,6 +329,7 @@ export async function orchestrateStream(
     onDelta: (chunkText: string) => void;
   }
 ): Promise<UnifiedGenerateResult> {
+  refreshBackupModelsInBackground();
   const route = decideModelRoute(params);
   if (!route.ok || !route.primary) {
     throw new OrchestrationError(route.error || "Unable to route streaming request.", {

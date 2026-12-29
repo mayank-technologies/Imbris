@@ -123,6 +123,58 @@ export interface Message {
   routingTierUsed?: "fast" | "balanced" | "deep";
   writingStyleUsed?: string;
   agentRun?: AgentRun;
+  pdfDocument?: PdfDocument;
+}
+
+export type PdfDocumentLayout = "executive" | "study";
+export type PdfDocumentAccent = "terracotta" | "navy" | "forest" | "mono";
+
+export interface PdfDocumentMetric {
+  label: string;
+  value: string;
+  note?: string;
+}
+
+export interface PdfDocumentTable {
+  headers: string[];
+  rows: string[][];
+}
+
+export interface PdfDocumentSection {
+  heading: string;
+  kicker?: string;
+  paragraphs?: string[];
+  bullets?: string[];
+  callout?: {
+    label?: string;
+    text: string;
+  };
+  code?: {
+    language?: string;
+    content: string;
+  };
+  table?: PdfDocumentTable;
+  checklist?: string[];
+}
+
+export interface PdfDocumentSource {
+  title: string;
+  url: string;
+}
+
+export interface PdfDocument {
+  id: string;
+  title: string;
+  subtitle?: string;
+  layout: PdfDocumentLayout;
+  accent: PdfDocumentAccent;
+  author?: string;
+  dateLabel?: string;
+  summary?: string;
+  metrics?: PdfDocumentMetric[];
+  sections: PdfDocumentSection[];
+  sources?: PdfDocumentSource[];
+  footerNote?: string;
 }
 
 export type AgentStepKind = "plan" | "research" | "analyze" | "build" | "verify" | "repair";
@@ -790,7 +842,7 @@ export interface ChatSession {
   messages: Message[];
   isPinned: boolean;
   pinOrder?: number | null;
-  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent";
+  mode: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent" | "pdf";
   spaceId?: string;
   forkedFromSessionId?: string;
   forkedFromTitle?: string;
@@ -856,7 +908,7 @@ export interface AppSettings {
   turboMode?: boolean;
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;
-  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent";
+  defaultAiMode?: "general" | "research" | "study" | "factcheck" | "writing" | "quiz" | "video" | "image" | "coach" | "reels" | "builder" | "agent" | "pdf";
   voiceSetting?: string;
   voiceAutoSend?: boolean;
   voiceAutoPlay?: boolean;
@@ -864,6 +916,8 @@ export interface AppSettings {
   voiceLanguage?: string;
   renderingSpeed?: "slow" | "normal" | "fast" | "turbo" | "instant";
   showFollowUps?: boolean;
+  backgroundAlerts?: boolean;
+  autoMemoryEnabled?: boolean;
 }
 
 export interface AdminMetrics {
@@ -918,7 +972,12 @@ export type CanvasLanguage =
   | "mermaid"
   | "javascript"
   | "css"
-  | "markdown";
+  | "markdown"
+  | "sheet"
+  | "slides"
+  | "doc"
+  | "whiteboard"
+  | "notebook";
 
 export interface CanvasArtifact {
   id: string;
@@ -932,9 +991,10 @@ export interface CanvasArtifact {
   originalCode: string;
   code: string;
   createdAt: string;
+  serverWorkspaceId?: string;
 }
 
-export type MemoryCategory = "profile" | "stack" | "preference" | "rule";
+export type MemoryCategory = "profile" | "stack" | "preference" | "goals" | "rule";
 
 export interface UserMemoryItem {
   id: string;
@@ -943,7 +1003,191 @@ export interface UserMemoryItem {
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
-  source?: "manual" | "chat";
+  source?: "manual" | "chat" | "auto" | "merged";
+  status?: "active" | "pending_review";
+  confidence?: number;
+  previousContent?: string;
+  reason?: string;
+}
+
+// ---------------------------------------------------------------------------
+// WORKSPACES: Sheets, Slides, Docs, Whiteboard, Notebook
+// ---------------------------------------------------------------------------
+
+export interface SheetTab {
+  name: string;
+  rows: string[][];
+}
+
+export interface SheetWorkbookData {
+  title?: string;
+  activeSheetIndex: number;
+  sheets: SheetTab[];
+}
+
+export interface SlideItem {
+  id: string;
+  layout: "title" | "content" | "two-column" | "quote";
+  title: string;
+  subtitle?: string;
+  bullets: string[];
+  notes: string;
+}
+
+export interface SlideDeckData {
+  deckTitle: string;
+  theme: "paper" | "charcoal" | "slate" | "sand";
+  slides: SlideItem[];
+}
+
+export interface DocEditorData {
+  title: string;
+  html: string;
+  markdown: string;
+}
+
+export interface WhiteboardNode {
+  id: string;
+  type: "sticky" | "rect" | "diamond" | "text";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  color: string;
+}
+
+export interface WhiteboardEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+}
+
+export interface WhiteboardPath {
+  id: string;
+  color: string;
+  width: number;
+  points: Array<{ x: number; y: number }>;
+}
+
+export interface WhiteboardData {
+  title: string;
+  nodes: WhiteboardNode[];
+  edges: WhiteboardEdge[];
+  paths: WhiteboardPath[];
+}
+
+export interface NotebookOutput {
+  type: "text" | "error" | "html";
+  content: string;
+}
+
+export interface NotebookCell {
+  id: string;
+  type: "markdown" | "code";
+  language: string;
+  source: string;
+  outputs: NotebookOutput[];
+}
+
+export interface NotebookData {
+  notebookTitle: string;
+  kernel: string;
+  cells: NotebookCell[];
+}
+
+export type WorkspaceCanvasKind = "sheet" | "slides" | "doc" | "whiteboard" | "notebook";
+
+export interface SavedWorkspaceItem {
+  id: string;
+  sessionId?: string;
+  kind: WorkspaceCanvasKind;
+  title: string;
+  payload: Record<string, any>;
+  spaceId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// AUTOMATION: Scheduled Tasks, Cowork Jobs & Semantic RAG
+// ---------------------------------------------------------------------------
+
+export interface ScheduledTaskRun {
+  id: string;
+  jobId: string;
+  startedAt: string;
+  finishedAt?: string;
+  status: "running" | "completed" | "failed";
+  summary: string;
+  error?: string;
+}
+
+export interface ScheduledTaskItem {
+  id: string;
+  title: string;
+  prompt: string;
+  cadence: "once" | "interval" | "daily" | "weekly";
+  intervalHours?: number;
+  dailyTime?: string;
+  weeklyDay?: number;
+  useWebSearch: boolean;
+  spaceId?: string | null;
+  outputTarget: "report" | "doc" | "sheet" | "slides";
+  status: "active" | "paused";
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  runHistory: ScheduledTaskRun[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoworkJobStep {
+  label: string;
+  state: "pending" | "active" | "done" | "error";
+  detail?: string;
+}
+
+export interface CoworkJobItem {
+  id: string;
+  title: string;
+  prompt: string;
+  outputTarget: "report" | "doc" | "sheet" | "slides";
+  useWebSearch: boolean;
+  spaceId?: string | null;
+  sourceTaskId?: string | null;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  steps: CoworkJobStep[];
+  resultMarkdown: string;
+  sources: Array<{ title: string; uri: string; siteName?: string }>;
+  error?: string;
+  isRead: boolean;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+}
+
+export interface RagDocumentItem {
+  id: string;
+  spaceId: string | null;
+  title: string;
+  fileType: string;
+  sizeBytes: number;
+  chunkCount: number;
+  pageOrUnitCount: number;
+  status: "indexed" | "error";
+  createdAt: string;
+}
+
+export interface RagSearchMatchItem {
+  chunkId: string;
+  docId: string;
+  docTitle: string;
+  citationLabel: string;
+  snippet: string;
+  score: number;
+  matchType: "hybrid" | "semantic" | "lexical";
 }
 
 export interface SmartToolbarPrefs {
@@ -1074,3 +1318,118 @@ export interface ReelProject {
   updatedAt: string;
   sessionId?: string;
 }
+
+export type PersonaTone =
+  | "balanced"
+  | "tutor"
+  | "concise"
+  | "strict"
+  | "friendly"
+  | "executive";
+
+export type PersonaReasoningDefault = "auto" | "fast" | "balanced" | "deep";
+
+export type PersonaAccent = "terracotta" | "navy" | "forest" | "amber" | "slate";
+
+export interface CustomPersonaItem {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  tone: PersonaTone;
+  languageHint: "auto" | "en-IN" | "hi-IN" | "en-US";
+  defaultReasoning: PersonaReasoningDefault;
+  attachedDocIds: string[];
+  starterPrompts: string[];
+  accent: PersonaAccent;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CouncilDebaterRef {
+  id: string;
+  name: string;
+  tone: PersonaTone;
+  accent: PersonaAccent;
+  roleSummary: string;
+  source: "custom" | "builtin";
+}
+
+export interface CouncilTurn {
+  debaterId: string;
+  speaker: string;
+  stance: string;
+  points: string[];
+  target?: string;
+}
+
+export interface CouncilTradeOffRow {
+  criterion: string;
+  scores: Record<string, string>;
+}
+
+export interface CouncilVerdict {
+  headline: string;
+  recommendation: string;
+  why: string[];
+  biggestRisk: string;
+  nextStep: string;
+  tradeOffs: CouncilTradeOffRow[];
+}
+
+export interface CouncilDebateItem {
+  id: string;
+  question: string;
+  context: string;
+  language: "en-IN" | "hi-IN" | "en-US";
+  debaters: CouncilDebaterRef[];
+  round1: CouncilTurn[];
+  round2: CouncilTurn[];
+  verdict: CouncilVerdict;
+  createdAt: string;
+}
+
+export type WeakSpotSource = "flashcard" | "mcq" | "manual";
+
+export interface WeakSpotItem {
+  id: string;
+  topicKey: string;
+  label: string;
+  docId?: string | null;
+  docTitle?: string | null;
+  source: WeakSpotSource;
+  missCount: number;
+  resolved: boolean;
+  lastQuestion: string;
+  lastAnswerHint: string;
+  lastMissedAt: string;
+  createdAt: string;
+}
+
+export interface VoiceStudioActionItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface VoiceStudioCaptureItem {
+  id: string;
+  rawText: string;
+  language: "hi-IN" | "en-IN" | "en-US";
+  tone: "professional" | "friendly" | "direct";
+  audience: string;
+  email: {
+    subject: string;
+    body: string;
+  };
+  notes: {
+    title: string;
+    summary: string;
+    bullets: string[];
+    decisions: string[];
+  };
+  actionItems: VoiceStudioActionItem[];
+  createdAt: string;
+}
+
+

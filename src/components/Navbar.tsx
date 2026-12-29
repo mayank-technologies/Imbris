@@ -80,7 +80,7 @@ export function Navbar({
 
   return (
     <header
-      className="sticky top-0 z-30 flex items-center justify-between gap-4 h-14 px-4 sm:px-6 bg-white/90 dark:bg-[#0e1628]/90 backdrop-blur-md shrink-0"
+      className="sticky top-0 z-30 flex items-center justify-between gap-4 h-14 px-4 sm:px-6 bg-white/90 dark:bg-[#1A1918]/90 backdrop-blur-md shrink-0"
       id="nexa-navbar"
     >
       {/* Left Zone: Mobile Drawer Toggle + Active Chat Title */}
@@ -89,7 +89,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="md:hidden p-2 -ml-1 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer active:scale-95 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+            className="md:hidden p-2 -ml-1 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 cursor-pointer active:scale-95 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             title="Open navigation sidebar"
             aria-label="Open navigation sidebar"
           >
@@ -141,7 +141,7 @@ export function Navbar({
             className={`relative inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
               isContentDrawerOpen
                 ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                : "border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white"
+                : "border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
             <FileText className="w-4 h-4" />
@@ -160,7 +160,7 @@ export function Navbar({
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
               isCanvasOpen
                 ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
+                : "border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D]"
             }`}
             title={isCanvasOpen ? "Hide Canvas Workspace" : "Open Canvas Workspace"}
             aria-label="Toggle Interactive Canvas"

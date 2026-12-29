@@ -46,7 +46,7 @@ export function AndroidAppReturnBanner() {
   }
 
   return (
-    <div className="w-full bg-[#0C1222] text-white border-b border-slate-700/60 px-3 py-2.5 flex items-center justify-between gap-2 z-40 shrink-0 shadow-sm">
+    <div className="w-full bg-[#1E1D1B] text-white border-b border-slate-700/60 px-3 py-2.5 flex items-center justify-between gap-2 z-40 shrink-0 shadow-sm">
       <div className="flex items-center gap-2 min-w-0">
         <Smartphone className="w-4 h-4 text-[#C96A3D] shrink-0" />
         <p className="text-xs font-medium text-slate-100 truncate">

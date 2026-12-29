@@ -213,10 +213,10 @@ export function SpaceModal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 380, damping: 30, mass: 0.82 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-left will-change-transform"
+            className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl overflow-hidden text-left will-change-transform"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-[#3A3835] shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <motion.div
                   initial={{ scale: 0.85, rotate: -6 }}
@@ -233,7 +233,7 @@ export function SpaceModal({
                   >
                     {editingSpace ? `Edit Space · ${editingSpace.name}` : "Create Project Space"}
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate">
                     Shared custom instructions and reference documents apply to every chat in this Space.
                   </p>
                 </div>
@@ -246,7 +246,7 @@ export function SpaceModal({
                 transition={{ type: "spring", stiffness: 420, damping: 24 }}
                 onClick={onClose}
                 aria-label="Close Space Manager"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </motion.button>
@@ -288,7 +288,7 @@ export function SpaceModal({
                   placeholder="e.g. SaaS Launch, React Codebase, UPSC Polity"
                   maxLength={64}
                   autoFocus
-                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0e1628] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none transition-colors"
+                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none transition-colors"
                 />
               </div>
 
@@ -302,7 +302,7 @@ export function SpaceModal({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Optional goal or scope summary"
                   maxLength={140}
-                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0e1628] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none transition-colors"
+                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none transition-colors"
                 />
               </div>
             </div>
@@ -317,7 +317,7 @@ export function SpaceModal({
                   Applies when starting a chat inside this Space
                 </span>
               </div>
-              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0e1628] border border-slate-200 dark:border-slate-800">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#1A1918] border border-slate-200 dark:border-[#3A3835]">
                 {MODE_OPTIONS.map((m) => {
                   const active = defaultMode === m.id;
                   return (
@@ -328,14 +328,14 @@ export function SpaceModal({
                       className={`relative px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         active
                           ? "text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="space-default-mode-indicator"
                           transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                          className="absolute inset-0 rounded-lg bg-white dark:bg-[#1a243d] border border-slate-200/80 dark:border-slate-700 shadow-xs"
+                          className="absolute inset-0 rounded-lg bg-white dark:bg-[#1a243d] border border-slate-200/80 dark:border-[#4A4742] shadow-xs"
                         />
                       )}
                       <span className="relative z-10">{m.label}</span>
@@ -360,18 +360,18 @@ export function SpaceModal({
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value.slice(0, SPACE_INSTRUCTIONS_CHAR_LIMIT))}
                 placeholder="Tell Imbris how to behave in this Space (tone, formatting rules, tech stack, language preference, constraints)..."
-                className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0e1628] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none resize-y leading-relaxed transition-colors"
+                className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#C96A3D] outline-none resize-y leading-relaxed transition-colors"
               />
             </div>
 
             {/* Shared Knowledge Docs & Notes */}
-            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-[#3A3835]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
                     Shared Knowledge Documents & Notes
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] font-mono tabular-nums mt-0.5">
                     {knowledgeDocs.filter((d) => d.enabled).length} active ·{" "}
                     {activeChars.toLocaleString()} / {SPACE_CONTEXT_CHAR_BUDGET.toLocaleString()} chars ({budgetPct}%)
                   </p>
@@ -384,7 +384,7 @@ export function SpaceModal({
                       setIsAddingNote((prev) => !prev);
                       setUploadError(null);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0e1628] hover:border-[#C96A3D] text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#4A4742] bg-slate-50 dark:bg-[#1A1918] hover:border-[#C96A3D] text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <StickyNote className="w-3.5 h-3.5" />
                     <span>Add Note</span>
@@ -413,7 +413,7 @@ export function SpaceModal({
               </div>
 
               {/* Context Budget Bar */}
-              <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#0e1628] overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#1A1918] overflow-hidden">
                 <motion.div
                   initial={false}
                   animate={{ width: `${budgetPct}%` }}
@@ -453,21 +453,21 @@ export function SpaceModal({
                     transition={{ type: "spring", stiffness: 360, damping: 30 }}
                     className="overflow-hidden"
                   >
-                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0e1628] space-y-2.5">
+                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-slate-50/80 dark:bg-[#1A1918] space-y-2.5">
                       <input
                         type="text"
                         value={noteTitle}
                         onChange={(e) => setNoteTitle(e.target.value)}
                         placeholder="Note title (e.g. Brand Guidelines, API Schema)"
                         maxLength={100}
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none"
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none"
                       />
                       <textarea
                         rows={4}
                         value={noteContent}
                         onChange={(e) => setNoteContent(e.target.value)}
                         placeholder="Paste specs, syllabus topics, coding conventions, or key facts here..."
-                        className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none resize-y"
+                        className="w-full text-xs p-3 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#C96A3D] outline-none resize-y"
                       />
                       <div className="flex justify-end gap-2">
                         <button
@@ -511,7 +511,7 @@ export function SpaceModal({
                 className={`rounded-xl border transition-colors ${
                   isDragOver
                     ? "border-dashed border-[#C96A3D] bg-[#C96A3D]/5"
-                    : "border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0e1628]/70"
+                    : "border-slate-200 dark:border-[#3A3835] bg-slate-50/40 dark:bg-[#1A1918]/70"
                 }`}
               >
                 {knowledgeDocs.length === 0 ? (
@@ -549,7 +549,7 @@ export function SpaceModal({
                                   className={`w-4 h-4 rounded flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
                                     doc.enabled
                                       ? "bg-[#C96A3D] border-[#C96A3D] text-white"
-                                      : "border-slate-300 dark:border-slate-700 bg-transparent"
+                                      : "border-slate-300 dark:border-[#4A4742] bg-transparent"
                                   }`}
                                 >
                                   {doc.enabled && <Check className="w-3 h-3" />}
@@ -582,7 +582,7 @@ export function SpaceModal({
                                   className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                     doc.pinned
                                       ? "text-[#C96A3D] bg-[#C96A3D]/10 hover:bg-[#C96A3D]/20"
-                                      : "text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                                      : "text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-[#302F2C]"
                                   }`}
                                   title={doc.pinned ? "Unpin priority doc" : "Pin to prioritize in context"}
                                   aria-label={doc.pinned ? `Unpin ${doc.title}` : `Pin ${doc.title}`}
@@ -592,7 +592,7 @@ export function SpaceModal({
                                 <button
                                   type="button"
                                   onClick={() => setExpandedDocId(isExpanded ? null : doc.id)}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
                                   title={isExpanded ? "Hide preview" : "Preview content"}
                                 >
                                   <motion.span
@@ -622,7 +622,7 @@ export function SpaceModal({
                                   animate={{ opacity: 1, height: "auto" }}
                                   exit={{ opacity: 0, height: 0 }}
                                   transition={{ type: "spring", stiffness: 360, damping: 32 }}
-                                  className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-36 overflow-y-auto whitespace-pre-wrap break-words"
+                                  className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-lg p-2.5 max-h-36 overflow-y-auto whitespace-pre-wrap break-words"
                                 >
                                   {doc.content}
                                 </motion.pre>
@@ -639,7 +639,7 @@ export function SpaceModal({
           </div>
 
           {/* Modal Footer */}
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0e1628]/80 shrink-0">
+          <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918]/80 shrink-0">
             <div>
               {editingSpace && onDelete && (
                 confirmDelete ? (
@@ -677,7 +677,7 @@ export function SpaceModal({
                 type="button"
                 whileTap={{ scale: 0.96 }}
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </motion.button>

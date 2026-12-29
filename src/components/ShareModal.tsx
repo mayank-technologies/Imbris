@@ -356,7 +356,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-7 overflow-hidden text-slate-800 dark:text-slate-100 max-h-[90vh] flex flex-col">
+      <div className="relative w-full max-w-lg bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-3xl shadow-2xl p-6 sm:p-7 overflow-hidden text-slate-800 dark:text-slate-100 max-h-[90vh] flex flex-col">
         
         {/* Header */}
         <div className="flex items-center justify-between mb-4 shrink-0">
@@ -372,7 +372,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Close sharing dialog"
-            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#302F2C] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -400,7 +400,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         ) : !config ? (
           /* Empty Sharing State - Create sharing */
           <div className="flex flex-col items-center justify-center py-8 text-center gap-5 flex-1">
-            <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900/50 flex items-center justify-center border border-slate-100 dark:border-slate-850">
+            <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-[#262624]/50 flex items-center justify-center border border-slate-100 dark:border-slate-850">
               <Lock className="w-8 h-8 text-slate-400" />
             </div>
             <div className="max-w-xs">
@@ -426,7 +426,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           <div className="flex flex-col flex-1 overflow-hidden">
             
             {/* Dual Tabs */}
-            <div className="flex border-b border-slate-100 dark:border-slate-800 mb-5 shrink-0">
+            <div className="flex border-b border-slate-100 dark:border-[#3A3835] mb-5 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab("link")}
@@ -457,7 +457,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               {activeTab === "link" && (
                 <>
                   {/* Active Switch Control */}
-                  <div className="flex items-center justify-between p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20">
+                  <div className="flex items-center justify-between p-3.5 rounded-2xl border border-slate-100 dark:border-[#3A3835]/80 bg-slate-50/50 dark:bg-[#262624]/20">
                     <div className="flex gap-2.5 items-start">
                       <Shield className="w-4 h-4 text-[#C96A3D] shrink-0 mt-0.5" />
                       <div className="min-w-0">
@@ -491,12 +491,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           Secure Collaboration Link
                         </label>
                         <div className="flex gap-2">
-                          <div className="flex-1 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800/60 rounded-xl px-3.5 py-2.5 text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300 truncate select-all">
+                          <div className="flex-1 bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835]/60 rounded-xl px-3.5 py-2.5 text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300 truncate select-all">
                             {shareLink}
                           </div>
                           <button
                             onClick={copyToClipboard}
-                            className="p-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 hover:border-[#C96A3D] text-slate-500 hover:text-[#C96A3D] rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center"
+                            className="p-3 bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835] hover:border-[#C96A3D] text-slate-500 hover:text-[#C96A3D] rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center"
                             title="Copy Link"
                           >
                             {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
@@ -504,7 +504,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           <button
                             onClick={handleRegenerateLink}
                             disabled={actionLoading === "regenerate"}
-                            className="p-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 hover:border-[#C96A3D] text-slate-400 hover:text-[#C96A3D] rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center disabled:opacity-50"
+                            className="p-3 bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835] hover:border-[#C96A3D] text-slate-400 hover:text-[#C96A3D] rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center disabled:opacity-50"
                             title="Regenerate Link (Revokes previous link)"
                           >
                             <RefreshCw className={`w-4 h-4 ${actionLoading === "regenerate" ? "animate-spin" : ""}`} />
@@ -524,12 +524,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                             value={inviteEmail}
                             onChange={(e) => setInviteEmail(e.target.value)}
                             placeholder="collaborator@email.com"
-                            className="flex-1 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#C96A3D]"
+                            className="flex-1 bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835] rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#C96A3D]"
                           />
                           <select
                             value={inviteRole}
                             onChange={(e) => setInviteRole(e.target.value as any)}
-                            className="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-xl px-2.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 outline-none"
+                            className="bg-slate-50 dark:bg-[#262624]/50 border border-slate-100 dark:border-[#3A3835] rounded-xl px-2.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 outline-none"
                           >
                             <option value="editor">Can Chat</option>
                             <option value="viewer">View Only</option>
@@ -563,7 +563,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   {/* Access Code Config/Display */}
                   {(!config.accessCode || !config.accessCodeIsActive) ? (
                     /* Generate code card */
-                    <div className="p-5 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-center justify-center text-center gap-4">
+                    <div className="p-5 border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl flex flex-col items-center justify-center text-center gap-4">
                       <div className="w-12 h-12 rounded-full bg-[#C96A3D]/10 flex items-center justify-center text-[#C96A3D]">
                         <KeyRound className="w-6 h-6" />
                       </div>
@@ -581,7 +581,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           <select
                             value={codeExpiryValue}
                             onChange={(e) => setCodeExpiryValue(e.target.value)}
-                            className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
+                            className="w-full bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-xl px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
                           >
                             <option value="never">Never Expire</option>
                             <option value="1h">1 Hour</option>
@@ -594,7 +594,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                           <select
                             value={codePermissionValue}
                             onChange={(e) => setCodePermissionValue(e.target.value as any)}
-                            className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
+                            className="w-full bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-xl px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
                           >
                             <option value="chat">Can Chat</option>
                             <option value="view">View Only</option>
@@ -635,7 +635,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                       </div>
 
                       {/* Big Code Board */}
-                      <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-150 dark:border-slate-800 rounded-2xl p-5 flex flex-col items-center justify-center gap-3 relative overflow-hidden">
+                      <div className="bg-slate-50 dark:bg-[#262624]/60 border border-slate-150 dark:border-[#3A3835] rounded-2xl p-5 flex flex-col items-center justify-center gap-3 relative overflow-hidden">
                         <div className="text-[9px] font-black uppercase tracking-widest text-slate-400">CHAT ACCESS CODE</div>
                         
                         <div className="text-3xl font-black font-mono tracking-widest text-[#C96A3D] py-1 select-all select-none">
@@ -660,11 +660,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                         </div>
 
                         {/* Code Action Buttons */}
-                        <div className="grid grid-cols-2 gap-3.5 w-full pt-4 border-t border-slate-100 dark:border-slate-800/80 mt-1">
+                        <div className="grid grid-cols-2 gap-3.5 w-full pt-4 border-t border-slate-100 dark:border-[#3A3835]/80 mt-1">
                           <button
                             type="button"
                             onClick={copyCodeToClipboard}
-                            className="flex items-center justify-center gap-2 py-2 px-3 bg-white dark:bg-[#11192e] border border-slate-150 dark:border-slate-800 hover:border-[#C96A3D] text-slate-700 dark:text-slate-300 text-xs font-black uppercase rounded-xl transition-colors cursor-pointer"
+                            className="flex items-center justify-center gap-2 py-2 px-3 bg-white dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835] hover:border-[#C96A3D] text-slate-700 dark:text-slate-300 text-xs font-black uppercase rounded-xl transition-colors cursor-pointer"
                           >
                             {codeCopied ? (
                               <>
@@ -692,7 +692,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                       </div>
 
                       {/* Code Live Customizers */}
-                      <div className="grid grid-cols-2 gap-3 text-left p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/10">
+                      <div className="grid grid-cols-2 gap-3 text-left p-3.5 rounded-xl border border-slate-100 dark:border-[#3A3835] bg-slate-50/50 dark:bg-[#262624]/10">
                         <div className="space-y-1">
                           <span className="text-[9px] font-black uppercase text-slate-400">Update Expiry</span>
                           <select
@@ -701,7 +701,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                               setCodeExpiryValue(e.target.value);
                               handleGenerateAccessCode(e.target.value, codePermissionValue);
                             }}
-                            className="w-full bg-white dark:bg-[#11192e] border border-slate-150 dark:border-slate-800 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
+                            className="w-full bg-white dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835] rounded-lg px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
                           >
                             <option value="never">Never Expire</option>
                             <option value="1h">1 Hour</option>
@@ -718,7 +718,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                               setCodePermissionValue(v);
                               handleGenerateAccessCode(codeExpiryValue, v);
                             }}
-                            className="w-full bg-white dark:bg-[#11192e] border border-slate-150 dark:border-slate-800 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
+                            className="w-full bg-white dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835] rounded-lg px-2 py-1 text-xs font-bold text-slate-700 dark:text-slate-300 outline-none"
                           >
                             <option value="chat">Can Chat</option>
                             <option value="view">View Only</option>
@@ -731,7 +731,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               )}
 
               {/* Collaborators List (Shown in both tabs if config is active) */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-[#3A3835]">
                 <div className="flex justify-between items-center">
                   <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-550">
                     Collaborators ({config.participants.length})
@@ -740,7 +740,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 
                 <div className="space-y-2 max-h-[170px] overflow-y-auto pr-1">
                   {/* Owner Row */}
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/50 dark:bg-slate-900/10 border border-slate-50 dark:border-slate-850">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/50 dark:bg-[#262624]/10 border border-slate-50 dark:border-slate-850">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
                         referrerPolicy="no-referrer"
@@ -764,14 +764,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
                   {/* Participants rows */}
                   {config.participants.length === 0 ? (
-                    <div className="text-center py-5 text-slate-400 text-[10.5px] font-bold border border-dashed border-slate-150 dark:border-slate-800 rounded-xl">
+                    <div className="text-center py-5 text-slate-400 text-[10.5px] font-bold border border-dashed border-slate-150 dark:border-[#3A3835] rounded-xl">
                       No collaborators have joined this conversation yet
                     </div>
                   ) : (
                     config.participants.map((p) => (
                       <div 
                         key={p.email} 
-                        className="flex items-center justify-between p-2.5 rounded-xl border border-slate-150 dark:border-slate-800 bg-white dark:bg-slate-900/40"
+                        className="flex items-center justify-between p-2.5 rounded-xl border border-slate-150 dark:border-[#3A3835] bg-white dark:bg-[#262624]/40"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <img
@@ -796,7 +796,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                             value={p.role}
                             onChange={(e) => handleUpdateParticipantRole(p.email, e.target.value as any)}
                             disabled={actionLoading !== null}
-                            className="bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 outline-none"
+                            className="bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-[#4A4742] rounded-lg px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 outline-none"
                           >
                             <option value="editor">Can Chat</option>
                             <option value="viewer">View Only</option>

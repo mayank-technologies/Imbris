@@ -172,18 +172,18 @@ export function CameraModal({ isOpen, onClose, onCapture }: CameraModalProps) {
   return (
     <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div 
-        className="bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col transition-all duration-300 transform scale-100"
+        className="bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col transition-all duration-300 transform scale-100"
         id="nexa-camera-dialog"
       >
         {/* Header bar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-[#3A3835]/80">
           <div className="flex items-center gap-2">
             <Camera className="w-5 h-5 text-[#C96A3D]" />
             <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">Take Photo</h3>
           </div>
           <button
             onClick={handleClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -233,7 +233,7 @@ export function CameraModal({ isOpen, onClose, onCapture }: CameraModalProps) {
         <canvas ref={canvasRef} className="hidden" />
 
         {/* Camera Selector and Dashboard Action Footer Controls */}
-        <div className="p-5 bg-slate-50 dark:bg-[#0c1222] border-t border-slate-100 dark:border-slate-800/80 flex flex-col gap-4">
+        <div className="p-5 bg-slate-50 dark:bg-[#1E1D1B] border-t border-slate-100 dark:border-[#3A3835]/80 flex flex-col gap-4">
           {/* Camera switcher row if multiple input sources found */}
           {devices.length > 1 && !capturedImage && !errorStatus && (
             <div className="flex items-center gap-2 justify-between">
@@ -244,7 +244,7 @@ export function CameraModal({ isOpen, onClose, onCapture }: CameraModalProps) {
               <select
                 value={selectedDeviceId}
                 onChange={handleDeviceChange}
-                className="text-xs py-1.5 px-3 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-lg outline-none max-w-[240px] truncate"
+                className="text-xs py-1.5 px-3 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] text-slate-700 dark:text-slate-200 rounded-lg outline-none max-w-[240px] truncate"
               >
                 {devices.map((device, idx) => (
                   <option key={device.deviceId} value={device.deviceId}>
@@ -262,7 +262,7 @@ export function CameraModal({ isOpen, onClose, onCapture }: CameraModalProps) {
               <>
                 <button
                   onClick={handleRetake}
-                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/80 active:scale-95 transition-all overflow-hidden shrink-0"
+                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-xl hover:bg-slate-50 dark:hover:bg-[#302F2C]/80 active:scale-95 transition-all overflow-hidden shrink-0"
                 >
                   <RotateCcw className="w-4 h-4 text-slate-500" />
                   <span>Retake Photo</span>

@@ -371,7 +371,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
               {/* Card Body */}
               <div
-                className="relative w-full max-h-[92vh] overflow-y-auto rounded-[25px] bg-white/95 dark:bg-[#11192E]/95 backdrop-blur-xl px-6 py-6 sm:px-7 sm:py-7"
+                className="relative w-full max-h-[92vh] overflow-y-auto rounded-[25px] bg-white/95 dark:bg-[#262624]/95 backdrop-blur-xl px-6 py-6 sm:px-7 sm:py-7"
                 style={{ scrollbarWidth: "thin" }}
               >
                 {/* Close button */}
@@ -395,7 +395,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                   >
                     {heading}
                   </h2>
-                  <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <p className="mt-1 text-[13px] text-slate-500 dark:text-[#A8A49B] leading-relaxed">
                     {subheading}
                   </p>
                 </div>
@@ -413,7 +413,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                           className={`relative z-10 min-h-[36px] rounded-lg text-[12.5px] font-semibold transition-colors cursor-pointer ${
                             active
                               ? "text-slate-900 dark:text-white"
-                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                              : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-700 dark:hover:text-slate-200"
                           }`}
                         >
                           {active && (
@@ -506,7 +506,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                               onChange={(e) => setFullName(e.target.value)}
                               onFocus={() => setFocusedField("name")}
                               onBlur={() => setFocusedField(null)}
-                              className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#0E1628]/80 focus:bg-white dark:focus:bg-[#0E1628] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
+                              className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#1A1918]/80 focus:bg-white dark:focus:bg-[#1A1918] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
                             />
                           </div>
                         </div>
@@ -548,7 +548,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                           onChange={(e) => setEmail(e.target.value)}
                           onFocus={() => setFocusedField("email")}
                           onBlur={() => setFocusedField(null)}
-                          className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#0E1628]/80 focus:bg-white dark:focus:bg-[#0E1628] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
+                          className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#1A1918]/80 focus:bg-white dark:focus:bg-[#1A1918] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
                         />
                       </div>
                     </div>
@@ -602,7 +602,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                             onChange={(e) => setPassword(e.target.value)}
                             onFocus={() => setFocusedField("password")}
                             onBlur={() => setFocusedField(null)}
-                            className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-11 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#0E1628]/80 focus:bg-white dark:focus:bg-[#0E1628] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
+                            className="relative w-full min-h-[44px] text-[14px] py-2.5 pl-10 pr-11 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50/70 dark:bg-[#1A1918]/80 focus:bg-white dark:focus:bg-[#1A1918] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors select-text"
                           />
                           <button
                             type="button"
@@ -636,13 +636,13 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                             className={`w-4 h-4 rounded-[5px] border flex items-center justify-center transition-colors ${
                               rememberMe
                                 ? "bg-[#C96A3D] border-[#C96A3D] text-white"
-                                : "bg-white dark:bg-[#0E1628] border-slate-300 dark:border-white/[0.18] group-hover:border-[#C96A3D]/60"
+                                : "bg-white dark:bg-[#1A1918] border-slate-300 dark:border-white/[0.18] group-hover:border-[#C96A3D]/60"
                             }`}
                           >
                             {rememberMe && <Check className="w-3 h-3 stroke-[3]" />}
                           </span>
                         </span>
-                        <span className="text-[12.5px] text-slate-600 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors">
+                        <span className="text-[12.5px] text-slate-600 dark:text-[#A8A49B] group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors">
                           Remember me
                         </span>
                       </label>
@@ -653,7 +653,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full min-h-[44px] mt-2 flex items-center justify-center gap-2 rounded-xl bg-[#C96A3D] hover:bg-[#B85E33] text-white text-[13.5px] font-semibold shadow-sm transition-all active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#11192E]"
+                    className="w-full min-h-[44px] mt-2 flex items-center justify-center gap-2 rounded-xl bg-[#C96A3D] hover:bg-[#B85E33] text-white text-[13.5px] font-semibold shadow-sm transition-all active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#262624]"
                   >
                     {loading ? (
                       <>
@@ -687,7 +687,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                     <button
                       type="button"
                       onClick={() => switchMode("sign_in")}
-                      className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>Back to Sign In</span>
@@ -698,7 +698,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                     {/* Divider */}
                     <div className="relative my-5 flex items-center justify-center select-none">
                       <div className="w-full border-t border-slate-200/80 dark:border-white/[0.08]" />
-                      <span className="absolute px-3 text-[10.5px] font-semibold uppercase tracking-widest text-slate-400 bg-white dark:bg-[#11192E]">
+                      <span className="absolute px-3 text-[10.5px] font-semibold uppercase tracking-widest text-slate-400 bg-white dark:bg-[#262624]">
                         or continue with
                       </span>
                     </div>
@@ -708,7 +708,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                       type="button"
                       onClick={handleGoogleSignIn}
                       disabled={loading}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white hover:bg-slate-50 dark:bg-[#0E1628]/80 dark:hover:bg-[#17223a] text-slate-800 dark:text-slate-100 text-[13.5px] font-semibold transition-colors disabled:opacity-60 cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+                      className="w-full min-h-[44px] flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white hover:bg-slate-50 dark:bg-[#1A1918]/80 dark:hover:bg-[#17223a] text-slate-800 dark:text-slate-100 text-[13.5px] font-semibold transition-colors disabled:opacity-60 cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                     >
                       <svg className="w-4.5 h-4.5 shrink-0" viewBox="0 0 24 24" fill="none">
                         <path
@@ -732,7 +732,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
                     </button>
 
                     {/* Footer Mode Switch */}
-                    <p className="mt-4 text-center text-[12.5px] text-slate-500 dark:text-slate-400">
+                    <p className="mt-4 text-center text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
                       {mode === "sign_up" ? (
                         <>
                           Already have an account?{" "}

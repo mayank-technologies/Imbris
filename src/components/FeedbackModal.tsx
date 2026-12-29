@@ -224,7 +224,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={{ type: "spring", duration: 0.4 }}
-            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 dark:border-slate-800/80 bg-white/80 dark:bg-[#0f172a]/90 shadow-2xl backdrop-blur-xl text-left"
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 dark:border-[#3A3835]/80 bg-white/80 dark:bg-[#1E1D1B]/90 shadow-2xl backdrop-blur-xl text-left"
             id="feedback-modal-card"
           >
             {/* Top decorative gradient line */}
@@ -234,7 +234,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
             {!isLoading && !isSuccess && (
               <button
                 onClick={onClose}
-                className="absolute top-4 right-4 p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 rounded-full hover:bg-slate-100 dark:hover:bg-[#302F2C] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -263,7 +263,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                     <h3 className="text-xl font-bold text-[#14213D] dark:text-white">
                       🎉 Thank you for your feedback!
                     </h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed mx-auto">
+                    <p className="text-sm text-slate-500 dark:text-[#A8A49B] max-w-sm leading-relaxed mx-auto">
                       Your feedback has been received and will help us improve Imbris.
                       <br />
                       We truly appreciate your support.
@@ -285,7 +285,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                     <h3 className="text-xl font-extrabold text-[#14213D] dark:text-white flex items-center gap-2">
                       💬 Send Feedback
                     </h3>
-                    <p className="text-xs text-slate-450 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-450 dark:text-[#A8A49B] mt-1 leading-relaxed">
                       Help us improve Imbris by sharing your thoughts.
                     </p>
                   </div>
@@ -294,7 +294,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                   <div className="space-y-4">
                     {/* Feedback Type Dropdown */}
                     <div className="space-y-1.5" ref={dropdownRef}>
-                      <label className="block text-[11px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">
+                      <label className="block text-[11px] font-bold text-slate-450 dark:text-[#A8A49B] uppercase tracking-wider">
                         Feedback Type <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
@@ -302,7 +302,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                           type="button"
                           onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
                           disabled={isLoading}
-                          className="w-full flex items-center justify-between text-left text-xs px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-medium disabled:opacity-50 cursor-pointer"
+                          className="w-full flex items-center justify-between text-left text-xs px-4 py-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-medium disabled:opacity-50 cursor-pointer"
                         >
                           <span>{activeTypeLabel}</span>
                           <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isTypeDropdownOpen ? "rotate-180" : ""}`} />
@@ -314,7 +314,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                               initial={{ opacity: 0, y: -4 }}
                               animate={{ opacity: 1, y: 4 }}
                               exit={{ opacity: 0, y: -4 }}
-                              className="absolute top-full left-0 right-0 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80"
+                              className="absolute top-full left-0 right-0 z-50 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-xl shadow-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80"
                             >
                               {feedbackTypes.map((t) => (
                                 <button
@@ -324,7 +324,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                                     setFeedbackType(t.id);
                                     setIsTypeDropdownOpen(false);
                                   }}
-                                  className="w-full text-left text-xs px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#14213D] dark:hover:text-white font-medium transition-colors cursor-pointer"
+                                  className="w-full text-left text-xs px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-700 dark:text-slate-200 hover:text-[#14213D] dark:hover:text-white font-medium transition-colors cursor-pointer"
                                 >
                                   {t.label}
                                 </button>
@@ -338,7 +338,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                     {/* Feedback Message */}
                     <div className="space-y-1.5">
                       <div className="flex justify-between items-baseline">
-                        <label className="block text-[11px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">
+                        <label className="block text-[11px] font-bold text-slate-450 dark:text-[#A8A49B] uppercase tracking-wider">
                           Message <span className="text-rose-500">*</span>
                         </label>
                         <span className="text-[10px] font-mono text-slate-400">
@@ -352,13 +352,13 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                         disabled={isLoading}
                         rows={4}
                         required
-                        className="w-full text-xs p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-normal placeholder-slate-400 leading-relaxed disabled:opacity-50 resize-y min-h-[90px]"
+                        className="w-full text-xs p-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-normal placeholder-slate-400 leading-relaxed disabled:opacity-50 resize-y min-h-[90px]"
                       />
                     </div>
 
                     {/* Email Input (Optional) */}
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">
+                      <label className="block text-[11px] font-bold text-slate-450 dark:text-[#A8A49B] uppercase tracking-wider">
                         Email Address <span className="text-slate-400 font-normal">(Optional)</span>
                       </label>
                       <div className="relative">
@@ -369,14 +369,14 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="Enter your email if you'd like a reply"
                           disabled={isLoading}
-                          className="w-full text-xs pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-medium placeholder-slate-400 disabled:opacity-50"
+                          className="w-full text-xs pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]/60 focus:border-indigo-500 dark:focus:border-indigo-500 outline-none text-[#14213D] dark:text-white transition-all font-medium placeholder-slate-400 disabled:opacity-50"
                         />
                       </div>
                     </div>
 
                     {/* Screenshot Upload Block */}
                     <div className="space-y-2">
-                      <label className="block text-[11px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">
+                      <label className="block text-[11px] font-bold text-slate-450 dark:text-[#A8A49B] uppercase tracking-wider">
                         Screenshot <span className="text-slate-400 font-normal">(Optional, max 5MB)</span>
                       </label>
 
@@ -395,9 +395,9 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
                           disabled={isLoading}
-                          className="w-full flex flex-col items-center justify-center p-4 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/30 hover:bg-slate-100/50 dark:hover:bg-slate-800/40 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition-all text-center group disabled:opacity-50 cursor-pointer"
+                          className="w-full flex flex-col items-center justify-center p-4 border border-dashed border-slate-200 dark:border-[#3A3835] rounded-xl bg-slate-50/50 dark:bg-[#262624]/30 hover:bg-slate-100/50 dark:hover:bg-[#302F2C]/40 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition-all text-center group disabled:opacity-50 cursor-pointer"
                         >
-                          <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg shadow-2xs border border-slate-100 dark:border-slate-800/80 group-hover:scale-105 transition-transform text-slate-400 group-hover:text-indigo-500 dark:group-hover:text-indigo-400">
+                          <div className="p-2.5 bg-white dark:bg-[#262624] rounded-lg shadow-2xs border border-slate-100 dark:border-[#3A3835]/80 group-hover:scale-105 transition-transform text-slate-400 group-hover:text-indigo-500 dark:group-hover:text-indigo-400">
                             <Upload className="w-4 h-4" />
                           </div>
                           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-2">
@@ -409,9 +409,9 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                         </button>
                       ) : (
                         /* Preview screenshot */
-                        <div className="relative border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-900/40 p-2.5 flex items-center justify-between gap-3 animate-fadeIn">
+                        <div className="relative border border-slate-200 dark:border-[#3A3835] rounded-xl overflow-hidden bg-slate-50 dark:bg-[#262624]/40 p-2.5 flex items-center justify-between gap-3 animate-fadeIn">
                           <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 shrink-0 bg-white flex items-center justify-center">
+                            <div className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-[#3A3835] shrink-0 bg-white flex items-center justify-center">
                               <img src={screenshot} alt="Preview" className="w-full h-full object-cover" />
                             </div>
                             <div className="text-left">
@@ -445,7 +445,7 @@ export function FeedbackModal({ isOpen, onClose, user }: FeedbackModalProps) {
                   )}
 
                   {/* Submissions & System Info footer */}
-                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="pt-4 border-t border-slate-100 dark:border-[#3A3835]/80 flex flex-col sm:flex-row items-center justify-between gap-4">
                     {/* Device context pill tags */}
                     <div className="flex items-center gap-2 select-none text-[10px] font-bold text-slate-400 tracking-wide uppercase">
                       <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">

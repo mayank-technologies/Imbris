@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Binary, GitCompare, GraduationCap } from "lucide-react";
+import { Code2, FileText, GitCompare, Cpu } from "lucide-react";
 import { ChatSession } from "../types";
 
 interface SuggestedPromptsProps {
@@ -11,47 +11,51 @@ interface SuggestedPromptsProps {
 }
 
 export function SuggestedPrompts({ onSelectPrompt }: SuggestedPromptsProps) {
-  const prompts = [
+  const starters = [
     {
-      icon: <GitCompare className="w-5 h-5 text-[#C96A3D]" />,
-      title: "Compare backend databases",
-      desc: "Analyze SQL vs NoSQL trade-offs with structured architectural reasoning.",
-      prompt: "Compare PostgreSQL vs MongoDB for a fast-growing SaaS backend and recommend the best choice.",
+      icon: <GitCompare className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />,
+      label: "Analyze & Compare",
+      prompt:
+        "Compare Next.js vs Vite + React for a fast SaaS product. Give real trade-offs, blind spots, and a clear final recommendation.",
       mode: "general" as const,
     },
     {
-      icon: <Binary className="w-5 h-5 text-indigo-500" />,
-      title: "Solve complex calculus",
-      desc: "Routes to high-reasoning engine with step-by-step math breakdowns.",
-      prompt: "Solve the derivative of f(x) = ln(x^2 + 3x) / e^2x and outline steps.",
-      mode: "general" as const,
+      icon: <FileText className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />,
+      label: "Draft a Memo / PDF",
+      prompt:
+        "Create a sharp executive strategy brief covering key KPIs, risks, 90-day roadmap table, and recommendations.",
+      mode: "pdf" as const,
     },
     {
-      icon: <GraduationCap className="w-5 h-5 text-[#C96A3D]" />,
-      title: "Explain black holes simple",
-      desc: "Launches Study Mode with Explain Like I'm 10 analogies.",
-      prompt: "How does a black hole warp spacetime and prevent light from escaping?",
-      mode: "study" as const,
+      icon: <Code2 className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />,
+      label: "Build an App",
+      prompt:
+        "Build a clean interactive GST & profit margin calculator web app in INR with dark/light mode and copyable results.",
+      mode: "builder" as const,
+    },
+    {
+      icon: <Cpu className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />,
+      label: "Deep Agent Task",
+      prompt:
+        "Research the Indian EV two-wheeler market in 2026: top brands, range, pricing, key risks, and give a crisp comparison table.",
+      mode: "agent" as const,
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full" id="nexa-suggested-prompts">
-      {prompts.map((item, index) => (
+    <div
+      className="flex flex-wrap items-center justify-center gap-2 w-full max-w-2xl mx-auto"
+      id="nexa-suggested-prompts"
+    >
+      {starters.map((item) => (
         <button
-          key={index}
+          key={item.label}
+          type="button"
           onClick={() => onSelectPrompt(item.prompt, item.mode)}
-          className="flex flex-col items-start text-left p-5 bg-white dark:bg-[#11192e] hover:bg-[#edf2f7] dark:hover:bg-[#16223f] border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xs transition-all hover:scale-[1.01] duration-200 group"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-stone-200 dark:border-[#3A3835] bg-white/80 dark:bg-[#262624] hover:border-[#C96A3D]/60 hover:bg-stone-50 dark:hover:bg-[#302F2C] text-[12.5px] font-medium text-stone-700 dark:text-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl mb-4 group-hover:bg-white dark:group-hover:bg-[#1b2a4e] transition-colors">
-            {item.icon}
-          </div>
-          <h4 className="font-semibold text-sm text-[#14213D] dark:text-slate-100 mb-1 group-hover:text-[#C96A3D] transition-colors">
-            {item.title}
-          </h4>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-normal">
-            {item.desc}
-          </p>
+          {item.icon}
+          <span>{item.label}</span>
         </button>
       ))}
     </div>

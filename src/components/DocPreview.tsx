@@ -199,13 +199,13 @@ export function DocPreview({
       className={`w-full transition-all duration-200 select-none ${
         dragActive
           ? "border-2 border-[#C96A3D] bg-[#C96A3D]/5 rounded-3xl"
-          : "border border-dashed border-slate-200 dark:border-slate-800 rounded-3xl bg-slate-50/20 dark:bg-[#11192e]/10 hover:bg-slate-50/50 dark:hover:bg-[#11192e]/20"
+          : "border border-dashed border-slate-200 dark:border-[#3A3835] rounded-3xl bg-slate-50/20 dark:bg-[#262624]/10 hover:bg-slate-50/50 dark:hover:bg-[#262624]/20"
       }`}
       id="nexa-doc-upload-dropzone"
     >
-      <div className="flex items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xs">
+      <div className="flex items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl shadow-xs">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="p-3 bg-slate-50 dark:bg-[#262624]/60 rounded-xl border border-slate-100 dark:border-[#3A3835] shrink-0">
             {attachment.type === "image" ? (
               <Image className="w-5 h-5 text-[#C96A3D]" />
             ) : attachment.type === "video" ? (
@@ -213,7 +213,7 @@ export function DocPreview({
             ) : attachment.type === "pdf" ? (
               <FileText className="w-5 h-5 text-rose-500" />
             ) : (
-              <FilePieChart className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+              <FilePieChart className="w-5 h-5 text-slate-500 dark:text-[#A8A49B]" />
             )}
           </div>
           <div className="min-w-0 text-left flex-1">
@@ -221,7 +221,7 @@ export function DocPreview({
               {attachment.name}
             </h5>
             <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
-              <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded uppercase">
+              <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-[#A8A49B] px-1.5 py-0.5 rounded uppercase">
                 {attachment.type}
               </span>
               <span className="text-[10.5px] text-slate-400 font-normal">
@@ -256,7 +256,7 @@ export function DocPreview({
               <img
                 src={imageSrc}
                 alt={attachment.name || "Attached image preview"}
-                className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+                className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-[#4A4742]"
               />
             </div>
           )}
@@ -270,7 +270,7 @@ export function DocPreview({
                 muted
                 playsInline
                 preload="metadata"
-                className="w-14 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-slate-950"
+                className="w-14 h-11 rounded-xl object-cover border border-slate-200 dark:border-[#4A4742] bg-slate-950"
               />
             </div>
           )}

@@ -95,7 +95,19 @@ function buildGeminiRequestConfig(
     config.abortSignal = abortSignal;
   }
 
-  if (model.includes("gemini-4")) {
+  if (model.includes("gemini-helium")) {
+    const depth =
+      params.taskType === "title"
+        ? "minimal"
+        : params.thinkingDepth || (params.turboMode === false ? "high" : "medium");
+    if (depth === "minimal" || depth === "low") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    } else if (depth === "high") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+    } else {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MEDIUM };
+    }
+  } else if (model.includes("gemini-4")) {
     const depth =
       params.thinkingDepth || (params.turboMode === false ? "high" : "medium");
     if (depth === "high") {
@@ -104,6 +116,20 @@ function buildGeminiRequestConfig(
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
     } else {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.MEDIUM };
+    }
+  } else if (model.includes("gemini-3.5")) {
+    const depth =
+      params.taskType === "title"
+        ? "minimal"
+        : params.thinkingDepth || (params.turboMode === false ? "high" : "low");
+    if (depth === "minimal") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    } else if (depth === "high") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+    } else if (depth === "medium") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MEDIUM };
+    } else {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
     }
   } else if (model.includes("gemini-3")) {
     if (params.taskType === "title" || params.thinkingDepth === "low") {
@@ -225,7 +251,9 @@ export async function generateFastJsonWithGemini(params: {
       responseSchema: params.responseSchema,
       abortSignal: controller.signal,
     };
-    if (params.model.includes("gemini-4")) {
+    if (params.model.includes("gemini-helium")) {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    } else if (params.model.includes("gemini-4") || params.model.includes("gemini-3.5")) {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
     } else if (params.model.includes("gemini-3")) {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };

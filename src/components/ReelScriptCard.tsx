@@ -287,17 +287,17 @@ export function ReelScriptCard({
     <div
       className={`flex flex-col ${
         expanded
-          ? "h-full bg-white dark:bg-[#0C1222]"
-          : "rounded-2xl border border-slate-200/90 dark:border-slate-800/90 bg-white dark:bg-[#11192E] overflow-hidden"
+          ? "h-full bg-white dark:bg-[#1E1D1B]"
+          : "rounded-2xl border border-slate-200/90 dark:border-[#3A3835]/90 bg-white dark:bg-[#262624] overflow-hidden"
       }`}
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-start justify-between gap-3">
+      <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-[#3A3835]/80 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-[16px] font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-snug truncate">
             {project.title}
           </h3>
-          <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <p className="mt-1 text-[12px] text-slate-500 dark:text-[#A8A49B] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="font-medium text-[#C96A3D]">{project.platform}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{totalDurationSec}s</span>
@@ -314,7 +314,7 @@ export function ReelScriptCard({
           <button
             type="button"
             onClick={handleCopyScript}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -327,7 +327,7 @@ export function ReelScriptCard({
           <button
             type="button"
             onClick={() => downloadReelSrtFile({ ...project, scenes: timedScenes })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
             title="Download synced .srt subtitles"
           >
             <Download className="w-3.5 h-3.5" />
@@ -349,7 +349,7 @@ export function ReelScriptCard({
             <button
               type="button"
               onClick={() => setIsExpanded(true)}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
               title="Open fullscreen editor"
               aria-label="Open fullscreen reel editor"
             >
@@ -359,7 +359,7 @@ export function ReelScriptCard({
             <button
               type="button"
               onClick={() => setIsExpanded(false)}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
               aria-label="Close fullscreen reel editor"
             >
               <X className="w-4 h-4" />
@@ -376,7 +376,7 @@ export function ReelScriptCard({
       >
         {/* Left Zone: Hooks + Editable Scene Timeline + Caption */}
         <div
-          className={`lg:col-span-7 p-4 sm:p-5 space-y-5 lg:border-r border-slate-200/80 dark:border-slate-800/80 ${
+          className={`lg:col-span-7 p-4 sm:p-5 space-y-5 lg:border-r border-slate-200/80 dark:border-[#3A3835]/80 ${
             expanded ? "overflow-y-auto" : "max-h-[580px] overflow-y-auto"
           }`}
         >
@@ -384,7 +384,7 @@ export function ReelScriptCard({
           {(project.hooks || []).length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                   Opening Hooks (0–3s)
                 </span>
                 <div className="flex items-center gap-3">
@@ -398,7 +398,7 @@ export function ReelScriptCard({
                         className={`text-[12px] font-medium pb-0.5 transition-colors cursor-pointer ${
                           active
                             ? "text-[#C96A3D] border-b border-[#C96A3D]"
-                            : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                            : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-slate-200"
                         }`}
                       >
                         Hook {h.label}
@@ -410,7 +410,7 @@ export function ReelScriptCard({
 
               {activeHook && (
                 <div className="space-y-1">
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11.5px] text-slate-500 dark:text-[#A8A49B]">
                     Angle: <span className="font-medium">{activeHook.angle}</span>
                   </p>
                   <textarea
@@ -419,7 +419,7 @@ export function ReelScriptCard({
                     onChange={(e) =>
                       handleUpdateHookText(activeHook.id, e.target.value)
                     }
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-[#0C1222] px-3 py-2 text-[13.5px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/35 resize-none"
+                    className="w-full rounded-lg border border-slate-200 dark:border-[#4A4742]/80 bg-slate-50/60 dark:bg-[#1E1D1B] px-3 py-2 text-[13.5px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/35 resize-none"
                   />
                 </div>
               )}
@@ -429,7 +429,7 @@ export function ReelScriptCard({
           {/* Scene Timeline */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                 Scene-by-Scene Script
               </span>
               <button
@@ -469,7 +469,7 @@ export function ReelScriptCard({
                         <span className="font-mono tabular-nums text-[12px] font-semibold text-[#C96A3D]">
                           {formatTimecode(scene.startSec)}–{formatTimecode(scene.endSec)}
                         </span>
-                        <span className="text-[12px] text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200">
+                        <span className="text-[12px] text-slate-500 dark:text-[#A8A49B] group-hover:text-slate-800 dark:group-hover:text-slate-200">
                           Scene {idx + 1}
                         </span>
                       </button>
@@ -490,11 +490,11 @@ export function ReelScriptCard({
                           <span>{isRewriting ? "Rewriting..." : "Make Punchier"}</span>
                         </button>
 
-                        <div className="inline-flex items-center border border-slate-200 dark:border-slate-700 rounded-md text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 ml-1">
+                        <div className="inline-flex items-center border border-slate-200 dark:border-[#4A4742] rounded-md text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 ml-1">
                           <button
                             type="button"
                             onClick={() => handleStepDuration(scene.id, -1)}
-                            className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer"
                             aria-label="Decrease scene duration"
                           >
                             -
@@ -503,7 +503,7 @@ export function ReelScriptCard({
                           <button
                             type="button"
                             onClick={() => handleStepDuration(scene.id, 1)}
-                            className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer"
                             aria-label="Increase scene duration"
                           >
                             +
@@ -559,7 +559,7 @@ export function ReelScriptCard({
 
                     {/* Voiceover */}
                     <div className="space-y-1">
-                      <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <label className="text-[11px] font-medium text-slate-500 dark:text-[#A8A49B]">
                         Voiceover
                       </label>
                       <textarea
@@ -573,14 +573,14 @@ export function ReelScriptCard({
                           )
                         }
                         placeholder="Exact spoken words for this scene..."
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-2.5 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30 resize-none"
+                        className="w-full rounded-lg border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-2.5 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30 resize-none"
                       />
                     </div>
 
                     {/* Caption + Shot + Audio */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <label className="text-[11px] font-medium text-slate-500 dark:text-[#A8A49B]">
                           On-screen text
                         </label>
                         <input
@@ -593,11 +593,11 @@ export function ReelScriptCard({
                               e.target.value
                             )
                           }
-                          className="w-full rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
+                          className="w-full rounded-md border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <label className="text-[11px] font-medium text-slate-500 dark:text-[#A8A49B]">
                           Visual / Shot
                         </label>
                         <input
@@ -610,11 +610,11 @@ export function ReelScriptCard({
                               e.target.value
                             )
                           }
-                          className="w-full rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
+                          className="w-full rounded-md border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <label className="text-[11px] font-medium text-slate-500 dark:text-[#A8A49B]">
                           Audio / SFX
                         </label>
                         <input
@@ -627,7 +627,7 @@ export function ReelScriptCard({
                               e.target.value
                             )
                           }
-                          className="w-full rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
+                          className="w-full rounded-md border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-2 py-1 text-[12px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
                         />
                       </div>
                     </div>
@@ -638,33 +638,33 @@ export function ReelScriptCard({
           </div>
 
           {/* CTA + Post Caption + Hashtags */}
-          <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80 space-y-3">
+          <div className="pt-3 border-t border-slate-200/80 dark:border-[#3A3835]/80 space-y-3">
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                 CTA Line
               </label>
               <input
                 type="text"
                 value={project.ctaLine}
                 onChange={(e) => commitProject({ ctaLine: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-3 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
+                className="w-full rounded-lg border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-3 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                 Post Caption
               </label>
               <textarea
                 rows={2}
                 value={project.postCaption}
                 onChange={(e) => commitProject({ postCaption: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-3 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30 resize-none"
+                className="w-full rounded-lg border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-3 py-1.5 text-[13px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30 resize-none"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#A8A49B]">
                 Hashtags
               </label>
               <input
@@ -679,7 +679,7 @@ export function ReelScriptCard({
                   commitProject({ hashtags: tags });
                 }}
                 placeholder="#imbris #reels #creator"
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0C1222] px-3 py-1.5 text-[12.5px] font-mono text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
+                className="w-full rounded-lg border border-slate-200 dark:border-[#4A4742]/80 bg-white dark:bg-[#1E1D1B] px-3 py-1.5 text-[12.5px] font-mono text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#C96A3D]/30"
               />
             </div>
           </div>
@@ -774,7 +774,7 @@ export function ReelScriptCard({
                   setIsPlaying(false);
                   setElapsedSec(0);
                 }}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C] cursor-pointer"
                 aria-label="Restart teleprompter"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -790,7 +790,7 @@ export function ReelScriptCard({
                   className={`px-1.5 py-1 rounded-md cursor-pointer transition-colors ${
                     playbackSpeed === spd
                       ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold"
-                      : "text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                      : "text-slate-500 dark:text-[#A8A49B] hover:bg-slate-200/70 dark:hover:bg-[#302F2C]"
                   }`}
                 >
                   {spd}x
@@ -823,7 +823,7 @@ export function ReelScriptCard({
               exit={{ opacity: 0, scale: 0.97, y: 10 }}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-6xl h-[92vh] max-h-[860px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl bg-white dark:bg-[#0C1222]"
+              className="w-full max-w-6xl h-[92vh] max-h-[860px] rounded-2xl overflow-hidden border border-slate-200 dark:border-[#3A3835] shadow-2xl bg-white dark:bg-[#1E1D1B]"
             >
               {renderContent(true)}
             </motion.div>

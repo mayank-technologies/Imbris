@@ -36,11 +36,11 @@ export function StudyModeCenter({
 
   return (
     <div
-      className="border border-[#14213D]/10 dark:border-slate-800 rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/35 p-6 space-y-6 text-left my-4 relative"
+      className="border border-[#14213D]/10 dark:border-[#3A3835] rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/35 p-6 space-y-6 text-left my-4 relative"
       id="nexa-study-mode-center"
     >
       {/* 1. Header with ELI10 Toggle */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 dark:border-[#3A3835] pb-5">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-[#C96A3D]/10 text-[#C96A3D] rounded-2xl shrink-0">
             <GraduationCap className="w-5 h-5" />
@@ -61,7 +61,7 @@ export function StudyModeCenter({
           className={`flex items-center gap-2.5 px-4 py-2 rounded-2xl border transition-all duration-300 ${
             explainLikeIm10
               ? "bg-[#C96A3D]/10 border-[#C96A3D]/30 text-[#C96A3D] shadow-xs"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500"
+              : "bg-white dark:bg-[#262624] border-slate-200 dark:border-[#3A3835] text-slate-500"
           }`}
           id="nexa-eli10-toggle-button"
         >
@@ -90,9 +90,9 @@ export function StudyModeCenter({
             <button
               key={idx}
               onClick={() => onQuickAction(action.text)}
-              className="flex flex-col items-start p-5 bg-white dark:bg-[#151f38] hover:bg-slate-50 dark:hover:bg-[#1b2a4e] border border-slate-100 dark:border-slate-800/60 rounded-2xl text-left shadow-2xs group transition-all"
+              className="flex flex-col items-start p-5 bg-white dark:bg-[#151f38] hover:bg-slate-50 dark:hover:bg-[#1b2a4e] border border-slate-100 dark:border-[#3A3835]/60 rounded-2xl text-left shadow-2xs group transition-all"
             >
-              <div className="p-2 ml bg-slate-50 dark:bg-slate-900 rounded-lg text-slate-400 mb-3 group-hover:text-[#C96A3D]">
+              <div className="p-2 ml bg-slate-50 dark:bg-[#262624] rounded-lg text-slate-400 mb-3 group-hover:text-[#C96A3D]">
                 <Layers className="w-4 h-4" />
               </div>
               <h6 className="font-bold text-xs text-[#14213D] dark:text-slate-100 mb-1 group-hover:text-[#C96A3D] transition-colors leading-snug">

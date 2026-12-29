@@ -80,7 +80,7 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//, /^\/auth\//],
@@ -137,6 +137,16 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
+              if (
+                id.includes('xlsx') ||
+                id.includes('pptxgenjs') ||
+                id.includes('docx') ||
+                id.includes('mammoth') ||
+                id.includes('jszip') ||
+                id.includes('dompurify')
+              ) {
+                return 'vendor-office';
+              }
               if (id.includes('react') || id.includes('motion')) {
                 return 'vendor-core';
               }

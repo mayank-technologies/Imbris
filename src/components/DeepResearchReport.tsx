@@ -14,14 +14,14 @@ interface DeepResearchReportProps {
 export function DeepResearchReport({ report, onExport }: DeepResearchReportProps) {
   return (
     <div
-      className="border border-[#14213D]/10 dark:border-slate-800/80 rounded-2xl bg-slate-50/40 dark:bg-[#12192c]/50 p-6 md:p-8 space-y-6 text-left my-4 hover:shadow-xs transition-shadow duration-300 relative overflow-hidden"
+      className="border border-[#14213D]/10 dark:border-[#3A3835]/80 rounded-2xl bg-slate-50/40 dark:bg-[#12192c]/50 p-6 md:p-8 space-y-6 text-left my-4 hover:shadow-xs transition-shadow duration-300 relative overflow-hidden"
       id="nexa-deep-research-report"
     >
       {/* Decorative vertical ribbon */}
       <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-[#C96A3D]" />
 
       {/* Report Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#3A3835] pb-5">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-[#C96A3D]/10 text-[#C96A3D] rounded-2xl shrink-0">
             <FileText className="w-5 h-5" />
@@ -57,7 +57,7 @@ export function DeepResearchReport({ report, onExport }: DeepResearchReportProps
         <h5 className="text-xs font-bold uppercase tracking-widest text-slate-400">
           Executive Summary
         </h5>
-        <p className="text-sm text-[#14213D]/90 dark:text-slate-200 leading-relaxed font-normal p-4 bg-white dark:bg-[#151f38] border border-slate-100 dark:border-slate-800/60 rounded-2xl">
+        <p className="text-sm text-[#14213D]/90 dark:text-slate-200 leading-relaxed font-normal p-4 bg-white dark:bg-[#151f38] border border-slate-100 dark:border-[#3A3835]/60 rounded-2xl">
           {report.executiveSummary}
         </p>
       </div>
@@ -73,7 +73,7 @@ export function DeepResearchReport({ report, onExport }: DeepResearchReportProps
             {report.keyInsights.map((insight, idx) => (
               <div
                 key={idx}
-                className="flex items-start gap-3 p-4 bg-white dark:bg-[#151f38] border border-slate-100 dark:border-slate-800/60 rounded-2xl"
+                className="flex items-start gap-3 p-4 bg-white dark:bg-[#151f38] border border-slate-100 dark:border-[#3A3835]/60 rounded-2xl"
               >
                 <div className="p-1 text-slate-100 bg-[#C96A3D] rounded-lg shrink-0 mt-0.5">
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -118,7 +118,7 @@ export function DeepResearchReport({ report, onExport }: DeepResearchReportProps
 
       {/* 4. Referenced bibliography */}
       {report.references && report.references.length > 0 && (
-        <div className="border-t border-slate-150 dark:border-slate-800 pt-5 space-y-3">
+        <div className="border-t border-slate-150 dark:border-[#3A3835] pt-5 space-y-3">
           <h5 className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
             <Link className="w-4 h-4 text-slate-450" />
             Cited Bibliography References

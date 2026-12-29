@@ -5,6 +5,10 @@
 
 import { getModelEntry } from "../../modelRegistry.js";
 import {
+  ensureDiscoveredBackupModels,
+  getAlternateDiscoveredModels,
+} from "../backupDiscovery.js";
+import {
   isGroqFeatureEnabled,
   isOpenRouterFeatureEnabled,
   resolveProviderKeys,
@@ -334,25 +338,50 @@ export class OpenAiCompatibleProviderAdapter implements AIProviderAdapter {
     stream: boolean,
     signal: AbortSignal
   ): Promise<Response> {
-    const useJsonFormatFirst = Boolean(request.responseSchema) && this.name === "groq";
-    const payload = this.buildPayload(request, stream, useJsonFormatFirst);
+    await ensureDiscoveredBackupModels(this.name);
+    const candidateModels = Array.from(
+      new Set([request.model, ...getAlternateDiscoveredModels(this.name, request.model)])
+    ).slice(0, 3);
 
-    const response = await fetch(this.cfg.endpointUrl, {
-      method: "POST",
-      headers: this.buildHeaders(apiKey),
-      body: JSON.stringify(payload),
-      signal,
-    });
+    let lastStatus = 502;
+    let lastErrorBody = "";
 
-    if (!response.ok) {
+    for (let i = 0; i < candidateModels.length; i++) {
+      const modelId = candidateModels[i];
+      const attemptRequest = modelId === request.model ? request : { ...request, model: modelId };
+      const useJsonFormatFirst = Boolean(attemptRequest.responseSchema) && this.name === "groq";
+      const payload = this.buildPayload(attemptRequest, stream, useJsonFormatFirst);
+
+      let response: Response;
+      try {
+        response = await fetch(this.cfg.endpointUrl, {
+          method: "POST",
+          headers: this.buildHeaders(apiKey),
+          body: JSON.stringify(payload),
+          signal,
+        });
+      } catch (fetchErr: any) {
+        if (i + 1 < candidateModels.length && !signal.aborted) {
+          continue;
+        }
+        throw fetchErr;
+      }
+
+      if (response.ok) {
+        return response;
+      }
+
       const errorBody = await response.text().catch(() => "");
+      lastStatus = response.status;
+      lastErrorBody = errorBody;
+
       // Some free models or strict JSON mode prompts reject response_format=json_object with 400; retry once without it
       if (
         response.status === 400 &&
         useJsonFormatFirst &&
         /response_format|json_object|json/i.test(errorBody)
       ) {
-        const retryPayload = this.buildPayload(request, stream, false);
+        const retryPayload = this.buildPayload(attemptRequest, stream, false);
         const retryResponse = await fetch(this.cfg.endpointUrl, {
           method: "POST",
           headers: this.buildHeaders(apiKey),
@@ -362,30 +391,32 @@ export class OpenAiCompatibleProviderAdapter implements AIProviderAdapter {
         if (retryResponse.ok) {
           return retryResponse;
         }
-        const retryErrText = await retryResponse.text().catch(() => "");
-        const category = mapHttpStatusToCategory(retryResponse.status, retryErrText);
-        throw new ProviderAdapterError(
-          this.name,
-          category,
-          sanitizeProviderErrorMessage(
-            retryErrText || `HTTP ${retryResponse.status} from ${this.cfg.displayName}`
-          ),
-          { statusCode: retryResponse.status }
-        );
+        lastStatus = retryResponse.status;
+        lastErrorBody = await retryResponse.text().catch(() => "");
       }
 
-      const category = mapHttpStatusToCategory(response.status, errorBody);
-      throw new ProviderAdapterError(
-        this.name,
-        category,
-        sanitizeProviderErrorMessage(
-          errorBody || `HTTP ${response.status} from ${this.cfg.displayName}`
-        ),
-        { statusCode: response.status }
-      );
+      const modelUnavailable =
+        response.status === 404 ||
+        response.status === 400 ||
+        response.status === 429 ||
+        response.status >= 500 ||
+        /does not exist|not found|do not have access|decommissioned|no longer supported|model/i.test(
+          errorBody
+        );
+
+      if (modelUnavailable && i + 1 < candidateModels.length && !signal.aborted) {
+        continue;
+      }
+      break;
     }
 
-    return response;
+    const category = mapHttpStatusToCategory(lastStatus, lastErrorBody);
+    throw new ProviderAdapterError(
+      this.name,
+      category,
+      sanitizeProviderErrorMessage(lastErrorBody || `HTTP ${lastStatus} from ${this.cfg.displayName}`),
+      { statusCode: lastStatus }
+    );
   }
 
   private buildGroundingReason(request: ProviderInvokeRequest): string | undefined {

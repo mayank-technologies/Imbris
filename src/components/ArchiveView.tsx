@@ -42,9 +42,9 @@ export function ArchiveView({
   });
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/20 p-4 md:p-6 overflow-hidden">
+    <div className="flex-1 flex flex-col min-h-0 bg-slate-50/40 dark:bg-[#1A1918]/20 p-4 md:p-6 overflow-hidden">
       {/* Header Panel */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/60 dark:border-slate-800/60 shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/60 dark:border-[#3A3835]/60 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-500">
             <Archive className="w-5 h-5" />
@@ -63,7 +63,7 @@ export function ArchiveView({
         </div>
         <button
           onClick={onClose}
-          className="self-start sm:self-center px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-550 dark:text-slate-300 text-xs font-black uppercase tracking-wider rounded-xl cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+          className="self-start sm:self-center px-4 py-2 hover:bg-slate-100 dark:hover:bg-[#262624] border border-slate-200 dark:border-[#3A3835] text-slate-550 dark:text-slate-300 text-xs font-black uppercase tracking-wider rounded-xl cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
         >
           <X className="w-4 h-4" />
           <span>Back to Chat</span>
@@ -78,7 +78,7 @@ export function ArchiveView({
             placeholder="Search archived conversations..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-xs py-2.5 pl-9 pr-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-all font-medium h-10"
+            className="w-full text-xs py-2.5 pl-9 pr-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-all font-medium h-10"
           />
           <Search className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
           {searchQuery && (
@@ -102,7 +102,7 @@ export function ArchiveView({
               exit={{ opacity: 0, y: -10 }}
               className="flex flex-col items-center justify-center py-24 text-center border-2 border-dashed border-slate-150 dark:border-slate-850 rounded-3xl p-8"
             >
-              <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900/40 flex items-center justify-center mb-4">
+              <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-[#262624]/40 flex items-center justify-center mb-4">
                 <Archive className="w-8 h-8 text-slate-400" />
               </div>
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
@@ -132,7 +132,7 @@ export function ArchiveView({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   transition={{ duration: 0.2 }}
-                  className="p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-[#11192e] shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between gap-4"
+                  className="p-4 rounded-2xl border border-slate-200/60 dark:border-[#3A3835] bg-white dark:bg-[#262624] shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between gap-4"
                 >
                   <div className="min-w-0">
                     <div className="flex items-start justify-between gap-3">
@@ -159,7 +159,7 @@ export function ArchiveView({
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-850 gap-2">
                     <button
                       onClick={() => onSelectSession(session.id)}
-                      className="text-[10.5px] font-black text-slate-500 hover:text-slate-850 dark:text-slate-400 dark:hover:text-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
+                      className="text-[10.5px] font-black text-slate-500 hover:text-slate-850 dark:text-[#A8A49B] dark:hover:text-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       <span>Open Read-Only</span>
                       <ArrowRight className="w-3 h-3" />

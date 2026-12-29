@@ -28,6 +28,18 @@ const PREVIEWABLE_LANGUAGE_MAP: Record<string, CanvasLanguage> = {
   scss: "css",
   md: "markdown",
   markdown: "markdown",
+  sheet: "sheet",
+  spreadsheet: "sheet",
+  xlsx: "sheet",
+  slides: "slides",
+  deck: "slides",
+  pptx: "slides",
+  doc: "doc",
+  docx: "doc",
+  whiteboard: "whiteboard",
+  board: "whiteboard",
+  notebook: "notebook",
+  ipynb: "notebook",
 };
 
 export function normalizeCanvasLanguage(
@@ -88,6 +100,18 @@ export function isAutoOpenableArtifact(
       return /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph)\b/im.test(
         trimmed
       );
+    case "markdown":
+      return (
+        trimmed.length >= 280 &&
+        trimmed.split(/\r?\n/).length >= 10 &&
+        /^#{1,3}\s+\S+/m.test(trimmed)
+      );
+    case "sheet":
+    case "slides":
+    case "doc":
+    case "whiteboard":
+    case "notebook":
+      return trimmed.startsWith("{") && trimmed.length >= 30;
     default:
       return false;
   }
@@ -109,6 +133,16 @@ export function getCanvasLanguageLabel(language: CanvasLanguage): string {
       return "CSS";
     case "markdown":
       return "Markdown";
+    case "sheet":
+      return "Sheet";
+    case "slides":
+      return "Slides";
+    case "doc":
+      return "Doc";
+    case "whiteboard":
+      return "Whiteboard";
+    case "notebook":
+      return "Notebook";
   }
 }
 
@@ -128,6 +162,16 @@ export function getArtifactFileExtension(language: CanvasLanguage): string {
       return "css";
     case "markdown":
       return "md";
+    case "sheet":
+      return "xlsx";
+    case "slides":
+      return "pptx";
+    case "doc":
+      return "docx";
+    case "whiteboard":
+      return "svg";
+    case "notebook":
+      return "ipynb";
   }
 }
 
@@ -137,6 +181,23 @@ export function extractArtifactTitle(
   fallbackNumber: number
 ): string {
   const trimmed = (code || "").trim();
+
+  if (
+    language === "sheet" ||
+    language === "slides" ||
+    language === "doc" ||
+    language === "whiteboard" ||
+    language === "notebook"
+  ) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const t = parsed?.title || parsed?.deckTitle || parsed?.notebookTitle;
+      if (typeof t === "string" && t.trim()) return t.trim().slice(0, 60);
+    } catch {
+      // ignore malformed draft JSON
+    }
+    return `${getCanvasLanguageLabel(language)} ${fallbackNumber}`;
+  }
 
   if (language === "html") {
     const titleMatch = trimmed.match(/<title[^>]*>([^<\n]{1,60})<\/title>/i);
@@ -561,22 +622,68 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function formatInlineMarkdownSafe(raw: string): string {
+  const escaped = escapeHtml(raw);
+  // Protect inline code spans first
+  const codeSpans: string[] = [];
+  const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_m, code) => {
+    const idx = codeSpans.push(`<code>${code}</code>`) - 1;
+    return `@@CODE_${idx}@@`;
+  });
+
+  const formatted = withPlaceholders
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    )
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replace(/~~([^~]+)~~/g, "<del>$1</del>");
+
+  return formatted.replace(/@@CODE_(\d+)@@/g, (_m, idx) => codeSpans[Number(idx)] || "");
+}
+
+function splitMarkdownTableRow(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
 function renderMarkdownSafeHtml(md: string): string {
   const lines = md.split(/\r?\n/);
   const out: string[] = [];
   let inCode = false;
+  let codeLang = "";
   let codeLines: string[] = [];
+  let listType: "ul" | "ol" | null = null;
 
-  for (const line of lines) {
+  const closeList = () => {
+    if (listType) {
+      out.push(`</${listType}>`);
+      listType = null;
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
     if (line.trim().startsWith("```")) {
+      closeList();
       if (!inCode) {
         inCode = true;
+        codeLang = line.trim().slice(3).trim();
         codeLines = [];
       } else {
+        const langAttr = codeLang ? ` data-lang="${escapeHtml(codeLang)}"` : "";
         out.push(
-          `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`
+          `<pre${langAttr}><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`
         );
         inCode = false;
+        codeLang = "";
       }
       continue;
     }
@@ -587,25 +694,96 @@ function renderMarkdownSafeHtml(md: string): string {
 
     const trimmed = line.trim();
     if (!trimmed) {
-      out.push("");
+      closeList();
       continue;
     }
-    if (/^###\s+/.test(trimmed)) {
-      out.push(`<h3>${escapeHtml(trimmed.replace(/^###\s+/, ""))}</h3>`);
-    } else if (/^##\s+/.test(trimmed)) {
-      out.push(`<h2>${escapeHtml(trimmed.replace(/^##\s+/, ""))}</h2>`);
-    } else if (/^#\s+/.test(trimmed)) {
-      out.push(`<h1>${escapeHtml(trimmed.replace(/^#\s+/, ""))}</h1>`);
-    } else if (/^[-*]\s+/.test(trimmed)) {
-      out.push(`<li>${escapeHtml(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
-    } else if (/^>\s+/.test(trimmed)) {
-      out.push(`<blockquote>${escapeHtml(trimmed.replace(/^>\s+/, ""))}</blockquote>`);
-    } else {
-      const formatted = escapeHtml(trimmed)
-        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/`([^`]+)`/g, "<code>$1</code>");
-      out.push(`<p>${formatted}</p>`);
+
+    // GFM table detection
+    if (
+      trimmed.includes("|") &&
+      i + 1 < lines.length &&
+      /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(lines[i + 1])
+    ) {
+      closeList();
+      const headers = splitMarkdownTableRow(trimmed);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim().includes("|") && lines[i].trim() !== "") {
+        rows.push(splitMarkdownTableRow(lines[i]));
+        i += 1;
+      }
+      i -= 1;
+
+      const ths = headers
+        .map((h) => `<th>${formatInlineMarkdownSafe(h)}</th>`)
+        .join("");
+      const trs = rows
+        .map(
+          (r) =>
+            `<tr>${headers
+              .map((_h, idx) => `<td>${formatInlineMarkdownSafe(r[idx] || "")}</td>`)
+              .join("")}</tr>`
+        )
+        .join("");
+      out.push(`<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+      continue;
     }
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      closeList();
+      out.push("<hr />");
+      continue;
+    }
+
+    if (/^####\s+/.test(trimmed)) {
+      closeList();
+      out.push(`<h4>${formatInlineMarkdownSafe(trimmed.replace(/^####\s+/, ""))}</h4>`);
+    } else if (/^###\s+/.test(trimmed)) {
+      closeList();
+      out.push(`<h3>${formatInlineMarkdownSafe(trimmed.replace(/^###\s+/, ""))}</h3>`);
+    } else if (/^##\s+/.test(trimmed)) {
+      closeList();
+      out.push(`<h2>${formatInlineMarkdownSafe(trimmed.replace(/^##\s+/, ""))}</h2>`);
+    } else if (/^#\s+/.test(trimmed)) {
+      closeList();
+      out.push(`<h1>${formatInlineMarkdownSafe(trimmed.replace(/^#\s+/, ""))}</h1>`);
+    } else if (/^[-*]\s+\[([ xX])\]\s+/.test(trimmed)) {
+      const m = trimmed.match(/^[-*]\s+\[([ xX])\]\s+(.*)$/);
+      const checked = m?.[1]?.toLowerCase() === "x";
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        out.push('<ul class="checklist">');
+      }
+      out.push(
+        `<li class="check-item${checked ? " checked" : ""}"><span class="check-box">${checked ? "&#10003;" : ""}</span><span>${formatInlineMarkdownSafe(m?.[2] || "")}</span></li>`
+      );
+    } else if (/^[-*]\s+/.test(trimmed)) {
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        out.push("<ul>");
+      }
+      out.push(`<li>${formatInlineMarkdownSafe(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
+    } else if (/^\d+\.\s+/.test(trimmed)) {
+      if (listType !== "ol") {
+        closeList();
+        listType = "ol";
+        out.push("<ol>");
+      }
+      out.push(`<li>${formatInlineMarkdownSafe(trimmed.replace(/^\d+\.\s+/, ""))}</li>`);
+    } else if (/^>\s?/.test(trimmed)) {
+      closeList();
+      out.push(`<blockquote>${formatInlineMarkdownSafe(trimmed.replace(/^>\s?/, ""))}</blockquote>`);
+    } else {
+      closeList();
+      out.push(`<p>${formatInlineMarkdownSafe(trimmed)}</p>`);
+    }
+  }
+
+  closeList();
+  if (inCode && codeLines.length > 0) {
+    out.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
   }
 
   return out.join("\n");
@@ -1167,8 +1345,11 @@ ${code}
 </html>`;
   }
 
-  // Markdown rendered safely inside sandbox
+  // Markdown rendered safely inside sandbox with editorial typography
   const mdHtml = renderMarkdownSafeHtml(code);
+  const surfaceBg = palette.isDark ? "#0b1120" : "#f8f9fb";
+  const paperBg = palette.isDark ? "#0f172a" : "#ffffff";
+  const softBg = palette.isDark ? "rgba(255,255,255,0.03)" : "#f3f4f6";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1176,26 +1357,117 @@ ${code}
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${bridgeScript}
   <style>
+    * { box-sizing: border-box; }
     body {
-      margin: 0 auto;
-      max-width: 720px;
-      padding: 28px 24px;
+      margin: 0;
+      padding: 28px 18px 48px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: ${palette.bg};
+      background: ${surfaceBg};
       color: ${palette.fg};
-      line-height: 1.65;
-      font-size: 14px;
+      line-height: 1.7;
+      font-size: 14.5px;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
     }
-    h1, h2, h3 { line-height: 1.3; margin-top: 1.4em; margin-bottom: 0.5em; }
-    h1:first-child, h2:first-child { margin-top: 0; }
-    code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 2px 5px; border-radius: 4px; border: 1px solid ${palette.border}; }
-    pre { padding: 14px; border-radius: 8px; border: 1px solid ${palette.border}; overflow-x: auto; }
-    pre code { border: none; padding: 0; }
-    blockquote { border-left: 3px solid #c96a3d; padding-left: 12px; margin-left: 0; color: ${palette.muted}; }
+    article.doc {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 36px 40px;
+      background: ${paperBg};
+      border: 1px solid ${palette.border};
+      border-radius: 14px;
+    }
+    @media (max-width: 640px) {
+      body { padding: 12px 10px 28px; }
+      article.doc { padding: 22px 18px; border-radius: 10px; }
+    }
+    h1, h2, h3, h4 {
+      letter-spacing: -0.02em;
+      line-height: 1.28;
+      margin-top: 1.65em;
+      margin-bottom: 0.55em;
+      color: ${palette.fg};
+      text-wrap: balance;
+    }
+    h1 { font-size: 1.75rem; font-weight: 800; margin-top: 0; padding-bottom: 0.45em; border-bottom: 1px solid ${palette.border}; }
+    h2 { font-size: 1.2rem; font-weight: 700; }
+    h3 { font-size: 1.02rem; font-weight: 650; }
+    h4 { font-size: 0.94rem; font-weight: 650; color: ${palette.muted}; }
+    p { margin: 0 0 0.95em; }
+    a { color: #c96a3d; text-decoration: none; border-bottom: 1px solid rgba(201,106,61,0.35); }
+    a:hover { border-bottom-color: #c96a3d; }
+    ul, ol { margin: 0.4em 0 1.05em; padding-left: 1.45em; }
+    li { margin-bottom: 0.35em; }
+    ul.checklist { list-style: none; padding-left: 0; }
+    li.check-item { display: flex; align-items: flex-start; gap: 9px; padding: 3px 0; }
+    li.check-item.checked span:last-child { color: ${palette.muted}; text-decoration: line-through; }
+    .check-box {
+      width: 16px; height: 16px; margin-top: 4px; flex-shrink: 0;
+      border-radius: 4px; border: 1px solid ${palette.border};
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: #fff;
+      background: ${paperBg};
+    }
+    li.check-item.checked .check-box { background: #c96a3d; border-color: #c96a3d; }
+    hr { border: none; border-top: 1px solid ${palette.border}; margin: 1.8em 0; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84em;
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: ${softBg};
+      border: 1px solid ${palette.border};
+    }
+    pre {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid ${palette.border};
+      background: ${softBg};
+      overflow-x: auto;
+      line-height: 1.55;
+      margin: 1em 0 1.2em;
+    }
+    pre code { border: none; background: transparent; padding: 0; font-size: 12.5px; }
+    blockquote {
+      margin: 1.1em 0;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid ${palette.border};
+      background: ${softBg};
+      color: ${palette.muted};
+      font-style: normal;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.1em 0 1.3em;
+      border: 1px solid ${palette.border};
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+    th {
+      background: ${softBg};
+      font-weight: 700;
+      padding: 9px 12px;
+      border-bottom: 1px solid ${palette.border};
+      white-space: nowrap;
+    }
+    td {
+      padding: 8px 12px;
+      border-bottom: 1px solid ${palette.border};
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
   </style>
 </head>
 <body>
+  <article class="doc">
 ${mdHtml}
+  </article>
 </body>
 </html>`;
 }

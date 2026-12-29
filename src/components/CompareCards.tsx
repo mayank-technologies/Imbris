@@ -22,7 +22,7 @@ export function CompareCards({
 }: CompareCardsProps) {
   return (
     <div className="space-y-2.5 my-2">
-      <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-[#A8A49B]">
         <span>Side-by-Side Compare — pick the reply you want to keep</span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -34,10 +34,10 @@ export function CompareCards({
               className={`flex flex-col rounded-2xl border p-4 transition-colors ${
                 isPicked
                   ? "border-[#C96A3D] bg-[#C96A3D]/[0.04] dark:bg-[#C96A3D]/[0.08]"
-                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e]"
+                  : "border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624]"
               }`}
             >
-              <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-[#3A3835]">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-white">
                   {opt.routingTier === "fast" ? (
                     <Zap className="w-3.5 h-3.5 text-sky-500" />
@@ -64,7 +64,7 @@ export function CompareCards({
                 )}
               </div>
 
-              <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end">
+              <div className="pt-3 mt-3 border-t border-slate-100 dark:border-[#3A3835] flex items-center justify-end">
                 <button
                   type="button"
                   disabled={opt.isLoading || opt.isError}
@@ -72,7 +72,7 @@ export function CompareCards({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-45 ${
                     isPicked
                       ? "bg-[#C96A3D] text-white"
-                      : "border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 hover:text-[#C96A3D]"
+                      : "border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 hover:text-[#C96A3D]"
                   }`}
                 >
                   {isPicked && <Check className="w-3.5 h-3.5" />}

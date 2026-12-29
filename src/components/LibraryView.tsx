@@ -350,11 +350,11 @@ export function LibraryView({
 
   return (
     <div
-      className="flex-1 flex flex-col min-h-0 bg-slate-50/40 dark:bg-[#0e1628] p-4 sm:p-6 overflow-hidden"
+      className="flex-1 flex flex-col min-h-0 bg-slate-50/40 dark:bg-[#1A1918] p-4 sm:p-6 overflow-hidden"
       id="imbris-library-view"
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-[#3A3835] shrink-0">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[#C96A3D]/12 text-[#C96A3D] flex items-center justify-center shrink-0">
             <Images className="w-5 h-5" />
@@ -363,7 +363,7 @@ export function LibraryView({
             <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
               Media Library
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-[#A8A49B] tabular-nums mt-0.5">
               {FEATURE_FLAGS.IMAGE_STUDIO_ENABLED && (
                 <>
                   <span>{images.length} {images.length === 1 ? "image" : "images"}</span>
@@ -386,7 +386,7 @@ export function LibraryView({
         <button
           type="button"
           onClick={onClose}
-          className="self-start sm:self-center inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="self-start sm:self-center inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Chat</span>
@@ -396,7 +396,7 @@ export function LibraryView({
       {/* Segmented Tabs */}
       <div className="my-4 flex items-center justify-between gap-3 shrink-0">
         <div
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#121a2d] border border-slate-200 dark:border-slate-800"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#21201E] border border-slate-200 dark:border-[#3A3835]"
           role="tablist"
           aria-label="Library Media Categories"
         >
@@ -409,7 +409,7 @@ export function LibraryView({
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                 activeTab === "images"
                   ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -427,7 +427,7 @@ export function LibraryView({
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                 activeTab === "videos"
                   ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Video className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -444,7 +444,7 @@ export function LibraryView({
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
               activeTab === "study"
                 ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
             }`}
           >
             <GraduationCap className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -460,7 +460,7 @@ export function LibraryView({
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
               activeTab === "reels"
                 ? "bg-white dark:bg-[#1a243d] text-slate-900 dark:text-white shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
             }`}
           >
             <Clapperboard className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -474,14 +474,14 @@ export function LibraryView({
       <div className="flex-1 min-h-0 overflow-y-auto pr-1 scrollbar-thin">
         {activeTab === "images" ? (
           images.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl bg-white/50 dark:bg-[#262624]/50">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
                 <ImageIcon className="w-6 h-6 text-slate-400" />
               </div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 No saved images yet
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1 max-w-sm leading-relaxed">
                 Images you share or capture with Imbris will appear here so you can preview, animate into video, download, or delete them anytime.
               </p>
             </div>
@@ -492,7 +492,7 @@ export function LibraryView({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] overflow-hidden flex flex-col"
+                    className="rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] overflow-hidden flex flex-col"
                   >
                     <button
                       type="button"
@@ -524,7 +524,7 @@ export function LibraryView({
                       </div>
                     </button>
 
-                    <div className="p-3.5 flex items-center justify-between gap-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="p-3.5 flex items-center justify-between gap-2.5 border-t border-slate-100 dark:border-[#3A3835]/80">
                       <div className="min-w-0">
                         <p
                           className="text-xs font-semibold text-slate-900 dark:text-white truncate"
@@ -532,7 +532,7 @@ export function LibraryView({
                         >
                           {item.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 truncate">
+                        <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums mt-0.5 truncate">
                           {item.size ? `${item.size} · ` : ""}
                           {formatLibraryDate(item.createdAt)}
                         </p>
@@ -554,7 +554,7 @@ export function LibraryView({
                         <button
                           type="button"
                           onClick={() => setPreviewImage(item)}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                           title="Preview image"
                           aria-label={`Preview ${item.name}`}
                         >
@@ -563,7 +563,7 @@ export function LibraryView({
                         <button
                           type="button"
                           onClick={() => downloadImageAsset(item)}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] transition-colors cursor-pointer"
                           title="Download image"
                           aria-label={`Download ${item.name}`}
                         >
@@ -575,7 +575,7 @@ export function LibraryView({
                             if (previewImage?.id === item.id) setPreviewImage(null);
                             onDeleteImage(item.id);
                           }}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-[#A8A49B] hover:text-rose-500 transition-colors cursor-pointer"
                           title="Delete image from Library"
                           aria-label={`Delete ${item.name}`}
                         >
@@ -590,14 +590,14 @@ export function LibraryView({
           )
         ) : activeTab === "study" ? (
           studyPacks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl bg-white/50 dark:bg-[#262624]/50">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
                 <GraduationCap className="w-6 h-6 text-slate-400" />
               </div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 No study packs yet
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1 max-w-sm leading-relaxed">
                 Switch to Study Coach in chat to generate daily flashcards, revision checklists, and exam drills. Your progress saves here automatically.
               </p>
             </div>
@@ -609,28 +609,28 @@ export function LibraryView({
                 return (
                   <div
                     key={pack.id}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] p-4 flex flex-col justify-between gap-4"
+                    className="rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] p-4 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <p className="text-[11px] font-medium text-[#C96A3D] flex items-center gap-1.5">
                         <span>{pack.examTag}</span>
                         <span aria-hidden="true" className="text-slate-400">·</span>
-                        <span className="text-slate-500 dark:text-slate-400 capitalize">
+                        <span className="text-slate-500 dark:text-[#A8A49B] capitalize">
                           {pack.difficulty}
                         </span>
                       </p>
                       <h4 className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2">
                         {pack.title}
                       </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                      <p className="text-xs text-slate-500 dark:text-[#A8A49B] line-clamp-2">
                         {pack.summary}
                       </p>
-                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
+                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B] pt-1">
                         {due} due · {(pack.flashcards || []).length} cards ·{" "}
                         {doneChecks}/{(pack.checklist || []).length} done
                       </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#3A3835]/80">
                       <span className="text-[11px] text-slate-400 tabular-nums">
                         {formatLibraryDate(pack.createdAt)}
                       </span>
@@ -650,7 +650,7 @@ export function LibraryView({
                               if (previewStudyId === pack.id) setPreviewStudyId(null);
                               onDeleteStudyPack(pack.id);
                             }}
-                            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 cursor-pointer"
+                            className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-[#A8A49B] hover:text-rose-500 cursor-pointer"
                             title="Delete study pack"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -665,14 +665,14 @@ export function LibraryView({
           )
         ) : activeTab === "reels" ? (
           reelProjects.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl bg-white/50 dark:bg-[#262624]/50">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
                 <Clapperboard className="w-6 h-6 text-slate-400" />
               </div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 No reel scripts yet
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1 max-w-sm leading-relaxed">
                 Switch to Reel Studio in chat to draft A/B/C hooks, scene-by-scene timelines, and 9:16 teleprompter scripts with .srt export.
               </p>
             </div>
@@ -687,17 +687,17 @@ export function LibraryView({
                 return (
                   <div
                     key={project.id}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] p-4 flex flex-col justify-between gap-4"
+                    className="rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] p-4 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <p className="text-[11px] font-medium text-[#C96A3D] flex items-center gap-1.5">
                         <span>{project.platform}</span>
                         <span aria-hidden="true" className="text-slate-400">·</span>
-                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-[#A8A49B]">
                           {totalSec}s
                         </span>
                         <span aria-hidden="true" className="text-slate-400">·</span>
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-slate-500 dark:text-[#A8A49B]">
                           {project.tone}
                         </span>
                       </p>
@@ -705,15 +705,15 @@ export function LibraryView({
                         {project.title}
                       </h4>
                       {activeHook && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 italic">
+                        <p className="text-xs text-slate-500 dark:text-[#A8A49B] line-clamp-2 italic">
                           “{activeHook.text}”
                         </p>
                       )}
-                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
+                      <p className="text-[11.5px] font-mono tabular-nums text-slate-500 dark:text-[#A8A49B] pt-1">
                         {timed.length} scenes · {project.hooks.length} hooks
                       </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#3A3835]/80">
                       <span className="text-[11px] text-slate-400 tabular-nums">
                         {formatLibraryDate(project.createdAt)}
                       </span>
@@ -729,7 +729,7 @@ export function LibraryView({
                         <button
                           type="button"
                           onClick={() => downloadReelSrtFile(project)}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-600 dark:text-slate-300 cursor-pointer"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-600 dark:text-slate-300 cursor-pointer"
                           title="Download .srt captions"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -741,7 +741,7 @@ export function LibraryView({
                               if (previewReelId === project.id) setPreviewReelId(null);
                               onDeleteReelProject(project.id);
                             }}
-                            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 cursor-pointer"
+                            className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-[#A8A49B] hover:text-rose-500 cursor-pointer"
                             title="Delete reel script"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -755,14 +755,14 @@ export function LibraryView({
             </div>
           )
         ) : videos.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/50 dark:bg-[#11192e]/50">
+          <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl bg-white/50 dark:bg-[#262624]/50">
             <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
               <Film className="w-6 h-6 text-slate-400" />
             </div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               No generated videos yet
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1 max-w-sm leading-relaxed">
               8-second HD videos generated by Imbris will appear here for playback, MP4 download, or removal.
             </p>
           </div>
@@ -785,7 +785,7 @@ export function LibraryView({
               return (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] overflow-hidden flex flex-col"
+                  className="rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] overflow-hidden flex flex-col"
                 >
                   <button
                     type="button"
@@ -839,7 +839,7 @@ export function LibraryView({
                       <div
                         className="w-full h-full flex flex-col items-center justify-center gap-2 px-4 text-center"
                         style={{
-                          background: `linear-gradient(155deg, ${item.sceneSpec?.skyColor || "#0b1120"}, ${item.sceneSpec?.groundColor || "#1e293b"})`,
+                          background: `linear-gradient(155deg, ${item.sceneSpec?.skyColor || "#1A1918"}, ${item.sceneSpec?.groundColor || "#1e293b"})`,
                         }}
                       >
                         <div className="w-11 h-11 rounded-full bg-black/50 border border-white/15 flex items-center justify-center text-white group-hover:bg-[#C96A3D] group-hover:border-[#C96A3D] transition-colors">
@@ -861,7 +861,7 @@ export function LibraryView({
                     </div>
                   </button>
 
-                  <div className="p-3.5 flex flex-col gap-3 border-t border-slate-100 dark:border-slate-800/80 flex-1 justify-between">
+                  <div className="p-3.5 flex flex-col gap-3 border-t border-slate-100 dark:border-[#3A3835]/80 flex-1 justify-between">
                     <div className="min-w-0">
                       <p
                         className="text-xs font-semibold text-slate-900 dark:text-white truncate"
@@ -869,7 +869,7 @@ export function LibraryView({
                       >
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                      <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] line-clamp-1 mt-0.5">
                         {item.prompt ||
                           item.cinematicSpec?.summary ||
                           item.templateSpec?.summary ||
@@ -884,12 +884,12 @@ export function LibraryView({
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#3A3835]/80">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setPreviewVideo(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <Play className="w-3 h-3" />
                           <span>Preview</span>
@@ -919,7 +919,7 @@ export function LibraryView({
                             onClick={() =>
                               downloadBlenderScript(item.blenderScript || "", item.title)
                             }
-                            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                             title="Download Blender Python (.py)"
                             aria-label={`Download Blender script for ${item.title}`}
                           >
@@ -932,7 +932,7 @@ export function LibraryView({
                             if (previewVideo?.id === item.id) setPreviewVideo(null);
                             onDeleteVideo(item.id);
                           }}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-[#4A4742] hover:border-rose-500/60 hover:bg-rose-500/10 text-slate-500 dark:text-[#A8A49B] hover:text-rose-500 transition-colors cursor-pointer"
                           title="Delete video from Library"
                           aria-label={`Delete ${item.title}`}
                         >
@@ -958,7 +958,7 @@ export function LibraryView({
           aria-label={previewImage.name}
         >
           <div
-            className="w-full max-w-4xl rounded-2xl border border-slate-700/70 bg-[#0e1628] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+            className="w-full max-w-4xl rounded-2xl border border-slate-700/70 bg-[#1A1918] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
@@ -1039,7 +1039,7 @@ export function LibraryView({
           <form
             onSubmit={(e) => void handleConfirmAnimateImage(e)}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-slate-700/70 bg-[#0e1628] overflow-hidden shadow-2xl p-5 space-y-4"
+            className="w-full max-w-lg rounded-2xl border border-slate-700/70 bg-[#1A1918] overflow-hidden shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1150,7 +1150,7 @@ export function LibraryView({
           aria-label={previewVideo.title}
         >
           <div
-            className="w-full max-w-3xl rounded-2xl border border-slate-700/70 bg-[#0e1628] overflow-hidden shadow-2xl p-4 sm:p-5 space-y-3"
+            className="w-full max-w-3xl rounded-2xl border border-slate-700/70 bg-[#1A1918] overflow-hidden shadow-2xl p-4 sm:p-5 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">

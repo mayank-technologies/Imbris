@@ -51,6 +51,7 @@ import { SettingsSectionId } from "./SettingsModal";
 import { PWAInstallButton } from "./PWAInstallButton";
 import { ProfileDropdown } from "./ProfileDropdown";
 import { FEATURE_FLAGS } from "../config/featureFlags";
+import { dedupeById } from "../utils/messageSync";
 
 interface SidebarProps {
   sessions: ChatSession[];
@@ -93,6 +94,8 @@ interface SidebarProps {
   isLibraryActive?: boolean;
   libraryCount?: number;
   activeModelLabel?: string;
+  onOpenWorkspaces?: (tab?: "canvases" | "tasks" | "cowork" | "knowledge" | "personas" | "council" | "weakspots" | "voice") => void;
+  unreadAutomationCount?: number;
 }
 
 export function Sidebar({
@@ -131,6 +134,8 @@ export function Sidebar({
   isLibraryActive = false,
   libraryCount = 0,
   activeModelLabel,
+  onOpenWorkspaces,
+  unreadAutomationCount = 0,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -320,9 +325,10 @@ export function Sidebar({
   };
 
   // Filter & Group chats (respecting activeSpaceFilterId when selected)
+  const uniqueSessions = dedupeById(sessions);
   const spaceFilteredSessions = activeSpaceFilterId
-    ? sessions.filter((s) => s.spaceId === activeSpaceFilterId)
-    : sessions;
+    ? uniqueSessions.filter((s) => s.spaceId === activeSpaceFilterId)
+    : uniqueSessions;
 
   const pinnedChats = spaceFilteredSessions
     .filter((s) => s.isPinned && !(s as any).isArchived)
@@ -411,7 +417,7 @@ export function Sidebar({
           className={`group/session w-full flex items-center justify-center p-2.5 rounded-xl border text-xs font-semibold select-none transition-all duration-200 relative ${
             isActive
               ? "border-[#C96A3D]/25 bg-[#C96A3D]/10 text-[#C96A3D]"
-              : "border-transparent text-slate-500 hover:bg-slate-50/50 dark:hover:bg-slate-900/30 hover:text-slate-700 dark:hover:text-slate-300"
+              : "border-transparent text-slate-500 hover:bg-slate-50/50 dark:hover:bg-[#262624]/30 hover:text-slate-700 dark:hover:text-slate-300"
           }`}
           onTouchStart={(e) => handleTouchStart(e, session.id)}
           onTouchEnd={handleTouchEnd}
@@ -429,7 +435,7 @@ export function Sidebar({
           </button>
 
           {/* Premium Tooltip */}
-          <div className="absolute left-[54px] top-1/2 -translate-y-1/2 ml-1 px-3 py-2 bg-slate-900 dark:bg-slate-950 text-white text-[11px] font-medium rounded-xl shadow-2xl border border-slate-800 pointer-events-none opacity-0 scale-90 translate-x-2 origin-left group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:translate-x-0 transition-all duration-200 z-50 whitespace-nowrap">
+          <div className="absolute left-[54px] top-1/2 -translate-y-1/2 ml-1 px-3 py-2 bg-slate-900 dark:bg-[#1A1918] text-white text-[11px] font-medium rounded-xl shadow-2xl border border-slate-800 pointer-events-none opacity-0 scale-90 translate-x-2 origin-left group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:translate-x-0 transition-all duration-200 z-50 whitespace-nowrap">
             <div className="flex flex-col gap-0.5 text-left">
               <span className="font-extrabold text-slate-100">{session.title}</span>
               <span className="text-[9px] text-slate-400 font-normal">
@@ -448,7 +454,7 @@ export function Sidebar({
         className={`group/session w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[13px] select-none transition-colors duration-150 relative ${
           isActive
             ? "bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-medium"
-            : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white font-normal"
+            : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-[#302F2C]/50 hover:text-slate-900 dark:hover:text-white font-normal"
         }`}
         onTouchStart={(e) => handleTouchStart(e, session.id)}
         onTouchEnd={handleTouchEnd}
@@ -533,7 +539,7 @@ export function Sidebar({
 
   return (
     <aside
-      className={`flex flex-col w-full h-full ${isCollapsed ? "bg-white dark:bg-[#0e1628]" : "bg-slate-50/80 dark:bg-[#121a2d]"} select-none overflow-hidden transition-all duration-300`}
+      className={`flex flex-col w-full h-full ${isCollapsed ? "bg-white dark:bg-[#1A1918]" : "bg-slate-50/80 dark:bg-[#21201E]"} select-none overflow-hidden transition-all duration-300`}
       id="nexa-control-sidebar"
     >
       {/* Sidebar Header: Brand + Search & Collapse (Fixed at top) */}
@@ -561,7 +567,7 @@ export function Sidebar({
                     onOpenSearchModal?.();
                     onCloseMobile?.();
                   }}
-                  className="p-2 rounded-xl transition-colors cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                  className="p-2 rounded-xl transition-colors cursor-pointer text-slate-500 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C]/70"
                   title="Search chats (Ctrl+K)"
                   aria-label="Search chats"
                 >
@@ -573,7 +579,7 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={onToggleCollapse}
-                    className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                    className="p-2 rounded-xl text-slate-500 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 transition-colors cursor-pointer"
                     title="Collapse Sidebar"
                     aria-label="Collapse Sidebar"
                   >
@@ -585,7 +591,7 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={onCloseMobile}
-                    className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                    className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 transition-colors cursor-pointer"
                     title="Close Menu"
                     aria-label="Close Menu"
                   >
@@ -606,7 +612,7 @@ export function Sidebar({
               onFocus={(e) => showRailTooltip(e, "Open sidebar")}
               onBlur={hideRailTooltip}
               aria-label="Open sidebar"
-              className="group/expand relative w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              className="group/expand relative w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors duration-150 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             >
               <span className="flex items-center justify-center transition-all duration-150 opacity-100 scale-100 group-hover/expand:opacity-0 group-hover/expand:scale-75 group-focus-visible/expand:opacity-0 group-focus-visible/expand:scale-75">
                 <Logo size={26} showText={false} animate={false} />
@@ -642,7 +648,7 @@ export function Sidebar({
                   onNewSession("general");
                   onCloseMobile?.();
                 }}
-                className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
+                className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
               >
                 <SquarePen className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
                 <span className="truncate">New chat</span>
@@ -659,7 +665,7 @@ export function Sidebar({
                 className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left ${
                   activeMode === "research"
                     ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <Globe className={`w-4 h-4 shrink-0 ${activeMode === "research" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
@@ -677,7 +683,7 @@ export function Sidebar({
                 className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left ${
                   activeMode === "study"
                     ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <GraduationCap className={`w-4 h-4 shrink-0 ${activeMode === "study" ? "text-[#C96A3D]" : "text-slate-500 dark:text-slate-300"}`} />
@@ -697,7 +703,7 @@ export function Sidebar({
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer text-left ${
                     isLibraryActive
                       ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -712,13 +718,37 @@ export function Sidebar({
                 </motion.button>
               )}
 
+              {onOpenWorkspaces && (
+                <motion.button
+                  type="button"
+                  id="imbris-sidebar-workspaces-btn"
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                  onClick={() => {
+                    onOpenWorkspaces("canvases");
+                    onCloseMobile?.();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <FolderKanban className="w-4 h-4 shrink-0 text-[#C96A3D]" />
+                    <span className="truncate">Workspaces</span>
+                  </span>
+                  {unreadAutomationCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] font-semibold text-[#C96A3D] shrink-0">
+                      {unreadAutomationCount}
+                    </span>
+                  )}
+                </motion.button>
+              )}
+
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.98 }}
                 transition={{ type: "spring", stiffness: 500, damping: 32 }}
                 onClick={() => setIsMoreModesExpanded((prev) => !prev)}
                 aria-expanded={isMoreModesExpanded}
-                className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
+                className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <LayoutGrid className="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" />
@@ -751,7 +781,7 @@ export function Sidebar({
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                         activeMode === "factcheck"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <CheckCircle className="w-3.5 h-3.5 shrink-0" />
@@ -767,7 +797,7 @@ export function Sidebar({
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                         activeMode === "writing"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <PenTool className="w-3.5 h-3.5 shrink-0" />
@@ -783,7 +813,7 @@ export function Sidebar({
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                         activeMode === "quiz"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -800,7 +830,7 @@ export function Sidebar({
                         className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                           activeMode === "image"
                             ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                         }`}
                       >
                         <ImageIcon className="w-3.5 h-3.5 shrink-0" />
@@ -817,7 +847,7 @@ export function Sidebar({
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                         activeMode === "coach"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <GraduationCap className="w-3.5 h-3.5 shrink-0" />
@@ -833,7 +863,7 @@ export function Sidebar({
                       className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium transition-colors cursor-pointer text-left ${
                         activeMode === "reels"
                           ? "bg-slate-100 dark:bg-slate-800/80 text-[#C96A3D]"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60 hover:text-slate-900 dark:hover:text-white"
                       }`}
                     >
                       <Clapperboard className="w-3.5 h-3.5 shrink-0" />
@@ -852,7 +882,7 @@ export function Sidebar({
                   onClick={() => setIsSpacesExpanded((prev) => !prev)}
                   className="flex items-center gap-1.5 text-[12px] font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer select-none outline-none"
                 >
-                  <span>Spaces</span>
+                  <span>Projects</span>
                   {spaces.length > 0 && (
                     <span className="font-mono tabular-nums text-[10px] opacity-75">
                       {spaces.length}
@@ -889,7 +919,7 @@ export function Sidebar({
                         onCreateSpace();
                         onCloseMobile?.();
                       }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                      className="p-1 rounded-lg text-slate-400 hover:text-[#C96A3D] hover:bg-slate-200/60 dark:hover:bg-[#302F2C]/70 transition-colors cursor-pointer"
                       title="New Project Space"
                       aria-label="New Project Space"
                     >
@@ -918,13 +948,13 @@ export function Sidebar({
                           onCreateSpace?.();
                           onCloseMobile?.();
                         }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400 hover:border-[#C96A3D] hover:text-[#C96A3D] transition-colors cursor-pointer text-left"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl border border-dashed border-slate-200 dark:border-[#3A3835] text-[12px] text-slate-500 dark:text-[#A8A49B] hover:border-[#C96A3D] hover:text-[#C96A3D] transition-colors cursor-pointer text-left"
                       >
                         <FolderKanban className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Create a Project Space</span>
                       </motion.button>
                     ) : (
-                      spaces.map((space, idx) => {
+                      dedupeById(spaces).map((space, idx) => {
                         const isSpaceSelected = activeSpaceFilterId === space.id;
                         const activeDocCount = (space.knowledgeDocs || []).filter((d) => d.enabled).length;
                         const spaceChatCount = sessions.filter(
@@ -945,7 +975,7 @@ export function Sidebar({
                             className={`group/space w-full flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors select-none ${
                               isSpaceSelected
                                 ? "bg-[#C96A3D]/12 text-[#C96A3D] font-medium"
-                                : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white"
+                                : "text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-[#302F2C]/50 hover:text-slate-900 dark:hover:text-white"
                             }`}
                           >
                             <button
@@ -958,7 +988,7 @@ export function Sidebar({
                             >
                               <FolderKanban
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  isSpaceSelected ? "text-[#C96A3D]" : "text-slate-400 dark:text-slate-400"
+                                  isSpaceSelected ? "text-[#C96A3D]" : "text-slate-400 dark:text-[#A8A49B]"
                                 }`}
                               />
                               <span className="truncate">{space.name}</span>
@@ -1135,7 +1165,7 @@ export function Sidebar({
               onFocus={(e) => showRailTooltip(e, "New chat")}
               onBlur={hideRailTooltip}
               aria-label="New chat"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             >
               <SquarePen className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
@@ -1152,7 +1182,7 @@ export function Sidebar({
               onFocus={(e) => showRailTooltip(e, "Search chats", "Ctrl+K")}
               onBlur={hideRailTooltip}
               aria-label="Search chats"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             >
               <Search className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
@@ -1182,7 +1212,7 @@ export function Sidebar({
               }
               onBlur={hideRailTooltip}
               aria-label="Pinned chats"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             >
               <Pin className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
@@ -1213,7 +1243,7 @@ export function Sidebar({
               }
               onBlur={hideRailTooltip}
               aria-label="Chats"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
             >
               <MessageSquare className="w-[18px] h-[18px] stroke-[1.9]" />
             </button>
@@ -1237,7 +1267,7 @@ export function Sidebar({
               className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
                 activeMode === "study"
                   ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white"
               }`}
             >
               <GraduationCap className="w-[18px] h-[18px] stroke-[1.9]" />
@@ -1271,10 +1301,44 @@ export function Sidebar({
                 className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
                   isLibraryActive
                     ? "bg-[#C96A3D]/12 text-[#C96A3D]"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#14213D] dark:hover:text-white"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#14213D] dark:hover:text-white"
                 }`}
               >
                 <Images className="w-[18px] h-[18px] stroke-[1.9]" />
+              </button>
+            )}
+
+            {onOpenWorkspaces && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRailTooltip(null);
+                  onOpenWorkspaces("canvases");
+                }}
+                onMouseEnter={(e) =>
+                  showRailTooltip(
+                    e,
+                    "Workspaces",
+                    unreadAutomationCount > 0
+                      ? `${unreadAutomationCount} ready`
+                      : "Canvases, Tasks & RAG"
+                  )
+                }
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) =>
+                  showRailTooltip(
+                    e,
+                    "Workspaces",
+                    unreadAutomationCount > 0
+                      ? `${unreadAutomationCount} ready`
+                      : "Canvases, Tasks & RAG"
+                  )
+                }
+                onBlur={hideRailTooltip}
+                aria-label="Workspaces"
+                className="relative w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer active:scale-95 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 hover:text-[#C96A3D]"
+              >
+                <FolderKanban className="w-[18px] h-[18px] stroke-[1.9]" />
               </button>
             )}
           </motion.div>
@@ -1349,7 +1413,7 @@ export function Sidebar({
                       onOpenPremium();
                       onCloseMobile?.();
                     }}
-                    className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12px] font-medium transition-colors cursor-pointer active:scale-[0.98]"
+                    className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-200 dark:border-[#4A4742]/80 bg-slate-50/70 dark:bg-[#262624]/50 hover:bg-slate-100 dark:hover:bg-[#302F2C]/80 text-slate-800 dark:text-slate-100 text-[12px] font-medium transition-colors cursor-pointer active:scale-[0.98]"
                   >
                     <Gift className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                     <span>Upgrade</span>
@@ -1418,7 +1482,7 @@ export function Sidebar({
                     onOpenPremium();
                     onCloseMobile?.();
                   }}
-                  className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 text-[12.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
+                  className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-[#4A4742]/80 bg-slate-50/70 dark:bg-[#262624]/50 hover:bg-slate-100 dark:hover:bg-[#302F2C]/80 text-slate-800 dark:text-slate-100 text-[12.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
                 >
                   <Gift className="w-4 h-4 text-[#C96A3D] shrink-0" />
                   <span>Upgrade to Premium</span>
@@ -1445,7 +1509,7 @@ export function Sidebar({
                 right: `${activeMenu.right}px`,
                 zIndex: 99999,
               }}
-              className="bg-white dark:bg-[#11192e] border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl p-1.5 min-w-[160px] text-left space-y-0.5 pointer-events-auto"
+              className="bg-white dark:bg-[#262624] border border-slate-200/90 dark:border-[#3A3835] rounded-2xl shadow-2xl p-1.5 min-w-[160px] text-left space-y-0.5 pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -1460,7 +1524,7 @@ export function Sidebar({
                   onPinSession(activeMenu.session.id);
                   setActiveMenu(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
               >
                 <Pin className={`w-3.5 h-3.5 ${activeMenu.isPinnedItem ? "rotate-45 fill-[#C96A3D] text-[#C96A3D]" : ""}`} />
                 <span>{activeMenu.isPinnedItem ? "Unpin Chat" : "Pin Chat"}</span>
@@ -1472,7 +1536,7 @@ export function Sidebar({
                   handleStartRename(activeMenu.session);
                   setActiveMenu(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Rename Chat</span>
@@ -1485,7 +1549,7 @@ export function Sidebar({
                     handleShareSession(activeMenu.session);
                     setActiveMenu(null);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Share Chat</span>
@@ -1500,7 +1564,7 @@ export function Sidebar({
                       e.stopPropagation();
                       setShowAssignSpaceMenu((prev) => !prev);
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <FolderKanban className="w-3.5 h-3.5 shrink-0" />
@@ -1514,7 +1578,7 @@ export function Sidebar({
                   </button>
 
                   {showAssignSpaceMenu && (
-                    <div className="pl-3 pr-1 py-1 space-y-0.5 border-t border-slate-100 dark:border-slate-800/70">
+                    <div className="pl-3 pr-1 py-1 space-y-0.5 border-t border-slate-100 dark:border-[#3A3835]/70">
                       {activeMenu.session.spaceId && (
                         <button
                           type="button"
@@ -1528,7 +1592,7 @@ export function Sidebar({
                           <span>Remove from Space</span>
                         </button>
                       )}
-                      {spaces.map((sp) => {
+                      {dedupeById(spaces).map((sp) => {
                         const isAssigned = activeMenu.session.spaceId === sp.id;
                         return (
                           <button
@@ -1542,7 +1606,7 @@ export function Sidebar({
                             className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer text-left ${
                               isAssigned
                                 ? "text-[#C96A3D] bg-[#C96A3D]/10"
-                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#302F2C]/60"
                             }`}
                           >
                             <span className="truncate">{sp.name}</span>
@@ -1577,7 +1641,7 @@ export function Sidebar({
                   onArchiveSession?.(activeMenu.session.id);
                   setActiveMenu(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C]/60 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] transition-colors cursor-pointer"
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span>{(activeMenu.session as any).isArchived ? "Unarchive Chat" : "Archive Chat"}</span>
@@ -1610,7 +1674,7 @@ export function Sidebar({
               transform: "translateY(-50%)",
               zIndex: 99999,
             }}
-            className="pointer-events-none px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-950 text-white text-[11px] font-semibold shadow-xl border border-slate-800 whitespace-nowrap text-left"
+            className="pointer-events-none px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-[#1A1918] text-white text-[11px] font-semibold shadow-xl border border-slate-800 whitespace-nowrap text-left"
           >
             <div className="flex flex-col leading-tight">
               <span className="text-slate-100 font-bold">{railTooltip.label}</span>

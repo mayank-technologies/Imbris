@@ -93,3 +93,25 @@ export function mergeAndSortMessages(localMsgs: Message[], remoteMsgs: Message[]
   });
   return combined;
 }
+
+/**
+ * Deduplicate items by `id`, preserving first-seen order while keeping the latest entry
+ * if duplicates exist (prevents React duplicate-key warnings from stale or racing sync state).
+ */
+export function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  if (!Array.isArray(items) || items.length <= 1) return items;
+  const indexById = new Map<string, number>();
+  const result: T[] = [];
+  for (const item of items) {
+    if (!item || typeof item.id !== "string") continue;
+    const existingIdx = indexById.get(item.id);
+    if (existingIdx !== undefined) {
+      result[existingIdx] = item;
+    } else {
+      indexById.set(item.id, result.length);
+      result.push(item);
+    }
+  }
+  return result;
+}
+

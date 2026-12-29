@@ -83,7 +83,7 @@ export function Logo({
           <span className={brandTextClass}>Imbris</span>
           <span className="text-[#C96A3D] font-black ml-[1px]">.</span>
         </div>
-        <span className="text-[8px] font-bold uppercase tracking-[0.22em] text-slate-400 dark:text-slate-400 mt-0.5 leading-none">
+        <span className="text-[8px] font-bold uppercase tracking-[0.22em] text-slate-400 dark:text-[#A8A49B] mt-0.5 leading-none">
           Intelligence
         </span>
       </motion.div>

@@ -50,7 +50,7 @@ export function PastedSnippetModal({
       aria-labelledby="pasted-snippet-modal-title"
     >
       <div
-        className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11192e] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#262624] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08] shrink-0">
@@ -63,7 +63,7 @@ export function PastedSnippetModal({
               >
                 {snippet.title}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums">
                 PASTED · {currentLines} lines · {draft.length} chars
               </p>
             </div>
@@ -76,7 +76,7 @@ export function PastedSnippetModal({
                 setCopied(true);
                 window.setTimeout(() => setCopied(false), 1400);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#C96A3D]/60 hover:text-[#C96A3D] transition-colors cursor-pointer"
             >
               {copied ? (
                 <>
@@ -101,17 +101,17 @@ export function PastedSnippetModal({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-hidden bg-slate-50 dark:bg-[#0b1120] p-3">
+        <div className="flex-1 min-h-0 overflow-hidden bg-slate-50 dark:bg-[#1A1918] p-3">
           {editable ? (
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               spellCheck={false}
-              className="w-full h-full min-h-[260px] max-h-[56vh] resize-none rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] p-3.5 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#C96A3D] overflow-auto"
+              className="w-full h-full min-h-[260px] max-h-[56vh] resize-none rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] p-3.5 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#C96A3D] overflow-auto"
               aria-label="Edit pasted snippet"
             />
           ) : (
-            <pre className="w-full h-full min-h-[200px] max-h-[56vh] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] p-3.5 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap break-words select-text">
+            <pre className="w-full h-full min-h-[200px] max-h-[56vh] overflow-auto rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] p-3.5 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap break-words select-text">
               {snippet.content}
             </pre>
           )}
@@ -121,7 +121,7 @@ export function PastedSnippetModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
           >
             Close
           </button>

@@ -57,7 +57,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
 
   return (
     <div
-      className="border border-[#14213D]/10 dark:border-slate-800 rounded-3xl bg-slate-50/30 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 relative overflow-hidden"
+      className="border border-[#14213D]/10 dark:border-[#3A3835] rounded-3xl bg-slate-50/30 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 relative overflow-hidden"
       id="nexa-fact-check-widget"
     >
       {/* Visual Accent Banner */}
@@ -73,7 +73,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
           <h4 className="text-base font-extrabold text-[#14213D] dark:text-white leading-tight">
             Imbris Core Verdict: <span className="capitalize">{details.verdict}</span>
           </h4>
-          <p className="text-xs text-slate-550 dark:text-slate-400 font-normal leading-relaxed">
+          <p className="text-xs text-slate-550 dark:text-[#A8A49B] font-normal leading-relaxed">
             {currentVerdict.desc}
           </p>
         </div>
@@ -83,7 +83,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-2">
         
         {/* Ring A: Confidence */}
-        <div className="flex items-center gap-4 bg-white dark:bg-[#151f38] p-5 rounded-2xl border border-slate-100 dark:border-slate-800/60 shadow-2xs">
+        <div className="flex items-center gap-4 bg-white dark:bg-[#151f38] p-5 rounded-2xl border border-slate-100 dark:border-[#3A3835]/60 shadow-2xs">
           <div className="relative w-16 h-16 shrink-0">
             <svg className="w-full h-full -rotate-90">
               <circle cx="32" cy="32" r={radius} className="stroke-slate-100 dark:stroke-slate-800 fill-none" strokeWidth="6" />
@@ -113,7 +113,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
         </div>
 
         {/* Ring B: Reliability */}
-        <div className="flex items-center gap-4 bg-white dark:bg-[#151f38] p-5 rounded-2xl border border-slate-100 dark:border-slate-800/60 shadow-2xs">
+        <div className="flex items-center gap-4 bg-white dark:bg-[#151f38] p-5 rounded-2xl border border-slate-100 dark:border-[#3A3835]/60 shadow-2xs">
           <div className="relative w-16 h-16 shrink-0">
             <svg className="w-full h-full -rotate-90">
               <circle cx="32" cy="32" r={radius} className="stroke-slate-100 dark:stroke-slate-800 fill-none" strokeWidth="6" />
@@ -145,7 +145,7 @@ export function FactCheckWidget({ details }: FactCheckWidgetProps) {
       </div>
 
       {/* Context Check Explanation */}
-      <div className="space-y-2 p-5 bg-slate-50/50 dark:bg-slate-900/10 border border-slate-100 dark:border-slate-800/60 rounded-2xl">
+      <div className="space-y-2 p-5 bg-slate-50/50 dark:bg-[#262624]/10 border border-slate-100 dark:border-[#3A3835]/60 rounded-2xl">
         <h5 className="text-xs font-bold uppercase tracking-widest text-slate-450 flex items-center gap-1">
           <Sparkles className="w-4 h-4 text-[#C96A3D]" />
           Investigative Justification

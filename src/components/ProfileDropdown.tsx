@@ -181,7 +181,7 @@ export function ProfileDropdown({
           : "bg-gradient-to-br from-[#C96A3D] via-[#DF8552] to-amber-500"
       }`}
     >
-      <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#11192E] flex items-center justify-center">
+      <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#262624] flex items-center justify-center">
         {showAvatarImg ? (
           <img
             src={user.avatarUrl}
@@ -258,7 +258,7 @@ export function ProfileDropdown({
             className={`w-full min-h-[48px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-2xl border transition-all duration-200 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
               isOpen
                 ? "bg-white dark:bg-[#161f33] border-[#C96A3D]/40 dark:border-[#C96A3D]/45 shadow-sm"
-                : "bg-white/80 dark:bg-[#11192E]/70 border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#161f33] hover:border-slate-300 dark:hover:border-white/[0.15]"
+                : "bg-white/80 dark:bg-[#262624]/70 border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#161f33] hover:border-slate-300 dark:hover:border-white/[0.15]"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -267,7 +267,7 @@ export function ProfileDropdown({
                 <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 tracking-tight truncate">
                   {displayName}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 tracking-tight truncate mt-0.5">
+                <div className="text-[11px] text-slate-500 dark:text-[#A8A49B] tracking-tight truncate mt-0.5">
                   {displaySubtitle}
                 </div>
               </div>
@@ -330,7 +330,7 @@ export function ProfileDropdown({
                 zIndex: 99998,
               }}
               onClick={(e) => e.stopPropagation()}
-              className="max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white/95 dark:bg-[#11192E]/95 backdrop-blur-xl border border-slate-200 dark:border-white/[0.09] shadow-[0_18px_40px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-16px_rgba(0,0,0,0.65)] p-1.5 text-slate-700 dark:text-slate-200 select-none"
+              className="max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl bg-white/95 dark:bg-[#262624]/95 backdrop-blur-xl border border-slate-200 dark:border-white/[0.09] shadow-[0_18px_40px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-16px_rgba(0,0,0,0.65)] p-1.5 text-slate-700 dark:text-slate-200 select-none"
             >
               {/* Identity Header */}
               <div className="flex items-center gap-2.5 px-2.5 py-2 mb-1">
@@ -339,7 +339,7 @@ export function ProfileDropdown({
                   <p className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
                     {displayName}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] truncate mt-0.5">
                     {user.isGuest ? "Sign in to sync chats" : user.email || planLabel}
                   </p>
                 </div>
@@ -356,7 +356,7 @@ export function ProfileDropdown({
                   className="w-full min-h-[40px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <User className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <User className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                     <span className="truncate whitespace-nowrap">Profile</span>
                   </span>
                 </button>
@@ -371,7 +371,7 @@ export function ProfileDropdown({
                     <Cpu className="w-4 h-4 text-[#C96A3D] shrink-0" />
                     <span className="truncate whitespace-nowrap">Model</span>
                   </span>
-                  <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[116px] whitespace-nowrap shrink-0">
+                  <span className="text-[11.5px] font-medium text-slate-500 dark:text-[#A8A49B] truncate max-w-[116px] whitespace-nowrap shrink-0">
                     {activeModelLabel}
                   </span>
                 </button>
@@ -383,14 +383,14 @@ export function ProfileDropdown({
                   className="w-full min-h-[40px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <CreditCard className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <CreditCard className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                     <span className="truncate whitespace-nowrap">Subscription</span>
                   </span>
                   <span
                     className={`text-[11.5px] font-semibold tracking-tight whitespace-nowrap shrink-0 ${
                       isPremium
                         ? "text-[#C96A3D] dark:text-[#DF8552]"
-                        : "text-slate-500 dark:text-slate-400"
+                        : "text-slate-500 dark:text-[#A8A49B]"
                     }`}
                   >
                     {isPremium ? "Premium" : "Free"}
@@ -404,7 +404,7 @@ export function ProfileDropdown({
                   className="w-full min-h-[40px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <Settings className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                     <span className="truncate whitespace-nowrap">Settings</span>
                   </span>
                 </button>
@@ -423,7 +423,7 @@ export function ProfileDropdown({
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <LifeBuoy className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <LifeBuoy className="w-4 h-4 text-slate-500 dark:text-[#A8A49B] shrink-0" />
                       <span className="truncate whitespace-nowrap">Help</span>
                     </span>
                     <ChevronDown

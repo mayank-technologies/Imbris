@@ -821,7 +821,7 @@ export function applyApiCorsAndOriginGuard(
   res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS,PATCH,DELETE,POST,PUT");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Authorization, Content-Type, Accept, X-Requested-With"
+    "Authorization, Content-Type, Accept, X-Requested-With, X-Imbris-Workspace-Key"
   );
 
   if (req.method === "OPTIONS") {

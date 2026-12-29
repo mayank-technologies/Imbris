@@ -242,7 +242,7 @@ export async function runImbrisAutonomousAgent(
   };
 
   let lastProvider = "gemini";
-  let lastModel = "gemini-4-hydrogen";
+  let lastModel = "gemini-3.5-flash-lite";
   let anyFallbackUsed = false;
   let lastFallbackFrom: { provider: string; model: string; reason: string } | undefined;
   let groundingUnavailableReason: string | undefined;

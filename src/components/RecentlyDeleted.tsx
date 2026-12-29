@@ -292,9 +292,9 @@ export function RecentlyDeleted({
   });
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-[#0e1628] rounded-2xl border border-slate-100 dark:border-slate-800 shadow-3xs overflow-hidden max-w-4xl w-full mx-auto">
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-[#1A1918] rounded-2xl border border-slate-100 dark:border-[#3A3835] shadow-3xs overflow-hidden max-w-4xl w-full mx-auto">
       {/* Header Panel */}
-      <div className="p-4 sm:p-6 bg-white dark:bg-[#11192e] border-b border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
+      <div className="p-4 sm:p-6 bg-white dark:bg-[#262624] border-b border-slate-100 dark:border-[#3A3835]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div className="text-left space-y-1">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-500 dark:text-rose-400 flex items-center justify-center border border-rose-100 dark:border-rose-900/30">
@@ -321,7 +321,7 @@ export function RecentlyDeleted({
           )}
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-850 rounded-xl border border-slate-100 dark:border-slate-800 transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-850 rounded-xl border border-slate-100 dark:border-[#3A3835] transition-colors cursor-pointer"
             title="Go Back to Active Chat"
           >
             <X className="w-4 h-4" />
@@ -331,11 +331,11 @@ export function RecentlyDeleted({
 
       {/* Filter and Sort Toolbar */}
       {deletedSessions.length > 0 && (
-        <div className="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-[#0c1222] border-b border-slate-100 dark:border-slate-850/60 flex flex-col sm:flex-row gap-3 items-center justify-between shrink-0">
+        <div className="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-[#1E1D1B] border-b border-slate-100 dark:border-slate-850/60 flex flex-col sm:flex-row gap-3 items-center justify-between shrink-0">
           {/* Bulk Select All & Search */}
           <div className="flex flex-wrap items-center gap-4 w-full sm:w-auto">
             {sorted.length > 0 && (
-              <div className="flex items-center gap-2 border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl shadow-4xs">
+              <div className="flex items-center gap-2 border border-slate-200 dark:border-[#3A3835]/80 bg-white dark:bg-[#262624] px-3 py-1.5 rounded-xl shadow-4xs">
                 <input
                   type="checkbox"
                   id="select-all-trash"
@@ -366,7 +366,7 @@ export function RecentlyDeleted({
                 placeholder="Search deleted chats..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-xs py-2 pl-8 pr-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[#14213D] dark:text-white placeholder-slate-400 focus:border-[#C96A3D] outline-none transition-colors"
+                className="w-full text-xs py-2 pl-8 pr-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] text-[#14213D] dark:text-white placeholder-slate-400 focus:border-[#C96A3D] outline-none transition-colors"
               />
               <Search className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-slate-400" />
             </div>
@@ -378,7 +378,7 @@ export function RecentlyDeleted({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="text-xs py-2 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl outline-none text-slate-600 dark:text-slate-300 focus:border-[#C96A3D] cursor-pointer"
+              className="text-xs py-2 px-3.5 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-xl outline-none text-slate-600 dark:text-slate-300 focus:border-[#C96A3D] cursor-pointer"
             >
               <option value="date_newest">Date Deleted (Newest)</option>
               <option value="date_oldest">Date Deleted (Oldest)</option>
@@ -393,7 +393,7 @@ export function RecentlyDeleted({
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 pb-28">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 space-y-3">
-            <div className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-slate-800 border-t-[#C96A3D] animate-spin" />
+            <div className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-[#3A3835] border-t-[#C96A3D] animate-spin" />
             <span className="text-xs text-slate-400 font-medium">Scanning trash database...</span>
           </div>
         ) : sorted.length > 0 ? (
@@ -411,10 +411,10 @@ export function RecentlyDeleted({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ duration: 0.2 }}
-                    className={`flex flex-col p-4 bg-white dark:bg-[#11192e] border rounded-2xl shadow-3xs hover:border-[#C96A3D]/20 transition-all relative group ${
+                    className={`flex flex-col p-4 bg-white dark:bg-[#262624] border rounded-2xl shadow-3xs hover:border-[#C96A3D]/20 transition-all relative group ${
                       isChecked
                         ? "border-[#C96A3D] ring-1 ring-[#C96A3D]/10 bg-amber-500/[0.01] dark:bg-amber-500/[0.02]"
-                        : "border-slate-150 dark:border-slate-800/80"
+                        : "border-slate-150 dark:border-[#3A3835]/80"
                     }`}
                   >
                     {/* Days indicator tag */}
@@ -436,7 +436,7 @@ export function RecentlyDeleted({
                                 : [...prev, session.id]
                             );
                           }}
-                          className="w-4 h-4 rounded-md border-slate-300 dark:border-slate-800 text-[#C96A3D] focus:ring-[#C96A3D] cursor-pointer"
+                          className="w-4 h-4 rounded-md border-slate-300 dark:border-[#3A3835] text-[#C96A3D] focus:ring-[#C96A3D] cursor-pointer"
                         />
                       </div>
 
@@ -459,16 +459,16 @@ export function RecentlyDeleted({
                         </div>
 
                         {/* Conversational snippets of last 2-3 messages */}
-                        <div className="space-y-1.5 pt-2 border-t border-slate-100/50 dark:border-slate-800/45">
-                          <div className="text-[9.5px] uppercase tracking-wider text-slate-450 dark:text-slate-400 font-bold flex items-center gap-1">
+                        <div className="space-y-1.5 pt-2 border-t border-slate-100/50 dark:border-[#3A3835]/45">
+                          <div className="text-[9.5px] uppercase tracking-wider text-slate-450 dark:text-[#A8A49B] font-bold flex items-center gap-1">
                             <MessageSquare className="w-3 h-3 text-[#C96A3D]" />
                             <span>Last 2-3 Messages:</span>
                           </div>
                           
-                          <div className="space-y-1.5 bg-slate-50/50 dark:bg-slate-900/30 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850/40 text-left max-h-36 overflow-y-auto scrollbar-none">
+                          <div className="space-y-1.5 bg-slate-50/50 dark:bg-[#262624]/30 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850/40 text-left max-h-36 overflow-y-auto scrollbar-none">
                             {session.messages && session.messages.length > 0 ? (
                               session.messages.slice(-3).map((msg, idx) => (
-                                <div key={msg.id || idx} className="text-[11px] leading-relaxed border-b border-slate-100/30 dark:border-slate-800/20 last:border-0 pb-1.5 last:pb-0">
+                                <div key={msg.id || idx} className="text-[11px] leading-relaxed border-b border-slate-100/30 dark:border-[#3A3835]/20 last:border-0 pb-1.5 last:pb-0">
                                   <span className={`font-extrabold mr-1 ${msg.role === 'user' ? 'text-[#C96A3D]' : 'text-indigo-500 dark:text-indigo-400'}`}>
                                     {msg.role === 'user' ? 'You:' : 'AI:'}
                                   </span>
@@ -478,7 +478,7 @@ export function RecentlyDeleted({
                                 </div>
                               ))
                             ) : (
-                              <span className="text-[11px] text-slate-450 dark:text-slate-400 italic">No messages in this chat session.</span>
+                              <span className="text-[11px] text-slate-450 dark:text-[#A8A49B] italic">No messages in this chat session.</span>
                             )}
                           </div>
                         </div>
@@ -509,7 +509,7 @@ export function RecentlyDeleted({
                           ) : (
                             <button
                               onClick={() => generateSmartSummary(session.id, session.title, session.messages || [])}
-                              className="flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-[9.5px] font-bold bg-slate-100 hover:bg-[#C96A3D]/10 dark:bg-slate-900/60 dark:hover:bg-[#C96A3D]/15 text-slate-500 hover:text-[#C96A3D] dark:text-slate-400 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer"
+                              className="flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-[9.5px] font-bold bg-slate-100 hover:bg-[#C96A3D]/10 dark:bg-[#262624]/60 dark:hover:bg-[#C96A3D]/15 text-slate-500 hover:text-[#C96A3D] dark:text-[#A8A49B] border border-slate-200 dark:border-[#3A3835] transition-colors cursor-pointer"
                             >
                               <Sparkles className="w-3 h-3 text-[#C96A3D]" />
                               <span>Generate AI Summary</span>
@@ -523,7 +523,7 @@ export function RecentlyDeleted({
                     <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-850/60 mt-4 pt-3 gap-3">
                       <button
                         onClick={() => onRestore(session.id, session)}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold text-slate-650 dark:text-slate-350 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-850 border border-slate-200 dark:border-slate-800/80 rounded-xl cursor-pointer transition-all active:scale-98"
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold text-slate-650 dark:text-slate-350 hover:text-[#C96A3D] dark:hover:text-[#C96A3D] bg-slate-50 dark:bg-[#262624] hover:bg-slate-100 dark:hover:bg-slate-850 border border-slate-200 dark:border-[#3A3835]/80 rounded-xl cursor-pointer transition-all active:scale-98"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Restore Chat</span>
@@ -545,7 +545,7 @@ export function RecentlyDeleted({
         ) : (
           /* Empty state */
           <div className="flex flex-col items-center justify-center py-20 max-w-md mx-auto text-center space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-850 text-slate-350 dark:text-slate-500 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-3xl bg-slate-100 dark:bg-[#262624] border border-slate-200 dark:border-slate-850 text-slate-350 dark:text-slate-500 flex items-center justify-center">
               <FolderOpen className="w-8 h-8" />
             </div>
             <div className="space-y-1.5">
@@ -569,7 +569,7 @@ export function RecentlyDeleted({
             initial={{ opacity: 0, y: 50, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.95 }}
-            className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-6 px-6 py-4 bg-white dark:bg-[#11192e] border border-[#C96A3D]/30 dark:border-[#C96A3D]/30 shadow-2xl rounded-2xl w-[90%] max-w-lg"
+            className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-6 px-6 py-4 bg-white dark:bg-[#262624] border border-[#C96A3D]/30 dark:border-[#C96A3D]/30 shadow-2xl rounded-2xl w-[90%] max-w-lg"
           >
             <div className="flex items-center gap-3">
               <input
@@ -587,7 +587,7 @@ export function RecentlyDeleted({
                     });
                   }
                 }}
-                className="w-4 h-4 rounded-md border-slate-300 dark:border-slate-800 text-[#C96A3D] focus:ring-[#C96A3D] cursor-pointer"
+                className="w-4 h-4 rounded-md border-slate-300 dark:border-[#3A3835] text-[#C96A3D] focus:ring-[#C96A3D] cursor-pointer"
               />
               <div className="text-left">
                 <span className="text-xs font-extrabold text-slate-900 dark:text-white">
@@ -629,7 +629,7 @@ export function RecentlyDeleted({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4"
+              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center space-y-2">
                 <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 text-rose-500 rounded-full flex items-center justify-center border border-rose-100 dark:border-rose-900/30">
@@ -647,7 +647,7 @@ export function RecentlyDeleted({
                 <button
                   type="button"
                   onClick={() => setShowConfirmEmpty(false)}
-                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-all active:scale-98"
+                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-[#A8A49B] bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-[#3A3835] hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-xl cursor-pointer transition-all active:scale-98"
                 >
                   Cancel
                 </button>
@@ -672,7 +672,7 @@ export function RecentlyDeleted({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4"
+              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center space-y-2">
                 <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 text-rose-500 rounded-full flex items-center justify-center border border-rose-100 dark:border-rose-900/30">
@@ -690,7 +690,7 @@ export function RecentlyDeleted({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(null)}
-                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-all active:scale-98"
+                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-[#A8A49B] bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-[#3A3835] hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-xl cursor-pointer transition-all active:scale-98"
                 >
                   Cancel
                 </button>
@@ -716,7 +716,7 @@ export function RecentlyDeleted({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4"
+              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center space-y-2">
                 <div className="w-12 h-12 bg-rose-50 dark:bg-rose-950/30 text-rose-500 rounded-full flex items-center justify-center border border-rose-100 dark:border-rose-900/30">
@@ -734,7 +734,7 @@ export function RecentlyDeleted({
                 <button
                   type="button"
                   onClick={() => setShowConfirmBulkDelete(false)}
-                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-all active:scale-98"
+                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-[#A8A49B] bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-[#3A3835] hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-xl cursor-pointer transition-all active:scale-98"
                 >
                   Cancel
                 </button>
@@ -757,7 +757,7 @@ export function RecentlyDeleted({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4"
+              className="relative w-full max-w-sm p-6 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-2xl shadow-2xl space-y-4"
             >
               <div className="flex flex-col items-center text-center space-y-2">
                 <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-full flex items-center justify-center border border-emerald-100 dark:border-emerald-900/30">
@@ -775,7 +775,7 @@ export function RecentlyDeleted({
                 <button
                   type="button"
                   onClick={() => setShowConfirmBulkRestore(false)}
-                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-all active:scale-98"
+                  className="flex-1 py-2.5 text-xs font-bold text-slate-500 dark:text-[#A8A49B] bg-slate-50 dark:bg-slate-850 border border-slate-150 dark:border-[#3A3835] hover:bg-slate-100 dark:hover:bg-[#302F2C] rounded-xl cursor-pointer transition-all active:scale-98"
                 >
                   Cancel
                 </button>
@@ -797,7 +797,7 @@ export function RecentlyDeleted({
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="w-full max-w-md p-8 bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl text-center space-y-6"
+              className="w-full max-w-md p-8 bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-3xl shadow-2xl text-center space-y-6"
             >
               {/* Animation Header */}
               <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
@@ -826,7 +826,7 @@ export function RecentlyDeleted({
                 </h3>
                 
                 {/* Phase labels */}
-                <p className="text-xs text-slate-450 dark:text-slate-400 font-mono">
+                <p className="text-xs text-slate-450 dark:text-[#A8A49B] font-mono">
                   {shreddingState.actionType === "bulk_restore" ? (
                     shreddingState.progress < 30 ? "Locating catalog headers..." :
                     shreddingState.progress < 60 ? "Re-linking active session node..." :

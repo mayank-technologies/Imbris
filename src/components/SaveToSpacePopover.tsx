@@ -84,9 +84,9 @@ export function SaveToSpaceModal({
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200 dark:border-[#3A3835]">
               <div className="flex items-center gap-2 min-w-0">
                 <BookmarkPlus className="w-4 h-4 text-[#C96A3D] shrink-0" />
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
@@ -134,7 +134,7 @@ export function SaveToSpaceModal({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     maxLength={100}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0e1628] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#4A4742] bg-slate-50/70 dark:bg-[#1A1918] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
                   />
                 </div>
 
@@ -145,7 +145,7 @@ export function SaveToSpaceModal({
                   <select
                     value={selectedSpaceId}
                     onChange={(e) => setSelectedSpaceId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0e1628] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#4A4742] bg-slate-50/70 dark:bg-[#1A1918] text-slate-900 dark:text-white outline-none focus:border-[#C96A3D]"
                   >
                     {spaces.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -166,7 +166,7 @@ export function SaveToSpaceModal({
                   <span>Pin doc (always prioritized in Space context)</span>
                 </label>
 
-                <div className="rounded-xl bg-slate-50 dark:bg-[#0e1628] border border-slate-200 dark:border-slate-800 p-2.5 text-[11px] text-slate-500 dark:text-slate-400 max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
+                <div className="rounded-xl bg-slate-50 dark:bg-[#1A1918] border border-slate-200 dark:border-[#3A3835] p-2.5 text-[11px] text-slate-500 dark:text-[#A8A49B] max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
                   {request.content.slice(0, 320)}
                   {request.content.length > 320 ? "…" : ""}
                 </div>
@@ -175,7 +175,7 @@ export function SaveToSpaceModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
                   >
                     Cancel
                   </button>

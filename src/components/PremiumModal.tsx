@@ -375,7 +375,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
           ref={modalRef}
-          className="relative w-full max-w-4xl max-h-[90vh] bg-white/95 dark:bg-[#0c1222]/95 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl shadow-2xl overflow-y-auto p-6 sm:p-8 md:p-10"
+          className="relative w-full max-w-4xl max-h-[90vh] bg-white/95 dark:bg-[#1E1D1B]/95 border border-slate-200/80 dark:border-[#3A3835]/80 rounded-3xl shadow-2xl overflow-y-auto p-6 sm:p-8 md:p-10"
           style={{ scrollbarWidth: "thin" }}
           id="nexa-premium-modal-card"
           role="dialog"
@@ -385,7 +385,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
           {/* Close Button */}
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/85 transition-all cursor-pointer focus:outline-2 focus:outline-[#C96A3D] z-10"
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C]/85 transition-all cursor-pointer focus:outline-2 focus:outline-[#C96A3D] z-10"
             aria-label="Close premium modal"
           >
             <X className="w-5 h-5" />
@@ -421,6 +421,13 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                 ? "Share your AI conversations using secure links or access codes, collaborate with others in real time, and manage shared conversations with Imbris Premium."
                 : "Imbris Premium is currently under development. Join the waitlist today and be among the first users to experience premium AI tools, exclusive companion experiences, advanced productivity features and future innovations."}
             </p>
+            {isShareContext && (
+              <p className="mt-3 text-xs font-semibold text-slate-500 dark:text-[#A8A49B] tabular-nums">
+                Planned price: <span className="text-slate-900 dark:text-white font-bold">₹299/month</span>
+                <span aria-hidden="true"> · </span>
+                <span>₹2,499/year (save 30%)</span>
+              </p>
+            )}
           </div>
 
           {/* 2. PREMIUM BENEFITS GRID */}
@@ -437,12 +444,12 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                   className={`relative group p-5 rounded-2xl border transition-all duration-300 flex flex-col justify-between ${
                     feat.isExclusive
                       ? "border-[#C96A3D]/30 bg-[#C96A3D]/[0.02] dark:bg-[#C96A3D]/[0.04] shadow-2xs hover:border-[#C96A3D]/50 hover:bg-[#C96A3D]/[0.04] dark:hover:bg-[#C96A3D]/[0.06] lg:col-span-1"
-                      : "border-slate-150 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20 hover:border-slate-300 dark:hover:border-slate-700/80 hover:bg-white dark:hover:bg-slate-900/45 hover:shadow-xs"
+                      : "border-slate-150 dark:border-[#3A3835]/80 bg-slate-50/50 dark:bg-[#262624]/20 hover:border-slate-300 dark:hover:border-slate-700/80 hover:bg-white dark:hover:bg-[#262624]/45 hover:shadow-xs"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-3xs group-hover:scale-110 transition-transform duration-300">
+                      <div className="p-2 rounded-xl bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] shadow-3xs group-hover:scale-110 transition-transform duration-300">
                         {feat.icon}
                       </div>
                       {feat.badge && (
@@ -455,7 +462,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                     <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-[#C96A3D] transition-colors">
                       {feat.title}
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-slate-500 dark:text-[#A8A49B] mt-1.5 leading-relaxed">
                       {feat.desc}
                     </p>
                   </div>
@@ -465,13 +472,13 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
           </div>
 
           {/* 3. HIGHLIGHTED COMPANION SECTION */}
-          <div className="mb-14 relative rounded-3xl border border-[#C96A3D]/25 dark:border-[#C96A3D]/30 bg-gradient-to-br from-white to-[#C96A3D]/[0.01] dark:from-[#0c1222] dark:to-[#C96A3D]/[0.03] overflow-hidden p-6 sm:p-8 md:p-10 shadow-lg">
+          <div className="mb-14 relative rounded-3xl border border-[#C96A3D]/25 dark:border-[#C96A3D]/30 bg-gradient-to-br from-white to-[#C96A3D]/[0.01] dark:from-[#1E1D1B] dark:to-[#C96A3D]/[0.03] overflow-hidden p-6 sm:p-8 md:p-10 shadow-lg">
             {/* Design accents */}
             <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-amber-500/10 to-pink-500/10 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-10 -left-10 w-44 h-44 bg-[#C96A3D]/10 rounded-full blur-2xl pointer-events-none" />
 
             <div className="relative z-10">
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-8 border-b border-slate-100 dark:border-slate-800/80 pb-6">
+              <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-8 border-b border-slate-100 dark:border-[#3A3835]/80 pb-6">
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#C96A3D]/10 dark:bg-[#C96A3D]/20 border border-[#C96A3D]/20 rounded-full mb-3 select-none">
                     <Sparkles className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -486,9 +493,24 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                   </p>
                 </div>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 md:max-w-md leading-relaxed font-normal">
-                  Imbris Companion transforms Imbris into a more natural, intelligent and human-like AI experience designed for conversations, creativity, companionship and productivity.
-                </p>
+                <div className="flex flex-col md:items-end gap-2 md:max-w-md shrink-0">
+                  <div className="inline-flex flex-col md:items-end">
+                    <div className="flex items-baseline gap-1.5 tabular-nums">
+                      <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+                        ₹299
+                      </span>
+                      <span className="text-xs font-semibold text-slate-500 dark:text-[#A8A49B]">
+                        / month
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-[#A8A49B] tabular-nums mt-0.5">
+                      or ₹2,499/year · Save 30% · Planned launch price
+                    </p>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-[#A8A49B] md:text-right leading-relaxed font-normal">
+                    Imbris Companion transforms Imbris into a more natural, intelligent and human-like AI experience designed for conversations, creativity, companionship and productivity.
+                  </p>
+                </div>
               </div>
 
               {/* Grid of Companion features */}
@@ -496,7 +518,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                 {companionFeatures.map((feat, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/30 hover:bg-slate-50 dark:hover:bg-slate-900/60 hover:border-slate-200 dark:hover:border-slate-750 transition-all duration-300"
+                    className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-100 dark:border-[#3A3835]/80 bg-white/70 dark:bg-[#262624]/30 hover:bg-slate-50 dark:hover:bg-[#262624]/60 hover:border-slate-200 dark:hover:border-slate-750 transition-all duration-300"
                   >
                     <div className="p-2 rounded-lg bg-[#C96A3D]/10 text-[#C96A3D] shrink-0">
                       {feat.icon}
@@ -505,7 +527,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                       <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
                         {feat.title}
                       </h4>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-400 mt-0.5 leading-snug">
+                      <p className="text-[10px] text-slate-400 dark:text-[#A8A49B] mt-0.5 leading-snug">
                         {feat.desc}
                       </p>
                     </div>
@@ -516,7 +538,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
           </div>
 
           {/* 4. REASSURING PREMIUM BANNER */}
-          <div className="mb-10 text-center border-y border-slate-100 dark:border-slate-800/85 py-6">
+          <div className="mb-10 text-center border-y border-slate-100 dark:border-[#3A3835]/85 py-6">
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <span className="text-lg">🚀</span>
               <p className="text-sm font-semibold text-slate-700 dark:text-slate-350">
@@ -526,11 +548,11 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
           </div>
 
           {/* 5. WAITLIST SUBSCRIPTION FORM & SUCCESS ENGINE */}
-          <div className="max-w-md mx-auto text-center bg-slate-50 dark:bg-slate-900/40 border border-slate-150 dark:border-slate-800 p-6 sm:p-8 rounded-3xl relative overflow-hidden">
+          <div className="max-w-md mx-auto text-center bg-slate-50 dark:bg-[#262624]/40 border border-slate-150 dark:border-[#3A3835] p-6 sm:p-8 rounded-3xl relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
 
             {user?.isGuest && (
-              <div className="absolute inset-0 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+              <div className="absolute inset-0 bg-white/95 dark:bg-[#1E1D1B]/95 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                 <span className="text-3xl mb-2 animate-bounce">✨</span>
                 <h4 className="text-sm font-extrabold text-slate-800 dark:text-white">Sign in to use this feature</h4>
                 <p className="text-xs text-slate-400 mt-1 mb-4 max-w-xs">
@@ -579,7 +601,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                           </p>
                         </div>
                       )}
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
+                      <p className="text-xs text-slate-500 dark:text-[#A8A49B] leading-relaxed max-w-sm mx-auto">
                         We'll notify you as soon as Imbris Premium launches.
                       </p>
                     </>
@@ -598,7 +620,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                           </p>
                         </div>
                       )}
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
+                      <p className="text-xs text-slate-500 dark:text-[#A8A49B] leading-relaxed max-w-sm mx-auto">
                         Thank you for joining. Your spot is reserved in the queue — Premium features unlock when Premium launches.
                       </p>
                     </>
@@ -634,7 +656,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                   <h3 className="text-base font-bold text-slate-900 dark:text-white whitespace-pre-line">
                     You've successfully left the Imbris Premium Waitlist.
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm mx-auto whitespace-pre-line">
+                  <p className="text-xs text-slate-500 dark:text-[#A8A49B] leading-relaxed max-w-sm mx-auto whitespace-pre-line">
                     You can join again anytime.
                   </p>
                 </motion.div>
@@ -671,7 +693,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                           setEmail(e.target.value);
                           if (waitlistStatus === "error") setWaitlistStatus("idle");
                         }}
-                        className="w-full text-sm py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white transition-colors placeholder-slate-400 focus:ring-2 focus:ring-[#C96A3D]/10"
+                        className="w-full text-sm py-2.5 px-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] focus:border-[#C96A3D] dark:focus:border-[#C96A3D] outline-none text-slate-900 dark:text-white transition-colors placeholder-slate-400 focus:ring-2 focus:ring-[#C96A3D]/10"
                       />
                     </div>
 
@@ -699,7 +721,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                         <button
                           type="button"
                           onClick={onClose}
-                          className="w-full py-2.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-semibold text-xs transition-colors cursor-pointer text-center"
+                          className="w-full py-2.5 text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-white font-semibold text-xs transition-colors cursor-pointer text-center"
                         >
                           Maybe Later
                         </button>
@@ -723,7 +745,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                     initial={{ scale: 0.95, y: 10 }}
                     animate={{ scale: 1, y: 0 }}
                     exit={{ scale: 0.95, y: 10 }}
-                    className="w-full max-w-sm bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-xl text-center"
+                    className="w-full max-w-sm bg-white dark:bg-[#1E1D1B] border border-slate-200 dark:border-[#3A3835] p-6 rounded-2xl shadow-xl text-center"
                   >
                     <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20 flex items-center justify-center mx-auto mb-4">
                       <X className="w-6 h-6 animate-pulse" />
@@ -731,7 +753,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                     <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
                       Leave Imbris Premium Waitlist?
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-6">
+                    <p className="text-xs text-slate-500 dark:text-[#A8A49B] leading-relaxed mb-6">
                       Are you sure you want to leave the Imbris Premium Waitlist?
                       <br />
                       <br />
@@ -740,7 +762,7 @@ export function PremiumModal({ isOpen, onClose, user, source, onOpenAuth, featur
                     <div className="flex gap-3">
                       <button
                         onClick={() => setShowConfirmLeave(false)}
-                        className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-650 dark:text-slate-350 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                        className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-[#3A3835] hover:bg-slate-50 dark:hover:bg-[#262624] text-slate-650 dark:text-slate-350 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
                       >
                         Cancel
                       </button>

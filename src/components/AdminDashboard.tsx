@@ -285,16 +285,16 @@ export function AdminDashboard({
 
   return (
     <div
-      className="border border-slate-150 dark:border-slate-800 rounded-3xl bg-white dark:bg-[#11192e] p-6 md:p-8 space-y-8 text-left my-6 hover:shadow-lg transition-all duration-300 relative overflow-hidden"
+      className="border border-slate-150 dark:border-[#3A3835] rounded-3xl bg-white dark:bg-[#262624] p-6 md:p-8 space-y-8 text-left my-6 hover:shadow-lg transition-all duration-300 relative overflow-hidden"
       id="nexa-admin-dashboard"
     >
       {/* Decorative vertical ribbon */}
       <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-[#14213D] dark:bg-indigo-500" />
 
       {/* Title Header with action buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#3A3835] pb-5">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl text-[#14213D] dark:text-indigo-400">
+          <div className="p-3 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl text-[#14213D] dark:text-indigo-400">
             <Sliders className="w-5 h-5 animate-spin" style={{ animationDuration: "12s" }} />
           </div>
           <div>
@@ -316,7 +316,7 @@ export function AdminDashboard({
           </button>
           <button
             onClick={onRefresh}
-            className="flex items-center gap-1 border border-slate-205 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-350 font-bold px-3 py-1.5 text-[10px] rounded-xl transition-all"
+            className="flex items-center gap-1 border border-slate-205 dark:border-[#3A3835] hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-600 dark:text-slate-350 font-bold px-3 py-1.5 text-[10px] rounded-xl transition-all"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Sync Metrics
@@ -359,7 +359,7 @@ export function AdminDashboard({
       {/* KPI Quad Grid Card Columns */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* KPI 1: Active Users */}
-        <div className="p-4 bg-slate-50/50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 rounded-2xl relative">
+        <div className="p-4 bg-slate-50/50 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835] rounded-2xl relative">
           <Users className="absolute top-4 right-4 w-4 h-4 text-slate-400" />
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
             Active Sessions
@@ -373,7 +373,7 @@ export function AdminDashboard({
         </div>
 
         {/* KPI 2: Total Chats */}
-        <div className="p-4 bg-slate-50/50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 rounded-2xl relative">
+        <div className="p-4 bg-slate-50/50 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835] rounded-2xl relative">
           <MessageSquare className="absolute top-4 right-4 w-4 h-4 text-slate-400" />
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
             Stored Chats
@@ -387,7 +387,7 @@ export function AdminDashboard({
         </div>
 
         {/* KPI 3: Latency */}
-        <div className="p-4 bg-slate-50/50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 rounded-2xl relative">
+        <div className="p-4 bg-slate-50/50 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835] rounded-2xl relative">
           <Activity className="absolute top-4 right-4 w-4 h-4 text-slate-400" />
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
             Response Speed
@@ -401,7 +401,7 @@ export function AdminDashboard({
         </div>
 
         {/* KPI 4: Queries count */}
-        <div className="p-4 bg-slate-50/50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 rounded-2xl relative">
+        <div className="p-4 bg-slate-50/50 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835] rounded-2xl relative">
           <Server className="absolute top-4 right-4 w-4 h-4 text-slate-400" />
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-none">
             Invocations Today
@@ -416,7 +416,7 @@ export function AdminDashboard({
       </div>
 
       {/* Internal Tabs Select */}
-      <div className="flex border-b border-slate-100 dark:border-slate-800 gap-6 select-none text-xs">
+      <div className="flex border-b border-slate-100 dark:border-[#3A3835] gap-6 select-none text-xs">
         {[
           { id: "overview", name: "Overview & Routing" },
           { id: "feedback", name: "Feedback Portal" },
@@ -487,9 +487,9 @@ export function AdminDashboard({
               <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Live Server Sessions status
               </h4>
-              <div className="border border-slate-100 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-2xs font-sans text-xs">
+              <div className="border border-slate-100 dark:border-[#3A3835]/80 rounded-2xl overflow-hidden shadow-2xs font-sans text-xs">
                 <table className="w-full">
-                  <thead className="bg-slate-50/50 dark:bg-slate-900/50 text-slate-450 block sm:table-header-group">
+                  <thead className="bg-slate-50/50 dark:bg-[#262624]/50 text-slate-450 block sm:table-header-group">
                     <tr className="block sm:table-row font-semibold">
                       <th className="p-3 text-left block sm:table-cell">Client ID</th>
                       <th className="p-3 text-left block sm:table-cell">Identity</th>
@@ -503,7 +503,7 @@ export function AdminDashboard({
                       { id: "nex-091a", user: "bittomaurya0@gmail.com", engine: "Reasoning Engine", status: "Active", col: "text-emerald-500" },
                       { id: "nex-f81d", user: "Guest User", engine: "Learning Engine", status: "Idle", col: "text-slate-400" },
                     ].map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/20 dark:hover:bg-slate-900/20 font-medium">
+                      <tr key={idx} className="hover:bg-slate-50/20 dark:hover:bg-[#262624]/20 font-medium">
                         <td className="p-3 font-mono text-slate-500">{row.id}</td>
                         <td className="p-3 text-slate-650 dark:text-slate-300 truncate max-w-[120px]">{row.user}</td>
                         <td className="p-3 text-slate-500">{row.engine}</td>
@@ -523,7 +523,7 @@ export function AdminDashboard({
           <div className="space-y-6 animate-fadeIn text-xs">
             {/* 1. Summary Statistics Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              <div className="p-4 bg-slate-50/60 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800 rounded-2xl">
+              <div className="p-4 bg-slate-50/60 dark:bg-[#262624]/40 border border-slate-100 dark:border-[#3A3835] rounded-2xl">
                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Total Submissions</span>
                 <span className="text-2xl font-extrabold text-[#14213D] dark:text-white mt-1 block font-mono">
                   {realFeedback.length}
@@ -556,7 +556,7 @@ export function AdminDashboard({
             </div>
 
             {/* 2. Controls & Filter Row */}
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/80 p-4 rounded-2xl">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-50/50 dark:bg-[#262624]/30 border border-slate-100 dark:border-[#3A3835]/80 p-4 rounded-2xl">
               {/* Search input */}
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
@@ -565,7 +565,7 @@ export function AdminDashboard({
                   placeholder="Search feedback content, submitter, ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full text-xs pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 outline-none text-[#14213D] dark:text-white focus:border-indigo-500 transition-colors placeholder-slate-400 font-medium"
+                  className="w-full text-xs pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] outline-none text-[#14213D] dark:text-white focus:border-indigo-500 transition-colors placeholder-slate-400 font-medium"
                 />
                 {searchQuery && (
                   <button
@@ -586,7 +586,7 @@ export function AdminDashboard({
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value)}
-                    className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
+                    className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
                   >
                     <option value="all">All Types</option>
                     <option value="bug">🐞 Bug Reports</option>
@@ -601,7 +601,7 @@ export function AdminDashboard({
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
+                  className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
                 >
                   <option value="all">All Statuses</option>
                   <option value="pending">⏳ Pending</option>
@@ -613,7 +613,7 @@ export function AdminDashboard({
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
+                  className="text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] outline-none text-slate-700 dark:text-slate-200 focus:border-indigo-500 font-medium"
                 >
                   <option value="newest">Newest First</option>
                   <option value="oldest">Oldest First</option>
@@ -634,7 +634,7 @@ export function AdminDashboard({
                   onClick={fetchFeedback}
                   disabled={isFetchingFeedback}
                   aria-label="Refresh feedback list"
-                  className="p-2 border border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+                  className="p-2 border border-slate-200 dark:border-[#3A3835] rounded-xl hover:bg-slate-50 dark:hover:bg-[#302F2C] text-slate-500 dark:text-[#A8A49B] hover:text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
                   title="Refresh lists"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isFetchingFeedback ? "animate-spin" : ""}`} />
@@ -670,7 +670,7 @@ export function AdminDashboard({
 
               if (filtered.length === 0) {
                 return (
-                  <div className="flex flex-col items-center justify-center p-12 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/30 dark:bg-slate-900/10 text-center space-y-3">
+                  <div className="flex flex-col items-center justify-center p-12 border border-dashed border-slate-200 dark:border-[#3A3835] rounded-2xl bg-slate-50/30 dark:bg-[#262624]/10 text-center space-y-3">
                     <div className="p-3 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-full border border-slate-200/50 dark:border-slate-850">
                       <MessageSquare className="w-6 h-6" />
                     </div>
@@ -700,7 +700,7 @@ export function AdminDashboard({
 
                     // Status styling
                     const statusStyles = {
-                      pending: "bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-slate-400",
+                      pending: "bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-[#A8A49B]",
                       reviewed: "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-950/40",
                       resolved: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-950/40"
                     };
@@ -708,10 +708,10 @@ export function AdminDashboard({
                     return (
                       <div
                         key={feedback.id}
-                        className="p-5 bg-white dark:bg-[#15203b]/50 border border-slate-150 dark:border-slate-800 rounded-2xl hover:border-slate-300 dark:hover:border-slate-700 transition-all shadow-2xs relative overflow-hidden text-left"
+                        className="p-5 bg-white dark:bg-[#15203b]/50 border border-slate-150 dark:border-[#3A3835] rounded-2xl hover:border-slate-300 dark:hover:border-slate-700 transition-all shadow-2xs relative overflow-hidden text-left"
                       >
                         {/* Header metadata row */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-50 dark:border-slate-800 pb-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-50 dark:border-[#3A3835] pb-3">
                           <div className="flex flex-wrap items-center gap-2">
                             {/* Type badge */}
                             <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${typeMeta.bg} ${typeMeta.text} border ${typeMeta.border}`}>
@@ -747,7 +747,7 @@ export function AdminDashboard({
                               </span>
                               <div
                                 onClick={() => setZoomedImage(feedback.screenshotUrl || null)}
-                                className="relative w-40 h-24 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden cursor-zoom-in group shadow-xs hover:border-indigo-400 transition-colors"
+                                className="relative w-40 h-24 rounded-lg border border-slate-200 dark:border-[#3A3835] overflow-hidden cursor-zoom-in group shadow-xs hover:border-indigo-400 transition-colors"
                               >
                                 <img src={feedback.screenshotUrl} alt="Attached screenshot" className="w-full h-full object-cover transition-transform group-hover:scale-105" />
                                 <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white">
@@ -759,7 +759,7 @@ export function AdminDashboard({
                         </div>
 
                         {/* Footer Submitter identity & client details */}
-                        <div className="border-t border-slate-50 dark:border-slate-800 pt-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div className="border-t border-slate-50 dark:border-[#3A3835] pt-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                           {/* Person identities */}
                           <div className="space-y-0.5 text-left">
                             <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-350 font-semibold">
@@ -879,7 +879,7 @@ export function AdminDashboard({
             <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400">
               Recent System Alert Logs
             </h4>
-            <div className="border border-slate-100 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-2xs font-sans text-xs">
+            <div className="border border-slate-100 dark:border-[#3A3835]/80 rounded-2xl overflow-hidden shadow-2xs font-sans text-xs">
               <table className="w-full text-left">
                 <thead className="bg-slate-50/50 dark:bg-slate-905/50 text-slate-450">
                   <tr className="font-semibold">
@@ -891,10 +891,10 @@ export function AdminDashboard({
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {metrics.recentErrors.map((err) => (
-                    <tr key={err.id} className="hover:bg-slate-50/10 dark:hover:bg-slate-900/10 font-medium">
+                    <tr key={err.id} className="hover:bg-slate-50/10 dark:hover:bg-[#262624]/10 font-medium">
                       <td className="p-3 font-mono text-slate-450">{err.id}</td>
                       <td className="p-3 text-[#14213D] dark:text-slate-200 py-3 font-bold">{err.engine}</td>
-                      <td className="p-3 text-slate-650 dark:text-slate-400">{err.message}</td>
+                      <td className="p-3 text-slate-650 dark:text-[#A8A49B]">{err.message}</td>
                       <td className="p-3">
                         <span
                           className={`px-2 py-0.5 font-semibold rounded-md uppercase text-[9px] ${
@@ -955,14 +955,14 @@ export function AdminDashboard({
             </div>
 
             {/* Cluster & Live AI Provider Status */}
-            <div className="p-5 bg-slate-50/50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800/80 rounded-2xl flex flex-col justify-between gap-4">
+            <div className="p-5 bg-slate-50/50 dark:bg-[#262624]/30 border border-slate-100 dark:border-[#3A3835]/80 rounded-2xl flex flex-col justify-between gap-4">
               <div className="flex items-start gap-4">
                 <div className="p-3.5 bg-indigo-500/10 text-indigo-505 rounded-xl shrink-0">
                   <Cpu className="w-6 h-6 shrink-0" />
                 </div>
                 <div className="space-y-1 text-left leading-normal flex-1">
                   <h5 className="font-bold text-slate-700 dark:text-slate-200">AI Orchestrator & Provider Status</h5>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed font-normal">
+                  <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] leading-relaxed font-normal">
                     Primary: {providerSnapshot?.activePrimaryProvider === "anthropic" ? "Anthropic Claude" : "Google Gemini"} (
                     {providerSnapshot?.activeModels?.primaryChat || "gemini-4-hydrogen"})
                     <br />
@@ -972,7 +972,7 @@ export function AdminDashboard({
                     {providerSnapshot?.anthropicEnabled ? (providerSnapshot.anthropic ? "Enabled" : "Not verified") : "Disabled"}
                   </p>
                   {aiUsageSummary.length > 0 && (
-                    <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5 font-mono">
+                    <div className="pt-1.5 text-[10px] text-slate-500 dark:text-[#A8A49B] space-y-0.5 font-mono">
                       {aiUsageSummary.slice(0, 3).map((row) => (
                         <div key={`${row.provider}:${row.model}`}>
                           {row.model}: {row.requests} req · {row.avgDurationMs}ms avg · {row.fallbacks} fallback
@@ -982,7 +982,7 @@ export function AdminDashboard({
                   )}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-[#3A3835]/60">
                 <button
                   type="button"
                   onClick={handleRunGeminiHealthCheck}
@@ -1005,7 +1005,7 @@ export function AdminDashboard({
       </div>
 
       {/* Footer system diagnostics */}
-      <div className="text-[10px] text-slate-400 font-bold border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-between tracking-wide uppercase select-none">
+      <div className="text-[10px] text-slate-400 font-bold border-t border-slate-100 dark:border-[#3A3835] pt-4 flex justify-between tracking-wide uppercase select-none">
         <span>Diagnostics: SSL ACTIVE</span>
         <span>Version: Imbris-V1.0.4-CloudRun</span>
       </div>

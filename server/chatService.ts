@@ -55,6 +55,14 @@ import {
 import { generateImbrisStudyPack } from "./imbrisCoachEngine.js";
 import { generateImbrisReelProject } from "./imbrisReelsEngine.js";
 import { runImbrisAutonomousAgent } from "./agentEngine.js";
+import { generateImbrisPdfDocument } from "./pdfEngine.js";
+import { formatLiveWebContextForPrompt, runLiveWebSearch } from "./webSearch.js";
+import {
+  formatRagContextForPrompt,
+  getRagDocumentContent,
+  searchRagChunks,
+} from "./ragEngine.js";
+import { formatPersonaSystemBlock, getPersona } from "./personaStore.js";
 
 export interface ChatStreamEvent {
   event: "meta" | "delta" | "progress" | "done" | "error";
@@ -65,6 +73,7 @@ export interface HandleChatOptions {
   signal?: AbortSignal;
   stream?: boolean;
   onStreamEvent?: (evt: ChatStreamEvent) => void;
+  workspaceOwner?: string;
 }
 
 async function generateFollowUpQuestions(params: {
@@ -797,6 +806,8 @@ export async function handleChatRequest(
       customStyleSample: rawCustomStyleSample,
       planMode: rawPlanMode,
       routingProfile: rawRoutingProfile,
+      pdfOptions: rawPdfOptions,
+      personaId: rawPersonaId,
     } = body || {};
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -1065,12 +1076,32 @@ ${
           }
         : undefined;
 
-    const systemInstruction = buildImbrisSystemInstruction({
+    // Zero-key live multi-source web search fallback & enrichment for Research, Fact Check, news, or 429 search cooldown
+    const needsLiveWebFallback =
+      useSearch &&
+      !isQuizRequest &&
+      (mode === "research" ||
+        mode === "factcheck" ||
+        isFactCheckRequest ||
+        !searchAvailable ||
+        sourceIntent.intent === "news_factual");
+    const liveWebResult = needsLiveWebFallback
+      ? await runLiveWebSearch({
+          query: sourceIntent.topicQuery || userPrompt,
+          intent: sourceIntent.intent,
+          limit: mode === "research" ? 8 : 6,
+          signal: options?.signal,
+        })
+      : null;
+    const liveWebSources: GroundingSource[] = liveWebResult?.sources || [];
+    const effectiveSearchAvailable = searchAvailable || liveWebSources.length > 0;
+
+    const baseSystemInstruction = buildImbrisSystemInstruction({
       mode,
       engineId,
       hasUrls,
       useSearch,
-      searchAvailable,
+      searchAvailable: effectiveSearchAvailable,
       explainLikeIm10,
       writingStyle,
       quizTopic: quizTopic || userPrompt || "General Knowledge",
@@ -1092,6 +1123,73 @@ ${
         typeof rawCustomStyleSample === "string" ? rawCustomStyleSample.slice(0, 1200) : undefined,
       planMode: Boolean(rawPlanMode),
     });
+    const activePersona =
+      options?.workspaceOwner && typeof rawPersonaId === "string" && rawPersonaId.trim()
+        ? getPersona(options.workspaceOwner, rawPersonaId.trim())
+        : null;
+    const personaContextBlock = activePersona
+      ? formatPersonaSystemBlock(activePersona)
+      : "";
+
+    // Automatic local hybrid Semantic RAG retrieval (scoped to attached persona docs when present)
+    const attachedDocIds =
+      activePersona && activePersona.attachedDocIds.length > 0
+        ? activePersona.attachedDocIds
+        : undefined;
+    const ragMatches =
+      options?.workspaceOwner && userPrompt && !isQuizRequest
+        ? searchRagChunks({
+            owner: options.workspaceOwner,
+            query: userPrompt,
+            spaceId: attachedDocIds ? null : rawSpaceContext?.id || null,
+            docIds: attachedDocIds,
+            topK: attachedDocIds ? 6 : 5,
+          })
+        : [];
+    let ragContextBlock = ragMatches.length > 0 ? formatRagContextForPrompt(ragMatches) : "";
+
+    // For personas with attached docs, include sampled overview excerpts on broad questions
+    if (
+      options?.workspaceOwner &&
+      attachedDocIds &&
+      attachedDocIds.length > 0 &&
+      ragMatches.length < 2
+    ) {
+      const perDocMax = Math.max(1200, Math.floor(5500 / attachedDocIds.length));
+      const fallbackBlocks: string[] = [];
+      for (const did of attachedDocIds.slice(0, 4)) {
+        const docContent = getRagDocumentContent(options.workspaceOwner, did, perDocMax);
+        if (docContent && docContent.text) {
+          fallbackBlocks.push(
+            `### Attached Knowledge: ${docContent.document.title}\n${docContent.text}`
+          );
+        }
+      }
+      if (fallbackBlocks.length > 0) {
+        ragContextBlock += `\n\n<PERSONA_ATTACHED_KNOWLEDGE>\n${fallbackBlocks.join(
+          "\n\n---\n\n"
+        )}\n</PERSONA_ATTACHED_KNOWLEDGE>\n`;
+      }
+    }
+
+    const systemInstruction = `${baseSystemInstruction}${personaContextBlock}${
+      liveWebResult && liveWebSources.length > 0 ? formatLiveWebContextForPrompt(liveWebResult) : ""
+    }${ragContextBlock}`;
+
+    const mergeWithLiveSources = (primary: GroundingSource[]): GroundingSource[] => {
+      if (liveWebSources.length === 0) return primary;
+      const seen = new Set<string>();
+      const out: GroundingSource[] = [];
+      for (const s of [...primary, ...liveWebSources]) {
+        const uri = typeof s?.uri === "string" ? s.uri.trim() : "";
+        if (!uri || !/^https?:\/\//i.test(uri)) continue;
+        const norm = uri.split("#")[0].replace(/\/$/, "").toLowerCase();
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        out.push(s);
+      }
+      return out;
+    };
 
     const contents: Array<{ role: "user" | "model"; parts: any[] }> = [];
     let lastSeenId: string | null = null;
@@ -1230,6 +1328,86 @@ ${
       requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
       allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
     };
+
+    // CASE -3: PDF MAKER STUDIO MODE
+    if (mode === "pdf") {
+      const spaceContextLines: string[] = [];
+      if (sanitizedSpaceContext?.name) {
+        spaceContextLines.push(`Space: ${sanitizedSpaceContext.name}`);
+      }
+      if (sanitizedSpaceContext?.instructions) {
+        spaceContextLines.push(`Instructions: ${sanitizedSpaceContext.instructions}`);
+      }
+      if (sanitizedSpaceContext?.knowledgeDocs?.length) {
+        spaceContextLines.push(
+          sanitizedSpaceContext.knowledgeDocs
+            .map((d) => `${d.title}: ${d.content.slice(0, 1000)}`)
+            .join("\n")
+        );
+      }
+      const spaceCtx = spaceContextLines.length > 0 ? spaceContextLines.join("\n\n") : undefined;
+      const historyLines = Array.isArray(messages)
+        ? messages
+            .slice(-6, -1)
+            .map((m: any) => {
+              const roleLabel = m?.role === "user" ? "User" : "Imbris";
+              const text = String(m?.content || "").replace(/\s+/g, " ").trim().slice(0, 450);
+              return text ? `${roleLabel}: ${text}` : "";
+            })
+            .filter(Boolean)
+            .join("\n")
+        : "";
+
+      try {
+        const pdfRes = await generateImbrisPdfDocument({
+          prompt: userPrompt,
+          layout: rawPdfOptions?.layout === "study" ? "study" : "executive",
+          accent: rawPdfOptions?.accent,
+          historyContext: historyLines || undefined,
+          spaceContext: spaceCtx,
+          personalizationContext,
+          engineId,
+          requestedProvider: providerCheck.preference,
+          requestedModel: modelCheck.isOverride && modelCheck.model ? modelCheck.model.id : undefined,
+          allowFallback: typeof allowFallback === "boolean" ? allowFallback : undefined,
+          turboMode,
+          signal: options?.signal,
+          onProgress: (evt) => {
+            options?.onStreamEvent?.({
+              event: "progress",
+              data: evt,
+            });
+          },
+        });
+
+        const pdfPayload = {
+          content: pdfRes.content,
+          engineId: engineCheck.isOverride ? engineId : "core",
+          providerUsed: pdfRes.providerUsed,
+          modelUsed: pdfRes.modelUsed,
+          fallbackUsed: pdfRes.fallbackUsed,
+          durationMs: pdfRes.durationMs,
+          grounded: pdfRes.grounded,
+          usage: pdfRes.usage,
+          routingTierUsed: "deep" as const,
+          sources: pdfRes.sources.length > 0 ? pdfRes.sources : undefined,
+          pdfDocument: pdfRes.pdfDocument,
+        };
+
+        if (options?.onStreamEvent) {
+          options.onStreamEvent({ event: "done", data: pdfPayload });
+        }
+        return { status: 200, payload: pdfPayload };
+      } catch (err: any) {
+        return {
+          status: 502,
+          payload: {
+            error:
+              err?.message || "Failed to generate PDF document. Please try again.",
+          },
+        };
+      }
+    }
 
     // CASE -2: AUTONOMOUS MULTI-STEP AGENT MODE
     if (mode === "agent") {
@@ -1936,8 +2114,10 @@ ${
             .map((s: any) => (typeof s === "string" ? s.trim() : ""))
             .filter(Boolean)
         : [];
-      const rawFactSources: GroundingSource[] = (result.sources || []).filter(
-        (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri)
+      const rawFactSources: GroundingSource[] = mergeWithLiveSources(
+        (result.sources || []).filter(
+          (s) => typeof s?.uri === "string" && /^https?:\/\//i.test(s.uri)
+        )
       );
       const enrichedFact =
         rawFactSources.length > 0
@@ -1980,8 +2160,9 @@ ${
         fallbackUsed: result.fallbackUsed,
         fallbackFrom: result.fallbackFrom,
         durationMs: result.durationMs,
-        grounded: Boolean(result.grounded && verifiedSources.length > 0),
-        groundingUnavailableReason: result.groundingUnavailableReason,
+        grounded: Boolean((result.grounded || liveWebSources.length > 0) && verifiedSources.length > 0),
+        groundingUnavailableReason:
+          liveWebSources.length > 0 ? undefined : result.groundingUnavailableReason,
         usage: result.usage,
         sources: verifiedSources.length > 0 ? verifiedSources : undefined,
         followUpQuestions,
@@ -2037,7 +2218,7 @@ ${
       const executiveSummary = parsedReport.executiveSummary || "Research summary generated.";
       const detailedFindings = parsedReport.detailedFindings || result.text;
       const keyInsights = Array.isArray(parsedReport.keyInsights) ? parsedReport.keyInsights : [];
-      const rawResearchSources: GroundingSource[] = result.sources || [];
+      const rawResearchSources: GroundingSource[] = mergeWithLiveSources(result.sources || []);
       const enrichedResearch =
         rawResearchSources.length > 0
           ? await enrichSourcesWithIndexMap({
@@ -2064,7 +2245,9 @@ ${
         mode: "research",
         signal: options?.signal,
       });
-      const isGroundedResearch = Boolean(result.grounded && sources.length > 0);
+      const isGroundedResearch = Boolean(
+        (result.grounded || liveWebSources.length > 0) && sources.length > 0
+      );
 
       const payload = {
         content: researchContent,
@@ -2075,7 +2258,8 @@ ${
         fallbackFrom: result.fallbackFrom,
         durationMs: result.durationMs,
         grounded: isGroundedResearch,
-        groundingUnavailableReason: result.groundingUnavailableReason,
+        groundingUnavailableReason:
+          liveWebSources.length > 0 ? undefined : result.groundingUnavailableReason,
         usage: result.usage,
         sources,
         followUpQuestions,
@@ -2086,7 +2270,7 @@ ${
           references: sources,
           grounded: isGroundedResearch,
           groundingNote: !isGroundedResearch
-            ? "Live Google Search grounding was unavailable or returned no web citations for this turn; findings below reflect model synthesis rather than verified live web retrieval."
+            ? "Live web search returned no citations for this turn; findings below reflect model synthesis rather than verified live web retrieval."
             : undefined,
         },
       };
@@ -2205,7 +2389,7 @@ ${
         }
       );
 
-      const rawStreamSources = result.sources || [];
+      const rawStreamSources = mergeWithLiveSources(result.sources || []);
       const [enrichedStream, streamFollowUps] = await Promise.all([
         enrichSourcesWithIndexMap({
           rawSources: rawStreamSources,
@@ -2255,8 +2439,11 @@ ${
         fallbackUsed: result.fallbackUsed,
         fallbackFrom: result.fallbackFrom,
         durationMs: result.durationMs,
-        grounded: result.grounded,
-        groundingUnavailableReason: result.groundingUnavailableReason,
+        grounded: Boolean(
+          (result.grounded || liveWebSources.length > 0) && enrichedStreamSources.length > 0
+        ),
+        groundingUnavailableReason:
+          liveWebSources.length > 0 ? undefined : result.groundingUnavailableReason,
         usage: result.usage,
         routingTierUsed,
         sources: enrichedStreamSources.length > 0 ? enrichedStreamSources : undefined,
@@ -2276,7 +2463,7 @@ ${
       signal: options?.signal,
     });
 
-    const rawSources = result.sources || [];
+    const rawSources = mergeWithLiveSources(result.sources || []);
     const [enrichedNonStream, nonStreamFollowUps] = await Promise.all([
       enrichSourcesWithIndexMap({
         rawSources,
@@ -2328,8 +2515,9 @@ ${
         fallbackUsed: result.fallbackUsed,
         fallbackFrom: result.fallbackFrom,
         durationMs: result.durationMs,
-        grounded: result.grounded,
-        groundingUnavailableReason: result.groundingUnavailableReason,
+        grounded: Boolean((result.grounded || liveWebSources.length > 0) && enrichedSources.length > 0),
+        groundingUnavailableReason:
+          liveWebSources.length > 0 ? undefined : result.groundingUnavailableReason,
         usage: result.usage,
         routingTierUsed,
         sources: enrichedSources.length > 0 ? enrichedSources : undefined,
@@ -2363,7 +2551,20 @@ ${
       };
     }
 
-    console.info("[Imbris Gateway] AI Request Error:", err?.errorCategory || "provider_error");
+    const safeSummary = [
+      err?.geminiError ? `gemini=${err.geminiError}` : "",
+      err?.anthropicError ? `anthropic=${err.anthropicError}` : "",
+      err?.groqError ? `groq=${err.groqError}` : "",
+      err?.openrouterError ? `openrouter=${err.openrouterError}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ")
+      .slice(0, 400);
+    console.info(
+      "[Imbris Gateway] AI Request Error:",
+      err?.errorCategory || "provider_error",
+      safeSummary || String(err?.message || "").slice(0, 200)
+    );
     const reasonLines: string[] = [];
     if (err?.geminiError) {
       reasonLines.push(`- **Gemini Error:** ${err.geminiError}`);

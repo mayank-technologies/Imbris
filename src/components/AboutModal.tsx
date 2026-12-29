@@ -34,14 +34,14 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
       aria-labelledby="about-imbris-title"
     >
       <div
-        className="relative w-full max-w-md bg-white dark:bg-[#11192e] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5"
+        className="relative w-full max-w-md bg-white dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835] rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close About Imbris"
-          className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -55,20 +55,20 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
             >
               About Imbris
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-[#A8A49B] leading-relaxed">
               A focused AI workspace designed for everyday reasoning, deep research, structured study, and collaborative productivity.
             </p>
           </div>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-y border-slate-100 dark:border-slate-800/80">
+        <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-y border-slate-100 dark:border-[#3A3835]/80">
           <div className="py-3 flex items-start gap-3">
             <Sparkles className="w-4 h-4 text-[#C96A3D] shrink-0 mt-0.5" />
             <div>
               <p className="text-xs font-semibold text-[#14213D] dark:text-slate-100">
                 Multi-Mode Intelligence
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                 General Chat, Deep Research, Study Mode, Fact Checker, Writing Assistant, and Interactive Quizzes.
               </p>
             </div>
@@ -80,7 +80,7 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
               <p className="text-xs font-semibold text-[#14213D] dark:text-slate-100">
                 Voice, Files & Sync
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                 Synchronized conversations, pinned threads, archive, recycle bin recovery, and attachment workflows.
               </p>
             </div>
@@ -92,7 +92,7 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
               <p className="text-xs font-semibold text-[#14213D] dark:text-slate-100">
                 Account & Privacy Controls
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] mt-0.5">
                 Manage personalization context, history recording, and account details anytime from Settings.
               </p>
             </div>
@@ -113,7 +113,7 @@ export function AboutModal({ isOpen, onClose, onOpenFeedback }: AboutModalProps)
                   onClose();
                   onOpenFeedback();
                 }}
-                className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-slate-200 dark:border-[#4A4742] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#302F2C] transition-colors cursor-pointer"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>Send Feedback</span>

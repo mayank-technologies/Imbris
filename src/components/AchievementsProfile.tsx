@@ -101,7 +101,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
       case "silver":
         return {
           bg: "bg-slate-100 dark:bg-slate-800/60",
-          border: "border-slate-300 dark:border-slate-700",
+          border: "border-slate-300 dark:border-[#4A4742]",
           text: "text-slate-600 dark:text-slate-300",
           pill: "bg-slate-200/50 dark:bg-slate-800 text-slate-600 dark:text-slate-350",
           label: "Silver"
@@ -121,7 +121,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
   return (
     <div className="space-y-6" id="nexa-achievements-tab-panel">
       {/* Level Summary Header card */}
-      <div className="p-6 bg-gradient-to-br from-[#121b30] to-[#0c1222] text-white border border-slate-800 rounded-3xl relative overflow-hidden select-none shadow-md">
+      <div className="p-6 bg-gradient-to-br from-[#121b30] to-[#1E1D1B] text-white border border-slate-800 rounded-3xl relative overflow-hidden select-none shadow-md">
         {/* Aesthetic background mesh glow */}
         <div className="absolute right-0 top-0 w-44 h-44 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute left-10 bottom-0 w-32 h-32 bg-[#C96A3D]/10 rounded-full blur-3xl pointer-events-none" />
@@ -175,7 +175,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
       {/* Stats Bento Box Row Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {/* Chats Stat */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl flex flex-col justify-between text-left">
+        <div className="p-4 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl flex flex-col justify-between text-left">
           <div className="flex justify-between items-center">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Messages Sent</span>
             <MessageSquare className="w-4 h-4 text-slate-450" />
@@ -186,7 +186,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
         </div>
 
         {/* Deep Research Stat */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl flex flex-col justify-between text-left">
+        <div className="p-4 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl flex flex-col justify-between text-left">
           <div className="flex justify-between items-center">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Deep Research</span>
             <Search className="w-4 h-4 text-rose-500" />
@@ -197,7 +197,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
         </div>
 
         {/* Quizzes Taken Stat */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl flex flex-col justify-between text-left">
+        <div className="p-4 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl flex flex-col justify-between text-left">
           <div className="flex justify-between items-center">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quizzes Complete</span>
             <GraduationCap className="w-4 h-4 text-emerald-500" />
@@ -208,7 +208,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
         </div>
 
         {/* Engines Explored Stat */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl flex flex-col justify-between text-left">
+        <div className="p-4 bg-slate-50 dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl flex flex-col justify-between text-left">
           <div className="flex justify-between items-center">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">AI Engines Used</span>
             <Cpu className="w-4 h-4 text-[#C96A3D]" />
@@ -244,8 +244,8 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
                 onClick={() => setSelectedBadgeId(isSelected ? null : badge.id)}
                 className={`group p-4 border rounded-2xl text-left cursor-pointer transition-all select-none relative overflow-hidden ${
                   isUnlocked 
-                    ? `border-slate-100 dark:border-slate-800 bg-white dark:bg-[#152033] hover:shadow-xs ${isSelected ? "ring-2 ring-[#C96A3D]/40" : ""}` 
-                    : `border-slate-100 dark:border-slate-850 bg-slate-50/40 dark:bg-[#0c1222]/30 opacity-75`
+                    ? `border-slate-100 dark:border-[#3A3835] bg-white dark:bg-[#152033] hover:shadow-xs ${isSelected ? "ring-2 ring-[#C96A3D]/40" : ""}` 
+                    : `border-slate-100 dark:border-slate-850 bg-slate-50/40 dark:bg-[#1E1D1B]/30 opacity-75`
                 }`}
               >
                 <div className="flex items-start gap-3 relative.z-10">
@@ -290,7 +290,7 @@ export function AchievementsProfile({ user }: AchievementsProfileProps) {
 
                 {/* Expanded interactive overlay info details */}
                 {isSelected && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 select-none animate-fadeIn">
+                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#3A3835] select-none animate-fadeIn">
                     <p className="text-xs text-slate-450 dark:text-slate-350 leading-relaxed font-normal">
                       <strong>Requirement:</strong> {getBadgeRequirementText(badge.id)}
                     </p>

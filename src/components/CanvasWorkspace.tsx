@@ -14,6 +14,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileText,
   GitCompare,
   History,
   Link2,
@@ -47,6 +48,11 @@ import {
 } from "../utils/canvasArtifacts";
 import { copyToClipboard } from "../utils/storage";
 import { computeLineDiff } from "../utils/lineDiff";
+import { SheetsCanvas } from "./canvases/SheetsCanvas";
+import { SlidesCanvas } from "./canvases/SlidesCanvas";
+import { DocsCanvas } from "./canvases/DocsCanvas";
+import { WhiteboardCanvas } from "./canvases/WhiteboardCanvas";
+import { NotebookCanvas } from "./canvases/NotebookCanvas";
 
 interface CanvasWorkspaceProps {
   artifact: CanvasArtifact;
@@ -62,6 +68,7 @@ interface CanvasWorkspaceProps {
   onRequestAiEdit: (artifact: CanvasArtifact, instruction: string) => void;
   onRequestAiFix: (artifact: CanvasArtifact, errorMessage: string) => void;
   onRestoreVersion?: (artifact: CanvasArtifact) => void;
+  onExportToPdf?: (artifact: CanvasArtifact) => void;
 }
 
 export function CanvasWorkspace({
@@ -78,6 +85,7 @@ export function CanvasWorkspace({
   onRequestAiEdit,
   onRequestAiFix,
   onRestoreVersion,
+  onExportToPdf,
 }: CanvasWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<"preview" | "code" | "diff">("preview");
   const [viewportMode, setViewportMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
@@ -360,7 +368,7 @@ export function CanvasWorkspace({
       canvas.height = h * scale;
       const ctx = canvas.getContext("2d");
       if (ctx) {
-        ctx.fillStyle = effectiveDiagramDark ? "#0e1628" : "#ffffff";
+        ctx.fillStyle = effectiveDiagramDark ? "#1A1918" : "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0, w, h);
@@ -438,24 +446,24 @@ export function CanvasWorkspace({
 
   return (
     <section
-      className="flex flex-col h-full w-full min-w-0 bg-white dark:bg-[#0e1628] text-slate-800 dark:text-slate-100 select-none"
+      className="flex flex-col h-full w-full min-w-0 bg-white dark:bg-[#1A1918] text-slate-800 dark:text-slate-100 select-none"
       aria-label="Interactive Code and Preview Canvas"
       id="imbris-canvas-workspace"
     >
       {/* Top Workspace Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 min-h-[48px] px-3 sm:px-4 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0b1120] shrink-0">
+      <header className="flex flex-wrap items-center justify-between gap-2 min-h-[48px] px-3 sm:px-4 py-1.5 border-b border-slate-200 dark:border-[#3A3835] bg-slate-50/80 dark:bg-[#1A1918] shrink-0">
         {/* Left: Artifact Title + Unboxed Metadata + Version Picker */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="min-w-0 flex items-center gap-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-[160px] sm:max-w-[220px]">
               {artifact.title}
             </h3>
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap shrink-0 tabular-nums">
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#A8A49B] font-medium whitespace-nowrap shrink-0 tabular-nums">
               <span aria-hidden="true">·</span>
               <span>{langLabel}</span>
               <span aria-hidden="true">·</span>
               {artifacts.length > 1 ? (
-                <div className="inline-flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 rounded-md px-0.5 py-0.5 bg-white dark:bg-[#0e1628]">
+                <div className="inline-flex items-center gap-0.5 border border-slate-200 dark:border-[#4A4742] rounded-md px-0.5 py-0.5 bg-white dark:bg-[#1A1918]">
                   <button
                     type="button"
                     disabled={currentIdx <= 0}
@@ -464,7 +472,7 @@ export function CanvasWorkspace({
                     }}
                     aria-label="Previous version"
                     title="Previous version"
-                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#302F2C] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <ChevronLeft className="w-3 h-3" />
                   </button>
@@ -478,7 +486,7 @@ export function CanvasWorkspace({
                       <option
                         key={item.id}
                         value={item.id}
-                        className="bg-white dark:bg-[#0e1628] text-slate-900 dark:text-slate-100"
+                        className="bg-white dark:bg-[#1A1918] text-slate-900 dark:text-slate-100"
                       >
                         v{item.version} / {artifacts.length} · {idx === artifacts.length - 1 ? "Latest" : item.title.slice(0, 18)}
                       </option>
@@ -494,7 +502,7 @@ export function CanvasWorkspace({
                     }}
                     aria-label="Next version"
                     title="Next version"
-                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-[#302F2C] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <ChevronRight className="w-3 h-3" />
                   </button>
@@ -519,7 +527,7 @@ export function CanvasWorkspace({
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Segmented Preview | Code | Diff Tabs */}
           <div
-            className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shrink-0"
+            className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/80 dark:border-[#4A4742]/80 shrink-0"
             role="tablist"
             aria-label="Canvas View Mode"
           >
@@ -531,7 +539,7 @@ export function CanvasWorkspace({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === "preview"
                   ? "bg-white dark:bg-[#16213b] text-slate-900 dark:text-white shadow-2xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -545,7 +553,7 @@ export function CanvasWorkspace({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === "code"
                   ? "bg-white dark:bg-[#16213b] text-slate-900 dark:text-white shadow-2xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -559,7 +567,7 @@ export function CanvasWorkspace({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === "diff"
                   ? "bg-white dark:bg-[#16213b] text-slate-900 dark:text-white shadow-2xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
               }`}
               title="Compare changes against previous version"
             >
@@ -571,14 +579,14 @@ export function CanvasWorkspace({
           {activeTab === "preview" && (
             <>
               {/* Desktop vs Tablet vs Mobile Device Frame Toggle */}
-              <div className="hidden sm:inline-flex items-center p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] shrink-0">
+              <div className="hidden sm:inline-flex items-center p-0.5 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewportMode("desktop")}
                   className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                     viewportMode === "desktop"
                       ? "bg-slate-100 dark:bg-slate-800 text-[#C96A3D]"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white"
+                      : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-white"
                   }`}
                   title="Desktop full width"
                   aria-label="Desktop preview width"
@@ -591,7 +599,7 @@ export function CanvasWorkspace({
                   className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                     viewportMode === "tablet"
                       ? "bg-slate-100 dark:bg-slate-800 text-[#C96A3D]"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white"
+                      : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-white"
                   }`}
                   title="Tablet viewport (768px)"
                   aria-label="Tablet preview width"
@@ -604,7 +612,7 @@ export function CanvasWorkspace({
                   className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                     viewportMode === "mobile"
                       ? "bg-slate-100 dark:bg-slate-800 text-[#C96A3D]"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white"
+                      : "text-slate-500 dark:text-[#A8A49B] hover:text-slate-800 dark:hover:text-white"
                   }`}
                   title="Mobile viewport (390px)"
                   aria-label="Mobile preview width"
@@ -617,7 +625,7 @@ export function CanvasWorkspace({
               <button
                 type="button"
                 onClick={handleCycleBackdrop}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
                 title={`Preview background: ${backdropMode}`}
                 aria-label={`Cycle preview background (currently ${backdropMode})`}
               >
@@ -636,7 +644,7 @@ export function CanvasWorkspace({
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
                 title="Reload preview"
                 aria-label="Reload preview"
               >
@@ -649,7 +657,7 @@ export function CanvasWorkspace({
           <button
             type="button"
             onClick={handleCopyCode}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
             title="Copy code"
             aria-label="Copy code"
           >
@@ -659,6 +667,21 @@ export function CanvasWorkspace({
               <Copy className="w-3.5 h-3.5" />
             )}
           </button>
+
+          {/* Export Markdown Document Artifact to PDF Studio */}
+          {artifact.language === "markdown" && onExportToPdf && (
+            <button
+              type="button"
+              id="canvas-export-pdf-btn"
+              onClick={() => onExportToPdf(artifact)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] hover:border-[#C96A3D]/50 text-[11.5px] font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              title="Open in PDF Studio to style, download .pdf, or share"
+              aria-label="Export artifact to PDF Studio"
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">PDF</span>
+            </button>
+          )}
 
           {/* Share Live Preview Link */}
           <button
@@ -687,7 +710,7 @@ export function CanvasWorkspace({
             type="button"
             id="canvas-download-html-btn"
             onClick={handleDownload}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
             title="Download standalone .html app"
             aria-label="Download standalone HTML app"
           >
@@ -702,7 +725,7 @@ export function CanvasWorkspace({
           <button
             type="button"
             onClick={onToggleExpand}
-            className="hidden lg:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
+            className="hidden lg:inline-flex p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-[#C96A3D] hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shrink-0"
             title={isExpanded ? "Exit full width" : "Expand Canvas"}
             aria-label={isExpanded ? "Exit full width" : "Expand Canvas"}
           >
@@ -717,7 +740,7 @@ export function CanvasWorkspace({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e1628] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-900/60 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-lg border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#1A1918] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-900/60 transition-colors cursor-pointer shrink-0"
             title="Close Canvas"
             aria-label="Close Canvas"
           >
@@ -752,7 +775,7 @@ export function CanvasWorkspace({
                   setShareCopied(true);
                   setTimeout(() => setShareCopied(false), 1800);
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] text-[11px] font-medium hover:border-[#C96A3D] cursor-pointer shrink-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#1A1918] text-[11px] font-medium hover:border-[#C96A3D] cursor-pointer shrink-0 whitespace-nowrap"
               >
                 {shareCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 <span>{shareCopied ? "Copied" : "Copy"}</span>
@@ -775,7 +798,7 @@ export function CanvasWorkspace({
               setShareError(null);
             }}
             aria-label="Dismiss share bar"
-            className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-[#A8A49B] cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -784,8 +807,8 @@ export function CanvasWorkspace({
 
       {/* Mobile Version Switcher Row when > 1 versions on narrow viewports */}
       {artifacts.length > 1 && (
-        <div className="flex sm:hidden items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0b1120]/60 text-[11px]">
-          <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums">
+        <div className="flex sm:hidden items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-[#3A3835] bg-slate-50/50 dark:bg-[#1A1918]/60 text-[11px]">
+          <span className="text-slate-500 dark:text-[#A8A49B] font-medium tabular-nums">
             {langLabel} · v{artifact.version}/{artifacts.length}
           </span>
           <div className="inline-flex items-center gap-1">
@@ -794,7 +817,7 @@ export function CanvasWorkspace({
               disabled={currentIdx <= 0}
               onClick={() => currentIdx > 0 && onSelectArtifact(artifacts[currentIdx - 1].id)}
               aria-label="Previous version"
-              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-35"
+              className="p-1 rounded-md border border-slate-200 dark:border-[#4A4742] disabled:opacity-35"
             >
               <ChevronLeft className="w-3 h-3" />
             </button>
@@ -805,7 +828,7 @@ export function CanvasWorkspace({
                 currentIdx < artifacts.length - 1 && onSelectArtifact(artifacts[currentIdx + 1].id)
               }
               aria-label="Next version"
-              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-35"
+              className="p-1 rounded-md border border-slate-200 dark:border-[#4A4742] disabled:opacity-35"
             >
               <ChevronRight className="w-3 h-3" />
             </button>
@@ -881,20 +904,77 @@ export function CanvasWorkspace({
       {/* Main Stage: Sandboxed Live Preview OR Editable Code */}
       <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
         {activeTab === "preview" ? (
-          artifact.language === "mermaid" ? (
+          artifact.language === "sheet" ? (
+            <SheetsCanvas
+              title={artifact.title}
+              rawJson={artifact.code}
+              onChangeJson={(next) => {
+                setEditDraft(next);
+                onUpdateCode(artifact.id, next);
+              }}
+            />
+          ) : artifact.language === "slides" ? (
+            <SlidesCanvas
+              title={artifact.title}
+              rawJson={artifact.code}
+              onChangeJson={(next) => {
+                setEditDraft(next);
+                onUpdateCode(artifact.id, next);
+              }}
+            />
+          ) : artifact.language === "doc" ? (
+            <DocsCanvas
+              title={artifact.title}
+              rawJson={artifact.code}
+              onChangeJson={(next) => {
+                setEditDraft(next);
+                onUpdateCode(artifact.id, next);
+              }}
+              onExportPdf={
+                onExportToPdf
+                  ? (docTitle, md) =>
+                      onExportToPdf({
+                        ...artifact,
+                        title: docTitle || artifact.title,
+                        language: "markdown",
+                        code: md,
+                      })
+                  : undefined
+              }
+            />
+          ) : artifact.language === "whiteboard" ? (
+            <WhiteboardCanvas
+              title={artifact.title}
+              rawJson={artifact.code}
+              theme={theme}
+              onChangeJson={(next) => {
+                setEditDraft(next);
+                onUpdateCode(artifact.id, next);
+              }}
+            />
+          ) : artifact.language === "notebook" ? (
+            <NotebookCanvas
+              title={artifact.title}
+              rawJson={artifact.code}
+              onChangeJson={(next) => {
+                setEditDraft(next);
+                onUpdateCode(artifact.id, next);
+              }}
+            />
+          ) : artifact.language === "mermaid" ? (
             <div
               className={`relative flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden ${
-                effectiveDiagramDark ? "bg-[#0e1628]" : "bg-white"
+                effectiveDiagramDark ? "bg-[#1A1918]" : "bg-white"
               }`}
             >
               {/* Diagram Zoom & Export Toolbar */}
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0b1120] text-[11px] shrink-0">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-[#3A3835] bg-slate-50/75 dark:bg-[#1A1918] text-[11px] shrink-0">
                 <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setDiagramZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
                     title="Zoom out"
-                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                   >
                     <ZoomOut className="w-3.5 h-3.5" />
                   </button>
@@ -902,7 +982,7 @@ export function CanvasWorkspace({
                     type="button"
                     onClick={() => setDiagramZoom(1)}
                     title="Reset zoom"
-                    className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                   >
                     {Math.round(diagramZoom * 100)}%
                   </button>
@@ -910,7 +990,7 @@ export function CanvasWorkspace({
                     type="button"
                     onClick={() => setDiagramZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
                     title="Zoom in"
-                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                    className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                   >
                     <ZoomIn className="w-3.5 h-3.5" />
                   </button>
@@ -920,7 +1000,7 @@ export function CanvasWorkspace({
                     type="button"
                     disabled={!renderedMermaidSvg}
                     onClick={handleExportSvg}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>SVG</span>
@@ -929,7 +1009,7 @@ export function CanvasWorkspace({
                     type="button"
                     disabled={!renderedMermaidSvg}
                     onClick={handleExportPng}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
                   >
                     <ImageIcon className="w-3 h-3" />
                     <span>PNG</span>
@@ -961,17 +1041,17 @@ export function CanvasWorkspace({
               className={`flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden ${
                 viewportMode === "mobile" || viewportMode === "tablet"
                   ? "bg-slate-100/80 dark:bg-[#080d1a]"
-                  : "bg-white dark:bg-[#0e1628]"
+                  : "bg-white dark:bg-[#1A1918]"
               }`}
             >
               {isDiagramKind && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0b1120] text-[11px] shrink-0">
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-200 dark:border-[#3A3835] bg-slate-50/75 dark:bg-[#1A1918] text-[11px] shrink-0">
                   <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setDiagramZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
                       title="Zoom out"
-                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                     >
                       <ZoomOut className="w-3.5 h-3.5" />
                     </button>
@@ -979,7 +1059,7 @@ export function CanvasWorkspace({
                       type="button"
                       onClick={() => setDiagramZoom(1)}
                       title="Reset zoom"
-                      className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded font-mono tabular-nums hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                     >
                       {Math.round(diagramZoom * 100)}%
                     </button>
@@ -987,7 +1067,7 @@ export function CanvasWorkspace({
                       type="button"
                       onClick={() => setDiagramZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
                       title="Zoom in"
-                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                      className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-[#302F2C] cursor-pointer"
                     >
                       <ZoomIn className="w-3.5 h-3.5" />
                     </button>
@@ -996,7 +1076,7 @@ export function CanvasWorkspace({
                     <button
                       type="button"
                       onClick={handleExportSvg}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
                       <span>SVG</span>
@@ -1004,7 +1084,7 @@ export function CanvasWorkspace({
                     <button
                       type="button"
                       onClick={handleExportPng}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#4A4742] hover:border-[#C96A3D] text-slate-700 dark:text-slate-200 cursor-pointer"
                     >
                       <ImageIcon className="w-3 h-3" />
                       <span>PNG</span>
@@ -1021,9 +1101,9 @@ export function CanvasWorkspace({
                 <div
                   className={`relative h-full transition-all duration-200 ${
                     viewportMode === "mobile"
-                      ? "w-full max-w-[390px] rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0e1628] shadow-sm"
+                      ? "w-full max-w-[390px] rounded-2xl border border-slate-300 dark:border-[#4A4742] overflow-hidden bg-white dark:bg-[#1A1918] shadow-sm"
                       : viewportMode === "tablet"
-                      ? "w-full max-w-[768px] rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0e1628] shadow-sm"
+                      ? "w-full max-w-[768px] rounded-2xl border border-slate-300 dark:border-[#4A4742] overflow-hidden bg-white dark:bg-[#1A1918] shadow-sm"
                       : "w-full"
                   }`}
                   style={
@@ -1033,7 +1113,7 @@ export function CanvasWorkspace({
                   }
                 >
                   {isFrameLoading && (
-                    <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 pointer-events-none">
+                    <div className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/90 dark:bg-[#262624]/90 border border-slate-200 dark:border-[#4A4742] text-[11px] font-medium text-slate-600 dark:text-slate-300 pointer-events-none">
                       <RotateCw className="w-3 h-3 animate-spin text-[#C96A3D]" />
                       <span>Rendering</span>
                     </div>
@@ -1123,7 +1203,7 @@ export function CanvasWorkspace({
 
         {activeTab === "diff" && diffResult && (
           <div className="flex-1 min-h-0 flex flex-col bg-[#f8fafc] dark:bg-[#11151e] text-slate-800 dark:text-slate-100">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#0d111a] text-[11px] shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-slate-200 dark:border-[#3A3835] bg-slate-100/80 dark:bg-[#0d111a] text-[11px] shrink-0">
               <div className="flex items-center gap-2 font-medium">
                 <GitCompare className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                 <span>
@@ -1143,7 +1223,7 @@ export function CanvasWorkspace({
             </div>
             <div className="flex-1 min-h-0 overflow-auto font-mono text-[12px] leading-6 select-text">
               {diffResult.addedCount === 0 && diffResult.removedCount === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-500 dark:text-slate-400">
+                <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-500 dark:text-[#A8A49B]">
                   <GitCompare className="w-6 h-6 mb-2 opacity-50" />
                   <p className="text-xs font-medium">No differences detected.</p>
                   <p className="text-[11px] mt-1 opacity-80">
@@ -1165,10 +1245,10 @@ export function CanvasWorkspace({
                           : "text-slate-700 dark:text-slate-300"
                       }`}
                     >
-                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-slate-800/60">
+                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-[#3A3835]/60">
                         {line.oldLineNo ?? ""}
                       </span>
-                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-slate-800/60">
+                      <span className="w-10 px-2 text-right text-[10.5px] text-slate-400 dark:text-slate-500 select-none tabular-nums shrink-0 border-r border-slate-200/60 dark:border-[#3A3835]/60">
                         {line.newLineNo ?? ""}
                       </span>
                       <span className="w-5 text-center select-none shrink-0 font-bold opacity-75">
@@ -1187,7 +1267,7 @@ export function CanvasWorkspace({
       {/* Bottom Quick "Ask Imbris to Modify", "Polish UI" & "Fix Bug" Footer */}
       <form
         onSubmit={handleSubmitAiEdit}
-        className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] shrink-0"
+        className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-[#3A3835] bg-slate-50/70 dark:bg-[#1A1918] shrink-0"
         style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
       >
         <input
@@ -1196,7 +1276,7 @@ export function CanvasWorkspace({
           onChange={(e) => setAiPrompt(e.target.value)}
           disabled={isBusy}
           placeholder="Ask Imbris to modify this Canvas..."
-          className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] disabled:opacity-50 select-text"
+          className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#1A1918] text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C96A3D] disabled:opacity-50 select-text"
         />
         {(artifact.language === "html" ||
           artifact.language === "react" ||
@@ -1210,7 +1290,7 @@ export function CanvasWorkspace({
                 "Transform this into a complete, modern, production-grade website with a cohesive theme (CSS custom properties, modern typography, gradients, and crisp SVG/visual accents), responsive layout, smooth animations and scroll-reveal transitions, and working interactive JavaScript (mobile menu, tabs/filters, and form feedback) using 100% self-contained inline CSS and JS."
               )
             }
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#1A1918] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             title="Upgrade into a full themed, animated, interactive website"
             aria-label="Polish UI with theme and animations"
           >
@@ -1228,7 +1308,7 @@ export function CanvasWorkspace({
                 "The preview shows an error or broken interaction (such as displaying Error on valid input or unresponsive buttons). Diagnose the root cause and fix the code cleanly."
             )
           }
-          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0e1628] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#1A1918] hover:border-[#C96A3D]/60 text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] disabled:opacity-45 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           title="Diagnose and fix logic or display errors in this Canvas"
           aria-label="Fix Bug in Canvas"
         >

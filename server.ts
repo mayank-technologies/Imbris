@@ -15,13 +15,29 @@ import { getProviderAvailability } from "./server/aiProvider.js";
 import { providerRegistry } from "./server/providerRegistry.js";
 import { handleChatRequest, handleGenerateTitleRequest } from "./server/chatService.js";
 import { handleTtsRequest } from "./server/ttsService.js";
+import { handleAudioOverviewRequest } from "./server/audioOverviewService.js";
 import { attachLiveAudioSession } from "./server/liveAudioBridge.js";
+import {
+  generateIdeCodingPlan,
+  getIdeAgentCapabilities,
+  handleIdeWebSearch,
+} from "./server/ideAgentBridge.js";
+import { createWorkspaceRouter } from "./server/workspaceRoutes.js";
+import { resolveWorkspaceOwner } from "./server/workspaceStore.js";
+import { startAutomationScheduler } from "./server/automationEngine.js";
 import {
   createSharedPreview,
   getSharedPreviewById,
   renderSharedPreviewViewerHtml,
   sanitizeDownloadFilename,
 } from "./server/previewShareStore.js";
+import {
+  createSharedPdf,
+  getSharedPdfById,
+  getSharedPdfFilePath,
+  renderSharedPdfViewerHtml,
+  sanitizePdfDownloadName,
+} from "./server/pdfShareStore.js";
 import { generateImageToVideoPlanWithAI } from "./server/videoStoryboardBuilder.js";
 import { generateImbrisNeuralImage } from "./server/imbrisImageEngine.js";
 import { regenerateCinematicBeat } from "./server/imbrisVideoEngine.js";
@@ -117,6 +133,13 @@ async function startServer() {
       cleanPath === "/feedback_db.json" ||
       cleanPath === "/shared_chats_db.json" ||
       cleanPath === "/shared_previews_db.json" ||
+      cleanPath === "/shared_pdfs_db.json" ||
+      cleanPath.startsWith("/shared_pdfs/") ||
+      cleanPath.startsWith("/imbris_workspace_data/") ||
+      cleanPath.includes("imbris_rag_db.json") ||
+      cleanPath.includes("imbris_tasks_db.json") ||
+      cleanPath.includes("imbris_cowork_db.json") ||
+      cleanPath.includes("imbris_workspaces_db.json") ||
       cleanPath.startsWith("/.env") ||
       cleanPath.startsWith("/.git")
     ) {
@@ -131,10 +154,13 @@ async function startServer() {
   // Strict CORS and cross-origin CSRF guard on all API routes
   app.use("/api", applyApiCorsAndOriginGuard);
 
-  // Scoped payload size limits (12MB only for AI chat / screenshot feedback; 2MB default elsewhere)
+  // Scoped payload size limits (12MB only for AI chat / screenshot feedback; 15MB for Office/RAG uploads; 2MB default elsewhere)
   app.use("/api/chat", express.json({ limit: "12mb" }));
   app.use("/api/video", express.json({ limit: "12mb" }));
   app.use("/api/feedback", express.json({ limit: "12mb" }));
+  app.use("/api/pdf", express.json({ limit: "6mb" }));
+  app.use("/api/workspaces", express.json({ limit: "15mb" }));
+  app.use("/api/rag", express.json({ limit: "15mb" }));
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
@@ -847,10 +873,54 @@ async function startServer() {
     });
   });
 
+  // IDE Coding Agent Bridge v1 (foundation for external/local IDE coding agent clients)
+  app.get("/api/ide/v1/capabilities", (_req, res) => {
+    return res.json({
+      success: true,
+      ...getIdeAgentCapabilities(),
+    });
+  });
+
+  app.post("/api/ide/v1/plan", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) abortController.abort();
+    });
+    try {
+      const outcome = await generateIdeCodingPlan(req.body, abortController.signal);
+      return res.status(outcome.status).json(outcome.payload);
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        error: redactSensitiveText(String(err?.message || "Failed to generate IDE plan.")).slice(0, 300),
+      });
+    }
+  });
+
+  app.post("/api/ide/v1/search", chatLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) abortController.abort();
+    });
+    try {
+      const outcome = await handleIdeWebSearch(req.body, abortController.signal);
+      return res.status(outcome.status).json(outcome.payload);
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        error: redactSensitiveText(String(err?.message || "Live web search failed.")).slice(0, 300),
+      });
+    }
+  });
+
+  // Workspaces (Sheets, Slides, Docs, Whiteboard, Notebook), Semantic RAG, Tasks, Cowork & Auto-Memory
+  app.use("/api", createWorkspaceRouter(chatLimiter));
+
   // Imbris Core Smart Chat API Gateway (supports standard JSON & opt-in SSE streaming + AbortSignal cancellation)
   app.post("/api/chat", chatLimiter, async (req, res) => {
     let headersSentAsStream = false;
     const abortController = new AbortController();
+    const workspaceOwner = resolveWorkspaceOwner(req);
     try {
       res.on("close", () => {
         if (!res.writableEnded) {
@@ -867,6 +937,7 @@ async function startServer() {
       if (!wantsStream) {
         const { status, payload } = await handleChatRequest(req.body, {
           signal: abortController.signal,
+          workspaceOwner,
         });
         if (abortController.signal.aborted || res.writableEnded) {
           return;
@@ -888,6 +959,7 @@ async function startServer() {
       const { status, payload } = await handleChatRequest(req.body, {
         signal: abortController.signal,
         stream: true,
+        workspaceOwner,
         onStreamEvent: (evt) => {
           if (abortController.signal.aborted || res.writableEnded) return;
           try {
@@ -1176,6 +1248,37 @@ async function startServer() {
     }
   });
 
+  // 2-Host Audio Overview Podcast Generator (NotebookLM-style, free-tier script + gemini-3.8-flash-tts v1beta)
+  app.post("/api/audio-overview", ttsLimiter, async (req, res) => {
+    const abortController = new AbortController();
+    const workspaceOwner = resolveWorkspaceOwner(req);
+    try {
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+      const { status, payload } = await handleAudioOverviewRequest(
+        req.body,
+        workspaceOwner,
+        abortController.signal
+      );
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      return res.status(status).json(payload);
+    } catch (err: any) {
+      console.error("[Imbris Express Audio Overview Error]", redactSensitiveText(err?.message || err));
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      return res.status(500).json({
+        ok: false,
+        error: "Failed to generate Audio Overview.",
+      });
+    }
+  });
+
   // --- SHAREABLE APP PREVIEW LINKS (strictly sandboxed iframe viewer) ---
   app.post("/api/preview/share", previewShareLimiter, (req, res) => {
     const result = createSharedPreview({
@@ -1222,6 +1325,57 @@ async function startServer() {
       "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com data:; img-src * data: blob:; media-src * data: blob:; connect-src 'none'; frame-ancestors 'self';"
     );
     return res.send(renderSharedPreviewViewerHtml(record));
+  });
+
+  // --- SHAREABLE PDF DOCUMENTS (real .pdf binary download + isolated viewer) ---
+  app.post("/api/pdf/share", previewShareLimiter, (req, res) => {
+    const result = createSharedPdf({
+      title: req.body?.title,
+      layout: req.body?.layout,
+      html: req.body?.html,
+      pdfBase64: req.body?.pdfBase64,
+    });
+    if (result.ok === false) {
+      const errRes = result as { ok: false; status: number; error: string };
+      return res.status(errRes.status).json({ success: false, error: errRes.error });
+    }
+    return res.json({
+      success: true,
+      id: result.record.id,
+      title: result.record.title,
+      url: `/pdf/${result.record.id}`,
+      downloadUrl: `/api/pdf/share/${result.record.id}/download`,
+    });
+  });
+
+  app.get("/api/pdf/share/:id/download", (req, res) => {
+    const record = getSharedPdfById(req.params.id);
+    const pdfPath = getSharedPdfFilePath(req.params.id);
+    if (!record || !pdfPath) {
+      return res.status(404).send("PDF not found.");
+    }
+    const filename = sanitizePdfDownloadName(record.title);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.sendFile(pdfPath);
+  });
+
+  app.get("/pdf/:id", (req, res) => {
+    const record = getSharedPdfById(req.params.id);
+    if (!record) {
+      return res.status(404).type("html").send(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>PDF not found</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif}a{color:#C96A3D}</style></head><body><div style="text-align:center;padding:24px"><h1>PDF not found</h1><p>This shared PDF link may have expired or been removed.</p><p><a href="/">Back to Imbris</a></p></div></body></html>`
+      );
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'unsafe-inline'; img-src * data: blob:; font-src data:; frame-ancestors 'self';"
+    );
+    return res.send(renderSharedPdfViewerHtml(record));
   });
 
   // --- SHARED CONVERSATIONS ENDPOINTS ---
@@ -2531,6 +2685,11 @@ async function startServer() {
     }
   });
 
+  // Lightweight health probe endpoint
+  app.get("/api/health", (_req, res) => {
+    return res.status(200).json({ ok: true, status: "healthy" });
+  });
+
   // Catch-All 404 for API endpoints to ensure JSON response instead of HTML
   app.all("/api/*", (req, res) => {
     console.warn(`[Nexa Server] 404 Unhandled API route requested: ${req.method} ${req.originalUrl}`);
@@ -2566,7 +2725,7 @@ async function startServer() {
       process.env.DISABLE_HMR = "true";
     }
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false, watch: null },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -2598,6 +2757,10 @@ async function startServer() {
   // Bind to 0.0.0.0 on port 3000 exclusively
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`[Imbris Server] Dynamic fullstack service running on http://0.0.0.0:${PORT}`);
+  });
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    console.error(`[Imbris Server] Failed to bind http://0.0.0.0:${PORT}:`, err?.message || err);
+    process.exit(1);
   });
 
   // WebSocket upgrade and connection setup (Origin validation + maxPayload)
@@ -2898,6 +3061,11 @@ async function startServer() {
   wss.on("close", () => {
     clearInterval(interval);
   });
+
+  startAutomationScheduler();
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("[Imbris Server] Fatal startup error:", err);
+  process.exit(1);
+});

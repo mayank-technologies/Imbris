@@ -533,7 +533,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
         id="nexa-more-options-trigger"
         type="button"
         onClick={handleToggle}
-        className="p-2 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+        className="p-2 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#302F2C]/70 rounded-xl transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
         title="More conversation options"
         aria-label="More conversation options"
         aria-haspopup="true"
@@ -551,7 +551,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -5 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800/80 rounded-2xl shadow-xl z-50 py-2 text-left text-slate-700 dark:text-slate-200"
+            className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835]/80 rounded-2xl shadow-xl z-50 py-2 text-left text-slate-700 dark:text-slate-200"
           >
             {/* Quick Actions Group */}
             <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 select-none">
@@ -569,7 +569,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold transition-colors text-left ${
                     item.disabled
                       ? "opacity-40 cursor-not-allowed text-slate-400"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-900/60 cursor-pointer"
+                      : "hover:bg-slate-50 dark:hover:bg-[#262624]/60 cursor-pointer"
                   } ${
                     item.active
                       ? item.activeColor
@@ -595,7 +595,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               </div>
             </button>
 
-            <div className="border-t border-slate-150 dark:border-slate-800 my-1.5" />
+            <div className="border-t border-slate-150 dark:border-[#3A3835] my-1.5" />
 
             {/* Export Options */}
             <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 select-none">
@@ -603,32 +603,32 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
             </div>
             <button
               onClick={handleExportTxt}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/60 transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#262624]/60 transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Plain Text (.txt)</span>
             </button>
             <button
               onClick={handleExportMd}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/60 transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#262624]/60 transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Markdown (.md)</span>
             </button>
             <button
               onClick={handleExportPdf}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/60 transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#262624]/60 transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>PDF / Print</span>
             </button>
 
-            <div className="border-t border-slate-150 dark:border-slate-800 my-1.5" />
+            <div className="border-t border-slate-150 dark:border-[#3A3835] my-1.5" />
 
             {/* Details */}
             <button
               onClick={handleDetailsAction}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/60 transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-650 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#262624]/60 transition-colors cursor-pointer"
             >
               <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>Chat Analytics & Details</span>
@@ -652,7 +652,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 220 }}
-              className="fixed bottom-0 left-0 right-0 bg-white dark:bg-[#11192e] border-t border-slate-100 dark:border-slate-850 rounded-t-3xl shadow-2xl z-[100] max-h-[85vh] overflow-y-auto pb-8 text-left text-slate-700 dark:text-slate-200 p-5"
+              className="fixed bottom-0 left-0 right-0 bg-white dark:bg-[#262624] border-t border-slate-100 dark:border-slate-850 rounded-t-3xl shadow-2xl z-[100] max-h-[85vh] overflow-y-auto pb-8 text-left text-slate-700 dark:text-slate-200 p-5"
             >
               {/* Drag Handle Indicator */}
               <div className="w-12 h-1 bg-slate-200 dark:bg-slate-800 rounded-full mx-auto mb-4" />
@@ -666,7 +666,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                 </div>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+                  className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#302F2C] text-slate-400"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -684,10 +684,10 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                       onClick={item.action}
                       className={`flex flex-col items-center justify-center p-3 rounded-2xl border text-center transition-all ${
                         item.disabled
-                          ? "opacity-40 cursor-not-allowed border-slate-100 dark:border-slate-800 text-slate-400"
+                          ? "opacity-40 cursor-not-allowed border-slate-100 dark:border-[#3A3835] text-slate-400"
                           : item.active
                           ? "border-[#C96A3D]/20 bg-[#C96A3D]/5 text-[#C96A3D] cursor-pointer"
-                          : "border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 text-slate-600 dark:text-slate-350 cursor-pointer"
+                          : "border-slate-100 dark:border-[#3A3835] bg-slate-50/50 dark:bg-[#262624]/20 text-slate-600 dark:text-slate-350 cursor-pointer"
                       }`}
                     >
                       <Icon className="w-4 h-4 mb-1 shrink-0" />
@@ -712,7 +712,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
 
                 <button
                   onClick={handleDetailsAction}
-                  className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-900/20 text-slate-700 dark:text-slate-200 border border-slate-100 dark:border-slate-800 font-bold text-xs"
+                  className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#262624]/20 text-slate-700 dark:text-slate-200 border border-slate-100 dark:border-[#3A3835] font-bold text-xs"
                 >
                   <span className="flex items-center gap-2">
                     <Info className="w-4 h-4" />
@@ -729,21 +729,21 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               <div className="grid grid-cols-3 gap-2">
                 <button
                   onClick={handleExportTxt}
-                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/20 text-xs"
+                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-[#3A3835] rounded-xl bg-slate-50/50 dark:bg-[#262624]/20 text-xs"
                 >
                   <FileText className="w-4 h-4 text-slate-400 mb-1" />
                   <span className="text-[10px] font-bold">Text</span>
                 </button>
                 <button
                   onClick={handleExportMd}
-                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/20 text-xs"
+                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-[#3A3835] rounded-xl bg-slate-50/50 dark:bg-[#262624]/20 text-xs"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-slate-400 mb-1" />
                   <span className="text-[10px] font-bold">Markdown</span>
                 </button>
                 <button
                   onClick={handleExportPdf}
-                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/20 text-xs"
+                  className="flex flex-col items-center justify-center p-2.5 border border-slate-100 dark:border-[#3A3835] rounded-xl bg-slate-50/50 dark:bg-[#262624]/20 text-xs"
                 >
                   <Download className="w-4 h-4 text-slate-400 mb-1" />
                   <span className="text-[10px] font-bold">PDF / Print</span>
@@ -762,13 +762,13 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-2xl shadow-2xl p-5 text-slate-800 dark:text-slate-100"
+              className="w-full max-w-sm bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-2xl shadow-2xl p-5 text-slate-800 dark:text-slate-100"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-black text-slate-950 dark:text-white">Rename Conversation</h3>
                 <button
                   onClick={() => setShowRename(false)}
-                  className="p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-400"
+                  className="p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-[#262624] text-slate-400"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -781,7 +781,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Conversation title..."
-                  className="w-full bg-slate-50 dark:bg-slate-900/40 border border-slate-150 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white outline-none focus:border-[#C96A3D]"
+                  className="w-full bg-slate-50 dark:bg-[#262624]/40 border border-slate-150 dark:border-[#3A3835] rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white outline-none focus:border-[#C96A3D]"
                   autoFocus
                 />
 
@@ -789,7 +789,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowRename(false)}
-                    className="px-3.5 py-2 border border-slate-100 dark:border-slate-800 text-slate-550 dark:text-slate-300 font-bold rounded-lg"
+                    className="px-3.5 py-2 border border-slate-100 dark:border-[#3A3835] text-slate-550 dark:text-slate-300 font-bold rounded-lg"
                   >
                     Cancel
                   </button>
@@ -814,7 +814,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-white dark:bg-[#11192e] border border-slate-100 dark:border-slate-800 rounded-3xl shadow-2xl p-6 text-slate-800 dark:text-slate-100 text-left"
+              className="w-full max-w-md bg-white dark:bg-[#262624] border border-slate-100 dark:border-[#3A3835] rounded-3xl shadow-2xl p-6 text-slate-800 dark:text-slate-100 text-left"
             >
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
@@ -828,7 +828,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                 </div>
                 <button
                   onClick={() => setShowDetails(false)}
-                  className="p-1.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-400 transition-colors"
+                  className="p-1.5 rounded-xl hover:bg-slate-50 dark:hover:bg-[#262624] text-slate-400 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -836,7 +836,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
 
               {/* Metadata content */}
               <div className="space-y-4">
-                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                   <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Current Title</span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-white block mt-0.5 truncate">
                     {activeSession.title}
@@ -844,13 +844,13 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Workspace Mode</span>
                     <span className="text-xs font-black text-slate-800 dark:text-white block mt-0.5 capitalize">
                       {activeSession.mode}
                     </span>
                   </div>
-                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Messages Logged</span>
                     <span className="text-xs font-black text-slate-800 dark:text-white block mt-0.5 font-mono">
                       {activeSession.messages.length} logs
@@ -859,13 +859,13 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Created At</span>
                     <span className="text-[10.5px] font-bold text-slate-600 dark:text-slate-350 block mt-0.5">
                       {new Date(activeSession.createdAt).toLocaleString()}
                     </span>
                   </div>
-                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                  <div className="p-3 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Last Synced</span>
                     <span className="text-[10.5px] font-bold text-slate-600 dark:text-slate-350 block mt-0.5">
                       {new Date(activeSession.updatedAt).toLocaleString()}
@@ -873,7 +873,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850 space-y-2">
+                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850 space-y-2">
                   <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Sharing & Security</span>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -912,7 +912,7 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                 </div>
 
                 {isSharedSession && sharedParticipants.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850 space-y-2">
+                  <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850 space-y-2">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Active Participants</span>
                     <div className="space-y-1.5 max-h-[100px] overflow-y-auto pr-1">
                       {sharedParticipants.map((p) => (
@@ -944,9 +944,9 @@ export const ConversationHeaderMenu: React.FC<ConversationHeaderMenuProps> = ({
                   </div>
                 )}
 
-                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100 dark:border-slate-850">
+                <div className="p-3.5 rounded-2xl bg-slate-50/50 dark:bg-[#262624]/20 border border-slate-100 dark:border-slate-850">
                   <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Unique Identifier</span>
-                  <code className="text-[10px] font-mono block select-all bg-white dark:bg-slate-900 px-2 py-1 rounded border border-slate-100 dark:border-slate-800 mt-1 truncate text-slate-500 dark:text-slate-400">
+                  <code className="text-[10px] font-mono block select-all bg-white dark:bg-[#262624] px-2 py-1 rounded border border-slate-100 dark:border-[#3A3835] mt-1 truncate text-slate-500 dark:text-[#A8A49B]">
                     {activeSession.id}
                   </code>
                 </div>

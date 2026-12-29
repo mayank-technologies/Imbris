@@ -40,6 +40,15 @@ export function isGeminiFeatureEnabled(): boolean {
 }
 
 /**
+ * Explicit runtime gate for paid Gemini frontier models (e.g., gemini-4-neon).
+ * Strictly FALSE by default so free-tier keys never silently hit 429 quota errors.
+ */
+export function isGeminiPaidModelsEnabled(): boolean {
+  const raw = (process.env.GEMINI_ALLOW_PAID_MODELS || "").trim().toLowerCase();
+  return raw === "true";
+}
+
+/**
  * Free backup providers (Groq & OpenRouter) are enabled by default when their keys exist,
  * and can be explicitly disabled via GROQ_ENABLED=false or OPENROUTER_ENABLED=false.
  */

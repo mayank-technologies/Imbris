@@ -51,11 +51,11 @@ export function WritingAssistantCenter({ onDraft, loading }: WritingAssistantCen
 
   return (
     <div
-      className="border border-[#14213D]/10 dark:border-slate-800 rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 max-w-2xl mx-auto"
+      className="border border-[#14213D]/10 dark:border-[#3A3835] rounded-3xl bg-slate-50/20 dark:bg-[#12192c]/40 p-6 md:p-8 space-y-6 text-left my-4 max-w-2xl mx-auto"
       id="nexa-writing-assistant-center"
     >
       {/* Header */}
-      <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800/85 pb-5">
+      <div className="flex items-center gap-3 border-b border-slate-100 dark:border-[#3A3835]/85 pb-5">
         <div className="p-3 bg-amber-500/10 text-[#C96A3D] rounded-2xl shrink-0">
           <Feather className="w-5 h-5" />
         </div>
@@ -104,7 +104,7 @@ export function WritingAssistantCenter({ onDraft, loading }: WritingAssistantCen
           onChange={(e) => setTopic(e.target.value)}
           placeholder={currentPlaceholder}
           rows={5}
-          className="w-full text-xs py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:border-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-colors"
+          className="w-full text-xs py-3 px-4 rounded-xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] focus:border-[#C96A3D] outline-none text-[#14213D] dark:text-white transition-colors"
         />
       </div>
 
@@ -126,7 +126,7 @@ export function WritingAssistantCenter({ onDraft, loading }: WritingAssistantCen
             >
               <div
                 className={`p-1.5 rounded-lg shrink-0 ${
-                  style === item.id ? "bg-[#C96A3D]/10 text-[#C96A3D]" : "bg-slate-50 dark:bg-slate-900 text-slate-400"
+                  style === item.id ? "bg-[#C96A3D]/10 text-[#C96A3D]" : "bg-slate-50 dark:bg-[#262624] text-slate-400"
                 }`}
               >
                 <PenTool className="w-4 h-4" />

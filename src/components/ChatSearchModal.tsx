@@ -249,11 +249,11 @@ export function ChatSearchModal({
             exit={{ opacity: 0, scale: 0.97 }}
             transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full max-w-[640px] max-h-[min(74vh,560px)] flex flex-col rounded-3xl bg-white dark:bg-[#171c26] border border-slate-200/90 dark:border-slate-800/90 shadow-2xl overflow-hidden"
+            className="relative z-10 w-full max-w-[640px] max-h-[min(74vh,560px)] flex flex-col rounded-3xl bg-white dark:bg-[#171c26] border border-slate-200/90 dark:border-[#3A3835]/90 shadow-2xl overflow-hidden"
           >
             {/* Top Search Input Bar */}
-            <div className="flex items-center gap-3 h-14 px-5 border-b border-slate-200/80 dark:border-slate-800/80 shrink-0">
-              <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 shrink-0" />
+            <div className="flex items-center gap-3 h-14 px-5 border-b border-slate-200/80 dark:border-[#3A3835]/80 shrink-0">
+              <Search className="w-4 h-4 text-slate-400 dark:text-[#A8A49B] shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
@@ -271,7 +271,7 @@ export function ChatSearchModal({
                     setQuery("");
                     inputRef.current?.focus();
                   }}
-                  className="px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-[#A8A49B] dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
                 >
                   Clear
                 </button>
@@ -281,7 +281,7 @@ export function ChatSearchModal({
                 onClick={onClose}
                 aria-label="Close search"
                 title="Close (Esc)"
-                className="w-10 h-10 -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
+                className="w-10 h-10 -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:text-[#A8A49B] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -292,7 +292,7 @@ export function ChatSearchModal({
               {results.length > 0 ? (
                 <div>
                   <div className="px-3 pb-2 pt-0.5 flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-medium text-slate-500 dark:text-[#A8A49B]">
                       {hasQuery ? `Results (${results.length})` : "Recents"}
                     </span>
                   </div>
@@ -325,7 +325,7 @@ export function ChatSearchModal({
                               className={`w-4 h-4 mt-0.5 shrink-0 ${
                                 isActive
                                   ? "text-[#C96A3D]"
-                                  : "text-slate-400 dark:text-slate-400"
+                                  : "text-slate-400 dark:text-[#A8A49B]"
                               }`}
                             />
                             <div className="min-w-0 flex-1">
@@ -335,7 +335,7 @@ export function ChatSearchModal({
                                   : item.session.title}
                               </div>
                               {hasQuery && item.snippet && (
-                                <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                <div className="text-xs text-slate-500 dark:text-[#A8A49B] truncate mt-0.5">
                                   {renderHighlightedText(item.snippet, query)}
                                 </div>
                               )}

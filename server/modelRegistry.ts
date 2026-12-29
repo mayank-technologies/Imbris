@@ -6,17 +6,19 @@
 import {
   isAnthropicFeatureEnabled,
   isGeminiFeatureEnabled,
+  isGeminiPaidModelsEnabled,
   isGroqFeatureEnabled,
   isOpenRouterFeatureEnabled,
 } from "./providerConfig.js";
 import type { AIProviderName, ModelRegistryEntry, ValidEngineId } from "./providers/types.js";
 
 export const ACTIVE_GEMINI_MODELS = {
-  primaryChat: "gemini-4-hydrogen",
+  primaryChat: "gemini-3.5-flash-lite",
   fallbackChat: "gemini-3.1-flash-lite",
-  research: "gemini-4-hydrogen",
+  research: "gemini-3.5-flash-lite",
   titlePrimary: "gemini-3.1-flash-lite",
-  titleFallback: "gemini-4-hydrogen",
+  titleFallback: "gemini-3.5-flash-lite",
+  paidFrontier: "gemini-4-neon",
 } as const;
 
 export const FREE_BACKUP_MODELS = {
@@ -46,6 +48,49 @@ const BASE_MODEL_REGISTRY: Record<string, Omit<ModelRegistryEntry, "enabled">> =
     maxOutputTokens: 65_536,
     role: "Primary chat, reasoning, study, writing, coding, multimodal, and grounded research",
     tiers: ["balanced", "deep"],
+    capabilities: {
+      text: true,
+      imageInput: true,
+      pdfInput: true,
+      thinking: true,
+      adaptiveThinking: false,
+      structuredOutput: true,
+      toolCalling: true,
+      searchGrounding: true,
+      streaming: true,
+    },
+  },
+  "gemini-4-neon": {
+    id: "gemini-4-neon",
+    provider: "gemini",
+    displayName: "Gemini 4 Neon (Frontier)",
+    verified: false,
+    contextWindow: 1_000_000,
+    maxOutputTokens: 65_536,
+    role: "Flagship frontier model for hard coding, complex architecture, math, and deep nuance (requires paid Gemini key)",
+    tiers: ["deep"],
+    capabilities: {
+      text: true,
+      imageInput: true,
+      pdfInput: true,
+      thinking: true,
+      adaptiveThinking: false,
+      structuredOutput: true,
+      toolCalling: true,
+      searchGrounding: true,
+      streaming: true,
+    },
+    notes: "Enabled automatically only when GEMINI_ALLOW_PAID_MODELS=true.",
+  },
+  "gemini-3.5-flash-lite": {
+    id: "gemini-3.5-flash-lite",
+    provider: "gemini",
+    displayName: "Gemini 3.5 Flash Lite",
+    verified: true,
+    contextWindow: 1_000_000,
+    maxOutputTokens: 65_536,
+    role: "Primary fast, resilient chat, reasoning, study, writing, coding, multimodal, and research",
+    tiers: ["fast", "balanced", "deep"],
     capabilities: {
       text: true,
       imageInput: true,
@@ -235,6 +280,7 @@ const BASE_MODEL_REGISTRY: Record<string, Omit<ModelRegistryEntry, "enabled">> =
 };
 
 const runtimeVerifiedModels = new Set<string>([
+  "gemini-3.5-flash-lite",
   "gemini-4-hydrogen",
   "gemini-3.1-flash-lite",
   "llama-3.3-70b-versatile",
@@ -261,7 +307,10 @@ export function isProviderEnabledInRegistry(provider: AIProviderName): boolean {
 export function getRegisteredModels(): Record<string, ModelRegistryEntry> {
   const out: Record<string, ModelRegistryEntry> = {};
   for (const [id, entry] of Object.entries(BASE_MODEL_REGISTRY)) {
-    const enabled = isProviderEnabledInRegistry(entry.provider);
+    const enabled =
+      id === "gemini-4-neon"
+        ? isGeminiFeatureEnabled() && isGeminiPaidModelsEnabled()
+        : isProviderEnabledInRegistry(entry.provider);
     out[id] = {
       ...entry,
       enabled,
@@ -274,9 +323,13 @@ export function getRegisteredModels(): Record<string, ModelRegistryEntry> {
 export function getModelEntry(modelId: string): ModelRegistryEntry | null {
   const base = BASE_MODEL_REGISTRY[modelId];
   if (!base) return null;
+  const enabled =
+    modelId === "gemini-4-neon"
+      ? isGeminiFeatureEnabled() && isGeminiPaidModelsEnabled()
+      : isProviderEnabledInRegistry(base.provider);
   return {
     ...base,
-    enabled: isProviderEnabledInRegistry(base.provider),
+    enabled,
     verified: base.verified || runtimeVerifiedModels.has(modelId),
   };
 }

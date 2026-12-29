@@ -478,7 +478,7 @@ function LegacyVideoGenerationCard({
 
   return (
     <div
-      className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#11192e] overflow-hidden select-none"
+      className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-[#3A3835] bg-white dark:bg-[#262624] overflow-hidden select-none"
       id={`video-generation-card-${videoGeneration.id}`}
     >
       {/* 16:9 Viewport */}
@@ -519,12 +519,12 @@ function LegacyVideoGenerationCard({
 
       {/* Footer: Progress Bar while rendering, or Download & Customize controls when ready */}
       {status === "rendering" || status === "pending" ? (
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-[#3A3835] space-y-2">
           <div className="flex items-center justify-between text-xs gap-2">
             <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
               {getRenderingLabel()}
             </span>
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="font-mono tabular-nums text-slate-500 dark:text-[#A8A49B] shrink-0">
               {elapsedSec.toFixed(1)}s / {videoGeneration.durationSec.toFixed(1)}s · {progressPct}%
             </span>
           </div>
@@ -536,12 +536,12 @@ function LegacyVideoGenerationCard({
           </div>
         </div>
       ) : (
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-[#3A3835] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
               {videoGeneration.title}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-[#A8A49B] tabular-nums mt-0.5">
               {videoGeneration.durationSec}.0s · 1280×720 · {getModeLabel()} ·{" "}
               {mimeType.includes("mp4") ? "MP4" : "WebM"}
             </p>
@@ -561,7 +561,7 @@ function LegacyVideoGenerationCard({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isDrawerOpen && drawerTab === "code"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+                  : "border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
               title="View generated programmatic video code"
             >
@@ -582,7 +582,7 @@ function LegacyVideoGenerationCard({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isDrawerOpen && drawerTab !== "code"
                   ? "border-[#C96A3D] bg-[#C96A3D]/10 text-[#C96A3D]"
-                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
+                  : "border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200"
               }`}
               title="Edit variables, JSON, or scene code to regenerate variations"
             >
@@ -599,7 +599,7 @@ function LegacyVideoGenerationCard({
                     videoGeneration.title
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#4A4742] hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50 dark:bg-[#262624]/70 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title="Download Blender Python (.py) script"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-[#C96A3D]" />
@@ -625,9 +625,9 @@ function LegacyVideoGenerationCard({
 
       {/* Expandable Live Variables / Scene Code / JSON Studio Drawer */}
       {isDrawerOpen && (
-        <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090f1d] p-4 space-y-3 select-text">
+        <div className="border-t border-slate-200 dark:border-[#3A3835] bg-slate-50 dark:bg-[#090f1d] p-4 space-y-3 select-text">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-[#262624] border border-slate-200 dark:border-[#3A3835]">
               {(["variables", "code", "json"] as VideoDrawerTab[]).map((tab) => (
                 <button
                   key={tab}
@@ -635,8 +635,8 @@ function LegacyVideoGenerationCard({
                   onClick={() => setDrawerTab(tab)}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     drawerTab === tab
-                      ? "bg-white dark:bg-[#11192e] text-slate-900 dark:text-white shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-white dark:bg-[#262624] text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-600 dark:text-[#A8A49B] hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {tab === "variables" ? "Variables" : tab === "code" ? "Scene Code" : "JSON Spec"}
@@ -657,7 +657,7 @@ function LegacyVideoGenerationCard({
               <button
                 type="button"
                 onClick={() => void handleCopyScript()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#4A4742] text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copiedCode ? (
                   <>
@@ -677,27 +677,27 @@ function LegacyVideoGenerationCard({
           {drawerTab === "variables" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                   Headline / Title
                 </span>
                 <input
                   type="text"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                 />
               </label>
 
               {resolvedMode === "template_motion" && (
                 <>
                   <label className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Template Layout
                     </span>
                     <select
                       value={draftLayout}
                       onChange={(e) => setDraftLayout(e.target.value as TemplateVideoLayout)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                     >
                       <option value="product_launch">Product Launch</option>
                       <option value="kinetic_stats">Kinetic Stats</option>
@@ -706,25 +706,25 @@ function LegacyVideoGenerationCard({
                     </select>
                   </label>
                   <label className="space-y-1 sm:col-span-2">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Subtitle Variable
                     </span>
                     <input
                       type="text"
                       value={draftSubtitle}
                       onChange={(e) => setDraftSubtitle(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Accent Hex Color
                     </span>
                     <input
                       type="text"
                       value={draftAccent}
                       onChange={(e) => setDraftAccent(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg font-mono border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                     />
                   </label>
                 </>
@@ -733,7 +733,7 @@ function LegacyVideoGenerationCard({
               {resolvedMode === "code_walkthrough" && (
                 <>
                   <label className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Editor Theme
                     </span>
                     <select
@@ -741,7 +741,7 @@ function LegacyVideoGenerationCard({
                       onChange={(e) =>
                         setDraftCodeTheme(e.target.value as CodeWalkthroughSpec["theme"])
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                     >
                       <option value="midnight">Midnight</option>
                       <option value="sunset">Sunset</option>
@@ -750,25 +750,25 @@ function LegacyVideoGenerationCard({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Filename
                     </span>
                     <input
                       type="text"
                       value={draftFilename}
                       onChange={(e) => setDraftFilename(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg font-mono border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                     />
                   </label>
                   <label className="space-y-1 sm:col-span-2">
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                       Walkthrough Source Code
                     </span>
                     <textarea
                       rows={5}
                       value={draftWalkthroughCode}
                       onChange={(e) => setDraftWalkthroughCode(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-900 dark:text-slate-200 focus:outline-none focus:border-[#C96A3D]"
+                      className="w-full px-3 py-2 rounded-lg font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-900 dark:text-slate-200 focus:outline-none focus:border-[#C96A3D]"
                     />
                   </label>
                 </>
@@ -776,13 +776,13 @@ function LegacyVideoGenerationCard({
 
               {(resolvedMode === "storyboard" || resolvedMode === "image_to_video") && (
                 <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  <span className="text-[11px] font-medium text-slate-600 dark:text-[#A8A49B]">
                     Atmosphere Particles
                   </span>
                   <select
                     value={draftAtmosphere}
                     onChange={(e) => setDraftAtmosphere(e.target.value as VideoAtmosphereFx)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#11192e] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#262624] text-slate-900 dark:text-white focus:outline-none focus:border-[#C96A3D]"
                   >
                     <option value="embers">Embers</option>
                     <option value="sparks">Sparks</option>
@@ -827,7 +827,7 @@ function LegacyVideoGenerationCard({
                 rows={7}
                 value={draftJsonText}
                 onChange={(e) => setDraftJsonText(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#C96A3D]"
+                className="w-full px-3 py-2 rounded-xl font-mono text-[11px] border border-slate-200 dark:border-[#4A4742] bg-white dark:bg-[#050811] text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#C96A3D]"
               />
               {jsonError && (
                 <p className="text-[11px] text-red-500 font-medium">{jsonError}</p>
