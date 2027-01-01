@@ -16,7 +16,7 @@ import {
   getSupabaseBearerToken,
   ChatResponsePayload,
 } from "./utils/safeFetch";
-import { dedupeById, getSortableMessageTime, mergeAndSortMessages } from "./utils/messageSync";
+import { dedupeById, getSortableMessageTime, mergeAndSortMessages, sortMessagesChronologically } from "./utils/messageSync";
 import {
   Sparkles,
   Search,
@@ -163,11 +163,6 @@ import {
   matchLeadingSlashQuery,
   syncCustomPromptsToAccount,
 } from "./utils/promptLibraryStorage";
-import {
-  buildCompactSummaryPrompt,
-  estimateContextUsage,
-  formatCompactTokens,
-} from "./utils/contextMetrics";
 import {
   buildPastedSnippet,
   composePromptWithPastedSnippets,
@@ -830,7 +825,7 @@ export default function App() {
   const [showUploadOptions, setShowUploadOptions] = useState(false);
   const [showInputMoreActions, setShowInputMoreActions] = useState(false);
   const [plusSubmenu, setPlusSubmenu] = useState<
-    "root" | "upload" | "routing" | "modes" | "answers" | "workspace" | "space"
+    "root" | "upload" | "routing" | "buildMode" | "modes" | "answers" | "workspace" | "space"
   >("root");
   const [showCamera, setShowCamera] = useState(false);
 
@@ -929,7 +924,6 @@ export default function App() {
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [selectionQuote, setSelectionQuote] = useState<SelectionQuote | null>(null);
   const [saveToSpaceRequest, setSaveToSpaceRequest] = useState<SaveToSpaceRequest | null>(null);
-  const [isCompacting, setIsCompacting] = useState(false);
   const [writingStylePreset, setWritingStylePreset] = useState<WritingStylePresetId>(
     () => loadActiveStyleChoice(undefined).preset
   );
@@ -980,6 +974,8 @@ export default function App() {
     };
   }, []);
   const [planMode, setPlanMode] = useState(false);
+  const [buildMode, setBuildMode] = useState<"build" | "ask" | "plan" | "debug">("build");
+  const [trendPulse, setTrendPulse] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
   const [unlockedBadgesToast, setUnlockedBadgesToast] = useState<{ id: string; title: string; description: string; pointsAwarded: number } | null>(null);
@@ -1258,6 +1254,7 @@ export default function App() {
       personalizationActive: true,
       personalizationNotes: "",
       privacySaveHistory: true,
+      privacyOptOutTraining: true,
       turboMode: true,
       isAdminVerified: false,
       soundEffectsActive: true,
@@ -2921,7 +2918,19 @@ export default function App() {
     safeStorage.setItem("nexa_admin_metrics", JSON.stringify(adminMetrics));
   }, [adminMetrics]);
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0] || ({ id: "", title: "", messages: [], mode: "general", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isPinned: false } as ChatSession);
+  const emptySessionFallback = useMemo<ChatSession>(
+    () => ({
+      id: "",
+      title: "",
+      messages: [],
+      mode: "general",
+      createdAt: "",
+      updatedAt: "",
+      isPinned: false,
+    }),
+    []
+  );
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0] || emptySessionFallback;
 
   const activeChatSpace = useMemo(() => {
     if (!activeSession?.spaceId) return null;
@@ -4175,29 +4184,6 @@ export default function App() {
     setSlashActiveIndex(0);
   }, [slashQuery]);
 
-  const activeSessionForContext = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) || null,
-    [sessions, activeSessionId]
-  );
-
-  const activeSpaceForContext = useMemo(
-    () =>
-      activeSessionForContext?.spaceId
-        ? spaces.find((sp) => sp.id === activeSessionForContext.spaceId) || null
-        : null,
-    [spaces, activeSessionForContext?.spaceId]
-  );
-
-  const contextUsage = useMemo(
-    () =>
-      estimateContextUsage(
-        activeSessionForContext?.messages || [],
-        activeSpaceForContext,
-        memories
-      ),
-    [activeSessionForContext?.messages, activeSpaceForContext, memories]
-  );
-
   const showQuickToast = useCallback((message: string) => {
     setUndoToast({
       message,
@@ -4300,87 +4286,6 @@ export default function App() {
     setPastedDrafts([]);
     syncChatToSupabase(forkedSession, user?.email, user?.uid);
     showQuickToast("Chat forked into a new conversation.");
-  };
-
-  const handleCompactAndContinue = async () => {
-    const src = sessions.find((s) => s.id === activeSessionId);
-    if (!src || src.messages.length < 2 || isCompacting) return;
-
-    setIsCompacting(true);
-    try {
-      const summaryPrompt = buildCompactSummaryPrompt(src.messages);
-      const authHeaders = await getAuthHeaders();
-      const resp = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({
-          prompt: summaryPrompt,
-          messages: [{ role: "user", content: summaryPrompt }],
-          mode: "general",
-          enableThinking: false,
-          userId: user?.uid || user?.email,
-          userEmail: user?.email,
-          stream: false,
-        }),
-      });
-      const data = await safeParseJsonResponse(resp);
-      const summaryText = String(data?.text || "").trim();
-      if (!summaryText) {
-        showQuickToast("Could not compact chat right now. Please try again.");
-        return;
-      }
-
-      const nowIso = new Date().toISOString();
-      const compactId = `chat-compact-${Date.now()}`;
-      const briefMsgs: Message[] = [
-        {
-          id: `usr-compact-${Date.now()}`,
-          role: "user",
-          content: `Continue from compacted summary of "${src.title}".`,
-          timestamp: nowIso,
-        },
-        {
-          id: `ast-compact-${Date.now() + 1}`,
-          role: "assistant",
-          content: summaryText,
-          timestamp: nowIso,
-          engineId: "core",
-        },
-      ];
-
-      const compactedSession: ChatSession = {
-        id: compactId,
-        title: `Continued: ${src.title.replace(/^Continued:\s*/i, "").slice(0, 38)}`,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        messages: briefMsgs,
-        isPinned: false,
-        mode: src.mode || "general",
-        spaceId: src.spaceId,
-        compactedFromSessionId: src.id,
-        compactedFromTitle: src.title,
-        userId: user?.uid || user?.email || undefined,
-        userEmail: user?.email || undefined,
-      };
-
-      if (src.spaceId) {
-        const uidKey = getSpaceStorageUid();
-        const nextBindings = { ...spaceBindingsRef.current, [compactId]: src.spaceId };
-        spaceBindingsRef.current = nextBindings;
-        saveChatSpaceBindings(uidKey, nextBindings);
-      }
-
-      setSessions((prev) => [compactedSession, ...prev]);
-      setActiveSessionId(compactId);
-      setSelectionQuote(null);
-      setPastedDrafts([]);
-      syncChatToSupabase(compactedSession, user?.email, user?.uid);
-      showQuickToast("Compacted into a fresh fast chat.");
-    } catch {
-      showQuickToast("Could not compact chat right now.");
-    } finally {
-      setIsCompacting(false);
-    }
   };
 
   const handleDeleteSpace = (spaceId: string) => {
@@ -6119,6 +6024,9 @@ export default function App() {
         personaId: activePersonaId || undefined,
         ...buildWritingStylePayload(),
         planMode,
+        buildMode,
+        trendPulse,
+        privacyOptOutTraining: settingsRef.current.privacyOptOutTraining !== false,
       };
       const editThinkStartMs = Date.now();
 
@@ -7214,6 +7122,9 @@ export default function App() {
         personaId: activePersonaId || undefined,
         ...buildWritingStylePayload(),
         planMode,
+        buildMode,
+        trendPulse,
+        privacyOptOutTraining: settingsRef.current.privacyOptOutTraining !== false,
       };
       const chatThinkStartMs = Date.now();
 
@@ -7257,9 +7168,13 @@ export default function App() {
             s.id === targetChatId
               ? {
                   ...s,
-                  messages: s.messages.some((m) => m.id === assistantMsgId)
-                    ? s.messages.map((m) => (m.id === assistantMsgId ? placeholder : m))
-                    : [...s.messages, placeholder],
+                  messages: sortMessagesChronologically(
+                    dedupeById(
+                      s.messages.some((m) => m.id === assistantMsgId)
+                        ? s.messages.map((m) => (m.id === assistantMsgId ? placeholder : m))
+                        : [...s.messages, newUserMsg, placeholder]
+                    )
+                  ),
                   updatedAt: new Date().toISOString(),
                 }
               : s
@@ -7446,9 +7361,13 @@ export default function App() {
         prev.map((s) => {
           if (s.id === targetChatId) {
             const exists = s.messages.some((m) => m.id === assistantMsgId);
-            const nextMsgs = exists
-              ? s.messages.map((m) => (m.id === assistantMsgId ? newAssistantMsg : m))
-              : [...s.messages, newAssistantMsg];
+            const nextMsgs = sortMessagesChronologically(
+              dedupeById(
+                exists
+                  ? s.messages.map((m) => (m.id === assistantMsgId ? newAssistantMsg : m))
+                  : [...s.messages, newUserMsg, newAssistantMsg]
+              )
+            );
             return {
               ...s,
               messages: nextMsgs,
@@ -8437,24 +8356,20 @@ export default function App() {
               </div>
             )}
 
-            {/* Provenance Banner for Forked / Compacted Chats */}
-            {(activeSession?.forkedFromTitle || activeSession?.compactedFromTitle) && (
+            {/* Provenance Banner for Forked Chats */}
+            {activeSession?.forkedFromTitle && (
               <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#262624] border border-slate-200/80 dark:border-white/[0.08] text-[11px] text-slate-600 dark:text-slate-300">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <GitFork className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />
                   <span className="truncate">
-                    {activeSession.compactedFromTitle
-                      ? `Compacted from "${activeSession.compactedFromTitle}"`
-                      : `Forked from "${activeSession.forkedFromTitle}"`}
+                    {`Forked from "${activeSession.forkedFromTitle}"`}
                   </span>
                 </div>
-                {(activeSession.compactedFromSessionId || activeSession.forkedFromSessionId) && (
+                {activeSession.forkedFromSessionId && (
                   <button
                     type="button"
                     onClick={() => {
-                      const targetId =
-                        activeSession.compactedFromSessionId ||
-                        activeSession.forkedFromSessionId;
+                      const targetId = activeSession.forkedFromSessionId;
                       if (targetId && sessions.some((s) => s.id === targetId)) {
                         setActiveSessionId(targetId);
                       }
@@ -8487,31 +8402,39 @@ export default function App() {
               </div>
             )}
 
-            {/* Quiet high-context alert shown only when chat is >= 75% full */}
-            {activeSession && contextUsage.pct >= 75 && (
-              <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
-                <div className="inline-flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#A8A49B]">
-                  <span
-                    className="font-mono tabular-nums text-[10.5px] text-amber-600 dark:text-amber-400"
-                    title={`Estimated context: ${contextUsage.estimatedTokens.toLocaleString()} / ${contextUsage.budgetTokens.toLocaleString()} tokens`}
-                  >
-                    {contextUsage.pct}% full
-                  </span>
+            {/* Compact active mode chips shown only when non-default Build Mode or Trend Pulse is active */}
+            {(buildMode !== "build" || trendPulse) && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-1">
+                {buildMode !== "build" && (
                   <button
                     type="button"
-                    disabled={isCompacting || isLoading || isGenerating}
-                    onClick={handleCompactAndContinue}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/50 text-[10.5px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    title="Summarize this conversation into a fresh fast chat"
+                    onClick={() => setBuildMode("build")}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#C96A3D]/10 dark:bg-[#C96A3D]/15 border border-[#C96A3D]/30 text-[11px] font-medium text-[#C96A3D] hover:bg-[#C96A3D]/18 transition-colors cursor-pointer"
+                    title="Click to return to Build mode"
                   >
-                    {isCompacting ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Minimize2 className="w-3 h-3" />
-                    )}
-                    <span>{isCompacting ? "Compacting..." : "Compact"}</span>
+                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                    <span>
+                      {buildMode === "ask"
+                        ? "Ask (Read-Only)"
+                        : buildMode === "plan"
+                        ? "Plan First"
+                        : "Debug Fix"}
+                    </span>
+                    <X className="w-3 h-3 opacity-80" />
                   </button>
-                </div>
+                )}
+                {trendPulse && (
+                  <button
+                    type="button"
+                    onClick={() => setTrendPulse(false)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/18 transition-colors cursor-pointer"
+                    title="Click to turn off Trend Pulse"
+                  >
+                    <Flame className="w-3 h-3 shrink-0" />
+                    <span>Trend Pulse</span>
+                    <X className="w-3 h-3 opacity-80" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -9480,6 +9403,8 @@ export default function App() {
                   const activeSmartLabels = [
                     writingStylePreset !== "normal" ? activeStyleLabel : null,
                     routingProfile !== "auto" ? `Route: ${routingProfile}` : null,
+                    buildMode !== "build" ? `Mode: ${buildMode}` : null,
+                    trendPulse ? "Trend Pulse" : null,
                     planMode ? "Plan" : null,
                     compareMode ? "Compare" : null,
                     smartToolbarPrefs.autoTldr ? "Auto TL;DR" : null,
@@ -9628,6 +9553,51 @@ export default function App() {
                                 {routingLabel}
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="composer-build-mode-toggle"
+                            onClick={() => setPlusSubmenu("buildMode")}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <ShieldCheck className={`w-4 h-4 shrink-0 ${buildMode !== "build" ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
+                              <span className="truncate">Coding mode</span>
+                            </span>
+                            <span className="flex items-center gap-1 text-[11.5px] text-slate-400 shrink-0">
+                              <span className={buildMode !== "build" ? "text-[#C96A3D] font-medium" : ""}>
+                                {buildMode === "ask"
+                                  ? "Ask"
+                                  : buildMode === "plan"
+                                  ? "Plan"
+                                  : buildMode === "debug"
+                                  ? "Debug"
+                                  : "Build"}
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="composer-trend-pulse-toggle"
+                            role="menuitemcheckbox"
+                            aria-checked={trendPulse}
+                            onClick={() => setTrendPulse((v) => !v)}
+                            className={rowClass}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Flame className={`w-4 h-4 shrink-0 ${trendPulse ? "text-[#C96A3D]" : "text-slate-500 dark:text-[#A8A49B]"}`} />
+                              <span className="truncate">Trend Pulse (Live)</span>
+                            </span>
+                            <span
+                              className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                trendPulse ? "bg-[#C96A3D] justify-end" : "bg-slate-200 dark:bg-white/[0.15] justify-start"
+                              }`}
+                            >
+                              <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
                             </span>
                           </button>
 
@@ -9795,6 +9765,43 @@ export default function App() {
                               <span>Take photo</span>
                             </span>
                           </button>
+                        </div>
+                      )}
+
+                      {plusSubmenu === "buildMode" && (
+                        <div className="space-y-0.5">
+                          {renderSubmenuHeader("Coding & build mode")}
+                          {(
+                            [
+                              { id: "build", label: "Build", desc: "Generate or update live sites/apps" },
+                              { id: "ask", label: "Ask (Read-Only)", desc: "Explain only, never overwrite code" },
+                              { id: "plan", label: "Plan First", desc: "Step-by-step blueprint before coding" },
+                              { id: "debug", label: "Debug Fix", desc: "Pinpoint root cause & minimal fix" },
+                            ] as Array<{ id: "build" | "ask" | "plan" | "debug"; label: string; desc: string }>
+                          ).map((opt) => {
+                            const selected = buildMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setBuildMode(opt.id);
+                                  setShowUploadOptions(false);
+                                }}
+                                className={rowClass}
+                              >
+                                <span className="min-w-0 text-left">
+                                  <span className={`font-medium ${selected ? "text-[#C96A3D]" : ""}`}>
+                                    {opt.label}
+                                  </span>
+                                  <span className="block text-[11px] text-slate-400">
+                                    {opt.desc}
+                                  </span>
+                                </span>
+                                {selected && <Check className="w-3.5 h-3.5 text-[#C96A3D] shrink-0" />}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -10043,50 +10050,6 @@ export default function App() {
                                 : "View"}
                             </span>
                           </button>
-
-                          {activeSession && activeSession.messages.length > 0 && (
-                            <>
-                              <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
-                              <div className="px-3 py-2 space-y-2">
-                                <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-[#A8A49B]">
-                                  <span>Chat context</span>
-                                  <span className="font-mono tabular-nums">
-                                    {formatCompactTokens(contextUsage.estimatedTokens)} · {contextUsage.pct}%
-                                  </span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.1] overflow-hidden">
-                                  <div
-                                    className={`h-full transition-all duration-300 ${
-                                      contextUsage.level === "high"
-                                        ? "bg-rose-500"
-                                        : contextUsage.level === "warm"
-                                        ? "bg-amber-500"
-                                        : "bg-[#C96A3D]"
-                                    }`}
-                                    style={{ width: `${Math.max(4, contextUsage.pct)}%` }}
-                                  />
-                                </div>
-                                {activeSession.messages.length >= 4 && (
-                                  <button
-                                    type="button"
-                                    disabled={isCompacting || isLoading || isGenerating}
-                                    onClick={() => {
-                                      setShowUploadOptions(false);
-                                      handleCompactAndContinue();
-                                    }}
-                                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.12] hover:border-[#C96A3D]/60 text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:text-[#C96A3D] transition-colors cursor-pointer disabled:opacity-50"
-                                  >
-                                    {isCompacting ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <Minimize2 className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>{isCompacting ? "Compacting..." : "Compact chat"}</span>
-                                  </button>
-                                )}
-                              </div>
-                            </>
-                          )}
                         </div>
                       )}
 

@@ -1,16 +1,33 @@
 import { Message } from "../types";
 
 export function getSortableMessageTime(m: Message): number {
-  if (m.timestamp) {
-    const parsed = Date.parse(m.timestamp);
-    if (!Number.isNaN(parsed)) return parsed;
+  const epochMatch = m.id?.match(/\d{13,}/);
+  const idEpoch = epochMatch ? Number(epochMatch[0]) : NaN;
+  const parsed = m.timestamp ? Date.parse(m.timestamp) : NaN;
+
+  if (!Number.isNaN(parsed) && !Number.isNaN(idEpoch)) {
+    // If server/DB rounded or skewed the timestamp slightly relative to the client ms ID,
+    // use the higher-precision client ms ID so user/assistant turns never invert.
+    if (Math.abs(parsed - idEpoch) < 10_000) {
+      return idEpoch;
+    }
+    return parsed;
   }
-  const epochMatch = m.id?.match(/\d{10,}/);
-  if (epochMatch) {
-    const epochVal = Number(epochMatch[0]);
-    if (!Number.isNaN(epochVal)) return epochVal;
-  }
+  if (!Number.isNaN(parsed)) return parsed;
+  if (!Number.isNaN(idEpoch)) return idEpoch;
   return 0;
+}
+
+export function sortMessagesChronologically(items: Message[]): Message[] {
+  if (!Array.isArray(items) || items.length <= 1) return items;
+  const origIdx = new Map<string, number>();
+  items.forEach((m, idx) => origIdx.set(m.id, idx));
+  return [...items].sort((a, b) => {
+    const timeDiff = getSortableMessageTime(a) - getSortableMessageTime(b);
+    if (timeDiff !== 0) return timeDiff;
+    if (a.role !== b.role) return a.role === "user" ? -1 : 1;
+    return (origIdx.get(a.id) ?? 0) - (origIdx.get(b.id) ?? 0);
+  });
 }
 
 export function mergeSingleMessageNonDestructively(
@@ -32,11 +49,11 @@ export function mergeSingleMessageNonDestructively(
 
   const localParsed = localMsg.timestamp ? Date.parse(localMsg.timestamp) : NaN;
   const remoteParsed = remoteMsg.timestamp ? Date.parse(remoteMsg.timestamp) : NaN;
-  const resolvedTimestamp = !Number.isNaN(remoteParsed)
-    ? remoteMsg.timestamp
-    : !Number.isNaN(localParsed)
+  const resolvedTimestamp = !Number.isNaN(localParsed)
     ? localMsg.timestamp
-    : remoteMsg.timestamp || localMsg.timestamp;
+    : !Number.isNaN(remoteParsed)
+    ? remoteMsg.timestamp
+    : localMsg.timestamp || remoteMsg.timestamp;
 
   return {
     ...localMsg,
@@ -85,10 +102,10 @@ export function mergeAndSortMessages(localMsgs: Message[], remoteMsgs: Message[]
   combined.sort((a, b) => {
     const timeDiff = getSortableMessageTime(a) - getSortableMessageTime(b);
     if (timeDiff !== 0) return timeDiff;
+    if (a.role !== b.role) return a.role === "user" ? -1 : 1;
     const idxA = localIndexMap.get(a.id);
     const idxB = localIndexMap.get(b.id);
     if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
-    if (a.role !== b.role) return a.role === "user" ? -1 : 1;
     return 0;
   });
   return combined;

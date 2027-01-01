@@ -606,7 +606,7 @@ export type ImageQualityTier = "standard" | "high" | "hd";
 
 export type ImageEnginePreference = "auto" | "neural" | "code";
 
-export type ImageSourceEngine = "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl" | "code-studio";
+export type ImageSourceEngine = "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl" | "cc-photo" | "code-studio";
 
 export interface ImageGenerationOptions {
   aspectRatio: ImageGenerationAspectRatio;
@@ -905,6 +905,7 @@ export interface AppSettings {
   personalizationActive: boolean;
   personalizationNotes: string;
   privacySaveHistory: boolean;
+  privacyOptOutTraining?: boolean;
   turboMode?: boolean;
   isAdminVerified?: boolean;
   soundEffectsActive?: boolean;

@@ -318,6 +318,21 @@ export function parseMarkdownCodeBlocks(content: string): ParsedCodeBlock[] {
     }
   }
 
+  // Fallback: detect a complete raw HTML document emitted without an opening ```html fence
+  if (!blocks.some((b) => b.language === "html")) {
+    const rawHtmlMatch = content.match(
+      /(<!doctype\s+html[\s\S]*?<\/html>|<html\b[^>]*>[\s\S]*?<\/html>)/i
+    );
+    if (rawHtmlMatch?.[1] && rawHtmlMatch[1].trim().length >= 80) {
+      blocks.unshift({
+        blockIndex: 0,
+        rawLanguage: "html",
+        language: "html",
+        code: rawHtmlMatch[1].trim(),
+      });
+    }
+  }
+
   return blocks;
 }
 
@@ -789,12 +804,66 @@ function renderMarkdownSafeHtml(md: string): string {
   return out.join("\n");
 }
 
+const PREVIEW_ASSET_MATCH_RE =
+  /\/api\/preview-assets\/(scn_[a-f0-9]{16}\.(?:png|jpg|webp))/gi;
+
+/**
+ * Returns unique `/api/preview-assets/scn_*.<ext>` paths referenced in preview HTML.
+ */
+export function extractPreviewAssetPaths(html: string): string[] {
+  if (!html || !html.includes("/api/preview-assets/")) return [];
+  const seen = new Set<string>();
+  const matches = html.matchAll(PREVIEW_ASSET_MATCH_RE);
+  for (const m of matches) {
+    const id = (m[1] || "").toLowerCase();
+    if (id) seen.add(`/api/preview-assets/${id}`);
+  }
+  return Array.from(seen);
+}
+
+/**
+ * Replaces `/api/preview-assets/scn_*.<ext>` references with parent-fetched inline
+ * `data:image/...;base64,...` URIs so `<iframe sandbox="allow-scripts">` renders
+ * photos even behind session-cookie auth proxies. Unresolved paths fall back to
+ * `previewOrigin`-prefixed URLs.
+ */
+export function applyResolvedPreviewAssets(
+  html: string,
+  resolved?: Record<string, string>,
+  previewOrigin?: string
+): string {
+  if (!html || !html.includes("/api/preview-assets/")) return html;
+  const origin = previewOrigin ? previewOrigin.replace(/\/$/, "") : "";
+  const replaced = html.replace(
+    PREVIEW_ASSET_MATCH_RE,
+    (fullMatch, id: string) => {
+      const canonical = `/api/preview-assets/${id.toLowerCase()}`;
+      const dataUrl = resolved?.[canonical];
+      if (dataUrl && dataUrl.startsWith("data:image/")) {
+        return dataUrl;
+      }
+      return origin ? `${origin}${canonical}` : fullMatch;
+    }
+  );
+  // If an existing HTML snippet already prefixed a same-origin URL before /api/preview-assets/
+  // and we now have a data URL, collapse origin+data:image back to just the data URL.
+  if (origin) {
+    const escapedOrigin = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return replaced.replace(
+      new RegExp(`${escapedOrigin}(data:image\\/)`, "g"),
+      "$1"
+    );
+  }
+  return replaced;
+}
+
 export interface BuildPreviewOptions {
   code: string;
   language: CanvasLanguage;
   theme: "light" | "dark";
   backdrop: "auto" | "light" | "dark";
   instanceId: string;
+  resolvedPreviewAssets?: Record<string, string>;
 }
 
 /**
@@ -807,12 +876,22 @@ export function buildSandboxedPreviewHtml({
   theme,
   backdrop,
   instanceId,
+  resolvedPreviewAssets,
 }: BuildPreviewOptions): string {
   const palette = resolveBackdropColors(theme, backdrop);
   const bridgeScript = buildBridgeScript(instanceId);
 
   if (language === "html") {
-    const cleanedHtml = stripBrokenLocalReferences(code);
+    const rawCleanedHtml = stripBrokenLocalReferences(code);
+    const previewOrigin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin.replace(/\/$/, "")
+        : "";
+    const cleanedHtml = applyResolvedPreviewAssets(
+      rawCleanedHtml,
+      resolvedPreviewAssets,
+      previewOrigin
+    );
     const trimmed = cleanedHtml.trim();
     const isFullDoc =
       /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
@@ -990,6 +1069,10 @@ ${code}
   }
 
   if (language === "javascript") {
+    const looksLikeReactJsx =
+      /\b(useState|useEffect|useRef|useMemo|useCallback)\s*\(/.test(code) ||
+      (/return\s*\(\s*</.test(code) && /className=/.test(code));
+    const safeInlineJs = code.replace(/<\/script/gi, "<\\/script");
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -1046,7 +1129,6 @@ ${code}
     <div class="console-head">Console Output</div>
     <div id="__console_out" class="console-log"></div>
   </div>
-  <script id="__imbris_js_payload" type="application/json">${escapeJsonForScript(code)}</script>
   <script>
     (function() {
       var out = document.getElementById("__console_out");
@@ -1059,29 +1141,43 @@ ${code}
         }).join(" ");
         out.appendChild(row);
       }
+      window.__imbrisAppendRow = appendRow;
       var origLog = console.log;
       var origWarn = console.warn;
       var origError = console.error;
       console.log = function() { appendRow("log", arguments); origLog.apply(console, arguments); };
       console.warn = function() { appendRow("warn", arguments); origWarn.apply(console, arguments); };
       console.error = function() { appendRow("error", arguments); origError.apply(console, arguments); };
-      try {
-        var source = JSON.parse(document.getElementById("__imbris_js_payload").textContent);
-        var fn = new Function(source);
-        var result = fn();
-        if (result !== undefined && out.children.length === 0) {
-          appendRow("log", [result]);
-        } else if (out.children.length === 0 && !document.getElementById("app").innerHTML.trim()) {
-          appendRow("log", ["Script executed successfully (no console output)."]);
-        }
-      } catch (err) {
-        appendRow("error", [err && err.message ? err.message : String(err)]);
+      window.addEventListener("error", function(ev) {
+        var msg = (ev && ev.message) ? ev.message : "Runtime script error.";
+        appendRow("error", [msg]);
         if (window.__IMBRIS_POST__) {
-          window.__IMBRIS_POST__("error", { message: err && err.message ? err.message : String(err) });
+          window.__IMBRIS_POST__("error", { message: msg, line: ev && ev.lineno ? ev.lineno : 0 });
         }
-      }
+      });
     })();
   </script>
+  ${
+    looksLikeReactJsx
+      ? `<script>
+    window.__imbrisAppendRow("log", ["This snippet contains React/JSX hooks (code-only excerpt). Switch to the Code tab to inspect or ask Imbris to build the full standalone HTML page."]);
+  </script>`
+      : `<script>
+    try {
+${safeInlineJs}
+    } catch (err) {
+      var msg = err && err.message ? err.message : String(err);
+      if (window.__imbrisAppendRow) window.__imbrisAppendRow("error", [msg]);
+      if (window.__IMBRIS_POST__) window.__IMBRIS_POST__("error", { message: msg });
+    }
+    (function() {
+      var out = document.getElementById("__console_out");
+      if (out && out.children.length === 0 && !document.getElementById("app").innerHTML.trim()) {
+        window.__imbrisAppendRow("log", ["Script executed successfully (no console output)."]);
+      }
+    })();
+  </script>`
+  }
 </body>
 </html>`;
   }
@@ -1277,19 +1373,21 @@ ${code}
           filename: "ImbrisArtifact.tsx"
         }).code;
 
-        var factory = new Function(
-          "React",
-          "useState",
-          "useEffect",
-          "useMemo",
-          "useCallback",
-          "useRef",
-          "useReducer",
-          "useContext",
-          "Fragment",
-          "__imbrisIcons",
-          transformed
-        );
+        window.__imbrisFactory = null;
+        window.__imbrisFactoryErr = null;
+        var execScript = document.createElement("script");
+        execScript.textContent =
+          "try { window.__imbrisFactory = function(React, useState, useEffect, useMemo, useCallback, useRef, useReducer, useContext, Fragment, __imbrisIcons) {\\n" +
+          transformed.replace(/<\\/script/gi, "<\\\\/script") +
+          "\\n}; } catch (e) { window.__imbrisFactoryErr = e; }";
+        document.body.appendChild(execScript);
+        if (window.__imbrisFactoryErr) {
+          throw window.__imbrisFactoryErr;
+        }
+        var factory = window.__imbrisFactory;
+        if (typeof factory !== "function") {
+          throw new Error("Could not compile React component preview.");
+        }
 
         var TargetComponent = factory(
           React,

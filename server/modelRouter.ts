@@ -51,10 +51,10 @@ export interface RoutingDecision {
 }
 
 const ANALYTICAL_INTENT_PATTERN =
-  /\b(why|how does|prove|proof|algorithm|complexity|big[- ]?o|architect|architecture|system design|trade[- ]?off|compare|versus|vs\.?|debug|stack trace|root cause|optimize|refactor|edge case|security|audit|critique|review|evaluate|should i|pros and cons|pros\/cons|analyze|analyse|analysis|deep dive|strategy|roadmap|prd|spec|memo|sql|migration|concurrency|race condition|deadlock|memory leak|bug|fix|kyun|kaise|samjhao|fayda|nuksan|kya better|kaunsa|difference|write|draft|essay|article|report|guide|build|design|create)\b/i;
+  /\b(why|how does|prove|proof|algorithm|complexity|big[- ]?o|architect|architecture|system design|trade[- ]?off|compare|versus|vs\.?|debug|stack trace|root cause|optimize|refactor|edge case|security|audit|critique|review|evaluate|should i|should we|pros and cons|pros\/cons|analyze|analyse|analysis|deep dive|strategy|roadmap|prd|spec|memo|sql|migration|concurrency|race condition|deadlock|memory leak|bug|fix|advice|opinion|honest|honestly|stuck|confused|burnout|career|job|quit|switch|salary|negotiate|conflict|startup|business|decision|dilemma|worth it|recommend|suggest|feedback|difference|write|draft|essay|article|report|guide|build|design|create|website|web\s*site|landing\s*page|portfolio|dashboard|pitch\s*deck|brand\s*kit|3d|webgl|three\.?js|walk[- ]?in|scrollytelling|banado|banao|banana|banani|tayyar|kyun|kaise|samjhao|fayda|nuksan|kya better|kaunsa|kya karun|kya sahi|sahi rahega|chhod|faisla|salah|batao)\b|वेबसाइट|पोर्टफोलियो|डैशबोर्ड|बनाओ|बना\s*दो/i;
 
 const TRIVIAL_GREETING_PATTERN =
-  /^(hi|hii+|hello|hey|yo|sup|namaste|salam|good\s+(morning|afternoon|evening|night)|gm|gn|thanks|thank\s*you|thx|ty|ok|okay|k|cool|nice|great|bye|goodbye|shukriya|dhanyawad|haan|ha|nahi|no|yes)[\s!.?]*$/i;
+  /^(hi|hii+|hello|hey|yo|sup|namaste|salam|good\s+(morning|afternoon|evening|night)|gm|gn|thanks|thank\s*you|thx|ty|ok|okay|k|cool|nice|great|bye|goodbye|shukriya|dhanyawad|haan|ha|nahi|no|yes|kaise ho|kya haal hai)[\s!.?]*$/i;
 
 function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard" | "complex" {
   const mode = (params.mode || "general").toLowerCase();
@@ -90,15 +90,16 @@ function classifyComplexity(params: UnifiedGenerateParams): "simple" | "standard
     return "simple";
   }
 
-  if (ANALYTICAL_INTENT_PATTERN.test(promptText) || promptText.length >= 160) {
+  if (ANALYTICAL_INTENT_PATTERN.test(promptText) || promptText.length >= 140) {
     return "complex";
   }
 
   if (
     mode === "general" &&
     promptText.length > 0 &&
-    promptText.length <= 60 &&
-    !params.useSearch
+    promptText.length <= 42 &&
+    !params.useSearch &&
+    !/[?]/.test(promptText)
   ) {
     return "simple";
   }
@@ -139,11 +140,11 @@ function chooseModelForProvider(
 
     if (
       complexity === "simple" &&
-      supportsRequiredCapabilities(getModelEntry(ACTIVE_GEMINI_MODELS.fallbackChat)!, required)
+      supportsRequiredCapabilities(getModelEntry(ACTIVE_GEMINI_MODELS.fastChat)!, required)
     ) {
       return {
-        primary: ACTIVE_GEMINI_MODELS.fallbackChat,
-        secondary: ACTIVE_GEMINI_MODELS.primaryChat,
+        primary: ACTIVE_GEMINI_MODELS.fastChat,
+        secondary: ACTIVE_GEMINI_MODELS.fallbackChat,
       };
     }
 

@@ -13,9 +13,10 @@ import {
 import type { AIProviderName, ModelRegistryEntry, ValidEngineId } from "./providers/types.js";
 
 export const ACTIVE_GEMINI_MODELS = {
-  primaryChat: "gemini-3.5-flash-lite",
-  fallbackChat: "gemini-3.1-flash-lite",
-  research: "gemini-3.5-flash-lite",
+  primaryChat: "gemini-3.1-flash-lite",
+  fallbackChat: "gemini-3.5-flash-lite",
+  fastChat: "gemini-3.1-flash-lite",
+  research: "gemini-3.1-flash-lite",
   titlePrimary: "gemini-3.1-flash-lite",
   titleFallback: "gemini-3.5-flash-lite",
   paidFrontier: "gemini-4-neon",
@@ -89,7 +90,7 @@ const BASE_MODEL_REGISTRY: Record<string, Omit<ModelRegistryEntry, "enabled">> =
     verified: true,
     contextWindow: 1_000_000,
     maxOutputTokens: 65_536,
-    role: "Primary fast, resilient chat, reasoning, study, writing, coding, multimodal, and research",
+    role: "Resilient backup model for chat, reasoning, study, writing, coding, multimodal, and research",
     tiers: ["fast", "balanced", "deep"],
     capabilities: {
       text: true,
@@ -110,8 +111,8 @@ const BASE_MODEL_REGISTRY: Record<string, Omit<ModelRegistryEntry, "enabled">> =
     verified: true,
     contextWindow: 1_000_000,
     maxOutputTokens: 65_536,
-    role: "Fast conversational chat, title generation, and resilient fallback",
-    tiers: ["fast", "balanced"],
+    role: "Primary fast, resilient chat, coding, website building, title generation, and research",
+    tiers: ["fast", "balanced", "deep"],
     capabilities: {
       text: true,
       imageInput: true,

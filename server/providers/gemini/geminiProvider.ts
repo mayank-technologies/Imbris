@@ -121,7 +121,7 @@ function buildGeminiRequestConfig(
     const depth =
       params.taskType === "title"
         ? "minimal"
-        : params.thinkingDepth || (params.turboMode === false ? "high" : "low");
+        : params.thinkingDepth || (params.turboMode === false ? "high" : "medium");
     if (depth === "minimal") {
       config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
     } else if (depth === "high") {

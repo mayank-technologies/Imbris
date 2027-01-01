@@ -336,11 +336,13 @@ export async function runLiveWebSearch(params: {
   query: string;
   intent?: string;
   limit?: number;
+  trendPulse?: boolean;
   signal?: AbortSignal;
 }): Promise<LiveWebSearchResult> {
   const cleanQuery = cleanSearchQuery(params.query);
   const limit = Math.max(1, Math.min(params.limit ?? MAX_RESULTS_DEFAULT, 12));
   const retrievedAt = new Date().toISOString();
+  const isTrendPulse = Boolean(params.trendPulse);
 
   if (!cleanQuery || cleanQuery.length < 2 || params.signal?.aborted) {
     return {
@@ -356,20 +358,27 @@ export async function runLiveWebSearch(params: {
   const isTech = TECH_QUERY_PATTERN.test(cleanQuery) || params.intent === "coding_learning";
   const isResearch = RESEARCH_QUERY_PATTERN.test(cleanQuery) || params.intent === "research";
 
-  const tasks: Array<{ name: string; run: () => Promise<ScoredSource[]> }> = [
-    { name: "google_news", run: () => searchGoogleNewsRss(cleanQuery, isIndia) },
-    { name: "wikipedia", run: () => searchWikipedia(cleanQuery) },
-    { name: "duckduckgo_instant", run: () => searchDuckDuckGoInstant(cleanQuery) },
-  ];
+  const tasks: Array<{ name: string; run: () => Promise<ScoredSource[]> }> = isTrendPulse
+    ? [
+        { name: "google_news_live", run: () => searchGoogleNewsRss(`${cleanQuery} breaking latest`, isIndia) },
+        { name: "social_pulse", run: () => searchGoogleNewsRss(`${cleanQuery} (reaction OR X OR reddit OR launch)`, isIndia) },
+        { name: "hacker_news", run: () => searchHackerNews(cleanQuery) },
+        { name: "duckduckgo_instant", run: () => searchDuckDuckGoInstant(cleanQuery) },
+      ]
+    : [
+        { name: "google_news", run: () => searchGoogleNewsRss(cleanQuery, isIndia) },
+        { name: "wikipedia", run: () => searchWikipedia(cleanQuery) },
+        { name: "duckduckgo_instant", run: () => searchDuckDuckGoInstant(cleanQuery) },
+      ];
 
-  if (isTech) {
+  if (!isTrendPulse && isTech) {
     tasks.push(
       { name: "hacker_news", run: () => searchHackerNews(cleanQuery) },
       { name: "stackoverflow", run: () => searchStackOverflow(cleanQuery) },
       { name: "github", run: () => searchGitHubRepos(cleanQuery) }
     );
   }
-  if (isResearch) {
+  if (!isTrendPulse && isResearch) {
     tasks.push({ name: "arxiv", run: () => searchArxiv(cleanQuery) });
   }
 
@@ -417,7 +426,10 @@ export async function runLiveWebSearch(params: {
  * Formats live retrieved web sources into a clean numbered grounding context block
  * so the model cites verified real URLs inline with [1], [2], etc.
  */
-export function formatLiveWebContextForPrompt(result: LiveWebSearchResult): string {
+export function formatLiveWebContextForPrompt(
+  result: LiveWebSearchResult,
+  options?: { trendPulse?: boolean }
+): string {
   if (!result.sources || result.sources.length === 0) return "";
   const lines = result.sources.map((src, idx) => {
     const label = src.publisher || src.siteName || getHostnameLabel(src.uri);
@@ -426,6 +438,12 @@ export function formatLiveWebContextForPrompt(result: LiveWebSearchResult): stri
       snippet ? `\n    Snippet: ${snippet}` : ""
     }`;
   });
+
+  if (options?.trendPulse) {
+    return `\n\n[LIVE TREND PULSE — BREAKING NEWS & COMMUNITY BUZZ — Retrieved ${result.retrievedAt.slice(0, 16)}Z via ${
+      result.enginesUsed.join(", ") || "live web"
+    }]:\n${lines.join("\n")}\n\nTREND PULSE RULES:\n- Lead with a crisp bullet summary of the freshest updates, key reactions, and prevailing sentiment across the verified sources above.\n- Distinguish confirmed facts from early community reactions or rumors.\n- Cite supporting sources inline using bracketed numbers like [1] or [2].\n- Never fabricate X posts, usernames, quotes, or timestamps not present in the sources above.`;
+  }
 
   return `\n\n[LIVE WEB RESEARCH SOURCES — Retrieved ${result.retrievedAt.slice(0, 10)} via ${
     result.enginesUsed.join(", ") || "web"

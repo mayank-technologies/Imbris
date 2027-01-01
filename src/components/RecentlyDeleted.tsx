@@ -74,7 +74,11 @@ export function RecentlyDeleted({
 
   // Keep selectedIds in sync when sessions are removed
   useEffect(() => {
-    setSelectedIds((prev) => prev.filter((id) => deletedSessions.some((s) => s.id === id)));
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => deletedSessions.some((s) => s.id === id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [deletedSessions]);
 
   // Generate Smart Summary of the last 2-3 messages

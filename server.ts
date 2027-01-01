@@ -28,9 +28,11 @@ import { startAutomationScheduler } from "./server/automationEngine.js";
 import {
   createSharedPreview,
   getSharedPreviewById,
+  inlinePreviewAssetsFromDisk,
   renderSharedPreviewViewerHtml,
   sanitizeDownloadFilename,
 } from "./server/previewShareStore.js";
+import { getPreviewAssetById } from "./server/scenePhotoPipeline.js";
 import {
   createSharedPdf,
   getSharedPdfById,
@@ -1279,6 +1281,20 @@ async function startServer() {
     }
   });
 
+  // --- GENERATED SCENE PHOTO ASSETS (used by sandboxed preview iframes) ---
+  app.get("/api/preview-assets/:id", (req, res) => {
+    const asset = getPreviewAssetById(req.params.id);
+    if (!asset) {
+      return res.status(404).end();
+    }
+    res.setHeader("Content-Type", asset.mime);
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.status(200).send(asset.buf);
+  });
+
   // --- SHAREABLE APP PREVIEW LINKS (strictly sandboxed iframe viewer) ---
   app.post("/api/preview/share", previewShareLimiter, (req, res) => {
     const result = createSharedPreview({
@@ -1307,7 +1323,7 @@ async function startServer() {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader("X-Content-Type-Options", "nosniff");
-    return res.send(record.html);
+    return res.send(inlinePreviewAssetsFromDisk(record.html));
   });
 
   app.get("/preview/:id", (req, res) => {
@@ -1324,7 +1340,10 @@ async function startServer() {
       "Content-Security-Policy",
       "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com data:; img-src * data: blob:; media-src * data: blob:; connect-src 'none'; frame-ancestors 'self';"
     );
-    return res.send(renderSharedPreviewViewerHtml(record));
+    const proto = req.protocol || "https";
+    const host = req.get("host") || "";
+    const origin = host ? `${proto}://${host}` : undefined;
+    return res.send(renderSharedPreviewViewerHtml(record, origin));
   });
 
   // --- SHAREABLE PDF DOCUMENTS (real .pdf binary download + isolated viewer) ---

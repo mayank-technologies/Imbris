@@ -122,6 +122,20 @@ export function detectImageGenerationIntent(prompt: string, explicitMode?: strin
     return false;
   }
 
+  // Do not hijack full website, web app, portfolio, dashboard, or walk-in build prompts
+  // just because they mention "logo", "photo", "lightbox", or "gallery" as page sections.
+  const isFullWebBuild =
+    /\b(website|web\s*site|webpage|web\s*page|landing\s*page|home\s*page|homepage|portfolio|web\s*app|webapp|dashboard|admin\s*panel|storefront|e-?commerce|walk[- ]?in|scroll[- ]?world|cinematic\s*scroll|scrollytelling|flagship\s+site)\b|वेबसाइट|पोर्टफोलियो|डैशबोर्ड/i.test(
+      lower
+    );
+  const isStandaloneAssetForSite =
+    /\b(?:for|ke\s+liye|ki\s+liye)\s+(?:my\s+|the\s+|a\s+|meri\s+|mere\s+)?(?:website|web\s*site|site|landing\s*page|app|brand|store|shop)\b|\b(?:website|web\s*site|site|landing\s*page)\s+(?:ka|ki|ke)\s+(?:liye\s+)?(?:logo|banner|poster|favicon|cover|hero\s+image|thumbnail|icon|image|photo)\b/i.test(
+      lower
+    );
+  if (isFullWebBuild && !isStandaloneAssetForSite) {
+    return false;
+  }
+
   const hasVisualNoun =
     /\b(image|images|picture|pic|photo|poster|logo|banner|wallpaper|illustration|artwork|art|portrait|landscape|diagram|flowchart|architecture|bar chart|line chart|donut chart|pie chart|infographic|icon|badge|tasveer|chitra|scene|painting|sketch|screenshot)\b/i.test(
       lower

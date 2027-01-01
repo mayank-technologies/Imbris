@@ -39,7 +39,7 @@ export interface NeuralProgressEvent {
   message: string;
   queuePosition?: number;
   waitSeconds?: number;
-  engine?: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl";
+  engine?: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl" | "cc-photo";
 }
 
 export interface NormalizedImageOptions {
@@ -514,22 +514,76 @@ async function generateViaCloudflareSdxl(params: {
   };
 }
 
-/**
- * Primary zero-key, zero-watermark open-source FLUX.1-schnell backend
- * powered by Hugging Face's public Gradio REST endpoint.
- */
-async function generateViaFluxSchnellZeroGpu(params: {
-  prompt: string;
-  width: number;
-  height: number;
-  seed: number;
-  steps: number;
-  signal?: AbortSignal;
-}): Promise<{ dataUrl: string; mimeType: string; engine: "flux-hf" }> {
-  const HF_SPACE_BASE = "https://black-forest-labs-flux-1-schnell.hf.space";
+interface HfFluxSpaceConfig {
+  name: string;
+  baseUrl: string;
+  withGuidanceScale?: boolean;
+}
+
+const FREE_FLUX_SPACES: HfFluxSpaceConfig[] = [
+  {
+    name: "FLUX.1-schnell",
+    baseUrl: "https://black-forest-labs-flux-1-schnell.hf.space",
+  },
+  {
+    name: "FLUX.1-schnell-mirror",
+    baseUrl: "https://evalstate-flux1-schnell.hf.space",
+  },
+  {
+    name: "FLUX.1-merged",
+    baseUrl: "https://multimodalart-flux-1-merged.hf.space",
+    withGuidanceScale: true,
+  },
+];
+
+function parseGradioSseErrorMessage(rawSse: string, spaceName: string): string {
+  const errIdx = rawSse.search(/event:\s*error\b/i);
+  const slice = errIdx !== -1 ? rawSse.slice(errIdx) : rawSse;
+  const errMatch = slice.match(/data:\s*([^\r\n]+)/i);
+  const rawVal = (errMatch?.[1] || "").trim();
+
+  if (!rawVal || rawVal.toLowerCase() === "null" || rawVal.toLowerCase() === "undefined") {
+    return `${spaceName} ZeroGPU slot was busy or reset mid-queue.`;
+  }
+
+  try {
+    const parsed = JSON.parse(rawVal);
+    if (typeof parsed === "string" && parsed.trim()) {
+      return `${spaceName}: ${parsed.trim().slice(0, 160)}`;
+    }
+    if (parsed && typeof parsed === "object") {
+      const msg =
+        (typeof (parsed as any).message === "string" && (parsed as any).message) ||
+        (typeof (parsed as any).error === "string" && (parsed as any).error) ||
+        (typeof (parsed as any).title === "string" && (parsed as any).title) ||
+        "";
+      if (msg.trim()) {
+        return `${spaceName}: ${msg.trim().slice(0, 160)}`;
+      }
+    }
+  } catch {
+    // plain text error payload
+  }
+
+  return `${spaceName}: ${rawVal.slice(0, 160)}`;
+}
+
+async function callSingleFluxSpace(
+  space: HfFluxSpaceConfig,
+  params: {
+    prompt: string;
+    width: number;
+    height: number;
+    seed: number;
+    steps: number;
+    signal?: AbortSignal;
+  }
+): Promise<{ dataUrl: string; mimeType: string; engine: "flux-hf" }> {
   const safeW = Math.max(512, Math.min(1280, Math.round(params.width / 16) * 16));
   const safeH = Math.max(512, Math.min(1280, Math.round(params.height / 16) * 16));
-  const safeSteps = Math.max(2, Math.min(8, params.steps));
+  const safeSteps = space.withGuidanceScale
+    ? Math.max(4, Math.min(10, params.steps + 2))
+    : Math.max(2, Math.min(8, params.steps));
 
   const hfToken = (process.env.HF_TOKEN || "").trim();
   const baseHeaders: Record<string, string> = {
@@ -539,40 +593,35 @@ async function generateViaFluxSchnellZeroGpu(params: {
     baseHeaders.Authorization = `Bearer ${hfToken}`;
   }
 
+  const payloadData = space.withGuidanceScale
+    ? [params.prompt.slice(0, 950), params.seed, false, safeW, safeH, 3.5, safeSteps]
+    : [params.prompt.slice(0, 950), params.seed, false, safeW, safeH, safeSteps];
+
   const submitResp = await fetchWithTimeout(
-    `${HF_SPACE_BASE}/gradio_api/call/infer`,
+    `${space.baseUrl}/gradio_api/call/infer`,
     {
       method: "POST",
       headers: {
         ...baseHeaders,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        data: [
-          params.prompt.slice(0, 950),
-          params.seed,
-          false,
-          safeW,
-          safeH,
-          safeSteps,
-        ],
-      }),
+      body: JSON.stringify({ data: payloadData }),
     },
-    18000,
+    14000,
     params.signal
   );
 
   if (!submitResp.ok) {
-    throw new Error(`FLUX.1 free backend returned HTTP ${submitResp.status}.`);
+    throw new Error(`${space.name} returned HTTP ${submitResp.status}.`);
   }
 
   const submitJson = (await submitResp.json()) as { event_id?: string };
   if (!submitJson?.event_id) {
-    throw new Error("FLUX.1 free backend did not return a job event ID.");
+    throw new Error(`${space.name} did not return a job event ID.`);
   }
 
   const eventResp = await fetchWithTimeout(
-    `${HF_SPACE_BASE}/gradio_api/call/infer/${encodeURIComponent(submitJson.event_id)}`,
+    `${space.baseUrl}/gradio_api/call/infer/${encodeURIComponent(submitJson.event_id)}`,
     {
       method: "GET",
       headers: {
@@ -580,30 +629,27 @@ async function generateViaFluxSchnellZeroGpu(params: {
         Accept: "text/event-stream",
       },
     },
-    42000,
+    32000,
     params.signal
   );
 
   if (!eventResp.ok) {
-    throw new Error(`FLUX.1 stream returned HTTP ${eventResp.status}.`);
+    throw new Error(`${space.name} stream returned HTTP ${eventResp.status}.`);
   }
 
   const rawSse = await eventResp.text();
   if (/event:\s*error\b/i.test(rawSse)) {
-    const errMatch = rawSse.match(/data:\s*(.+)/);
-    throw new Error(
-      errMatch ? `FLUX.1 free quota/queue error: ${errMatch[1].slice(0, 160)}` : "FLUX.1 free backend reported an error."
-    );
+    throw new Error(parseGradioSseErrorMessage(rawSse, space.name));
   }
 
   // Extract file URL from `event: complete` frame
   const completeIdx = rawSse.lastIndexOf("event: complete");
   if (completeIdx === -1) {
-    throw new Error("FLUX.1 free backend did not complete in time.");
+    throw new Error(`${space.name} did not complete in time.`);
   }
   const dataMatch = rawSse.slice(completeIdx).match(/data:\s*(\[[\s\S]*?\])\s*(?:\n|$)/);
   if (!dataMatch) {
-    throw new Error("FLUX.1 free backend returned an unexpected response format.");
+    throw new Error(`${space.name} returned an unexpected response format.`);
   }
 
   const parsedArr = JSON.parse(dataMatch[1]) as Array<{ url?: string; path?: string } | number>;
@@ -612,11 +658,11 @@ async function generateViaFluxSchnellZeroGpu(params: {
     fileObj && typeof fileObj === "object" && typeof fileObj.url === "string"
       ? fileObj.url
       : fileObj && typeof fileObj === "object" && typeof fileObj.path === "string"
-      ? `${HF_SPACE_BASE}/gradio_api/file=${fileObj.path}`
+      ? `${space.baseUrl}/gradio_api/file=${fileObj.path}`
       : "";
 
-  if (!fileUrl || !fileUrl.startsWith(`${HF_SPACE_BASE}/`)) {
-    throw new Error("FLUX.1 free backend returned an invalid image URL.");
+  if (!fileUrl || !fileUrl.startsWith(`${space.baseUrl}/`)) {
+    throw new Error(`${space.name} returned an invalid image URL.`);
   }
 
   const imgResp = await fetchWithTimeout(
@@ -625,12 +671,12 @@ async function generateViaFluxSchnellZeroGpu(params: {
       method: "GET",
       headers: { "User-Agent": "ImbrisImageEngine/1.0" },
     },
-    22000,
+    20000,
     params.signal
   );
 
   if (!imgResp.ok) {
-    throw new Error(`Failed to download FLUX.1 image (HTTP ${imgResp.status}).`);
+    throw new Error(`Failed to download ${space.name} image (HTTP ${imgResp.status}).`);
   }
 
   const rawBuf = Buffer.from(await imgResp.arrayBuffer());
@@ -639,7 +685,7 @@ async function generateViaFluxSchnellZeroGpu(params: {
   }
   const mime = detectImageMimeFromBytes(rawBuf);
   if (!mime) {
-    throw new Error("FLUX.1 free backend returned invalid image bytes.");
+    throw new Error(`${space.name} returned invalid image bytes.`);
   }
 
   return {
@@ -647,6 +693,56 @@ async function generateViaFluxSchnellZeroGpu(params: {
     mimeType: mime,
     engine: "flux-hf",
   };
+}
+
+/**
+ * Primary zero-key, zero-watermark open-source FLUX.1 backend pool
+ * powered by Hugging Face public Gradio REST endpoints with automatic mirror failover.
+ */
+let nextFluxSpaceOffset = 0;
+let fluxZeroGpuCooldownUntil = 0;
+let aiHordeCooldownUntil = 0;
+
+async function generateViaFluxSchnellZeroGpu(params: {
+  prompt: string;
+  width: number;
+  height: number;
+  seed: number;
+  steps: number;
+  signal?: AbortSignal;
+}): Promise<{ dataUrl: string; mimeType: string; engine: "flux-hf" }> {
+  if (!process.env.HF_TOKEN && Date.now() < fluxZeroGpuCooldownUntil) {
+    throw new Error("Free FLUX.1 GPU slots are in temporary cooldown.");
+  }
+
+  const startIdx = nextFluxSpaceOffset % FREE_FLUX_SPACES.length;
+  nextFluxSpaceOffset = (nextFluxSpaceOffset + 1) % FREE_FLUX_SPACES.length;
+
+  let lastErr: Error | null = null;
+  for (let i = 0; i < FREE_FLUX_SPACES.length; i++) {
+    if (params.signal?.aborted) {
+      throw Object.assign(new Error("Image generation canceled."), { name: "AbortError" });
+    }
+    const space = FREE_FLUX_SPACES[(startIdx + i) % FREE_FLUX_SPACES.length];
+    try {
+      const res = await callSingleFluxSpace(space, params);
+      fluxZeroGpuCooldownUntil = 0;
+      return res;
+    } catch (err: any) {
+      if (params.signal?.aborted || err?.name === "AbortError") {
+        throw err;
+      }
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      if (i < FREE_FLUX_SPACES.length - 1) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+  }
+
+  if (!process.env.HF_TOKEN) {
+    fluxZeroGpuCooldownUntil = Date.now() + 60_000;
+  }
+  throw lastErr || new Error("All free FLUX.1 GPU mirrors are temporarily busy.");
 }
 
 async function generateViaPollinationsFree(params: {
@@ -741,6 +837,10 @@ async function generateViaAiHordeFree(params: {
   signal?: AbortSignal;
   onProgress?: (evt: NeuralProgressEvent) => void;
 }): Promise<{ dataUrl: string; mimeType: string; engine: "ai-horde" }> {
+  if (Date.now() < aiHordeCooldownUntil) {
+    throw new Error("Free community GPU queue is temporarily backed up.");
+  }
+
   // AI Horde anonymous tier enforces a strict kudos cap (~5-8 kudos), so cap size to <= 576px
   const aspect = params.width / Math.max(1, params.height);
   const rawW = aspect >= 1 ? 576 : Math.round(576 * aspect);
@@ -848,6 +948,19 @@ async function generateViaAiHordeFree(params: {
       break;
     }
 
+    // Fast-fail when anonymous queue wait exceeds 90s instead of stalling the user
+    if (
+      typeof status.wait_time === "number" &&
+      status.wait_time > 90 &&
+      typeof status.queue_position === "number" &&
+      status.queue_position > 80
+    ) {
+      aiHordeCooldownUntil = Date.now() + 90_000;
+      throw new Error(
+        `Free community GPU queue is heavily backed up (~${Math.max(2, Math.round(status.wait_time / 60))}m wait).`
+      );
+    }
+
     params.onProgress?.({
       stage: "fallback_queue",
       message:
@@ -919,6 +1032,227 @@ async function generateViaAiHordeFree(params: {
   };
 }
 
+const PHOTO_SEARCH_STOPWORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "into", "over", "onto",
+  "under", "through", "across", "near", "warm", "soft", "rich", "deep", "high",
+  "ultra", "sharp", "detailed", "detail", "focus", "balanced", "clean", "clear",
+  "natural", "lighting", "light", "sunlight", "golden", "hour", "moody", "cinematic",
+  "editorial", "magazine", "grade", "photography", "photograph", "photo", "image",
+  "picture", "render", "style", "composition", "centered", "wide", "angle", "view",
+  "perspective", "one", "point", "leading", "eye", "straight", "forward", "depth",
+  "field", "shallow", "lens", "35mm", "8k", "hd", "text", "watermark", "logos",
+  "logo", "letters", "quality", "textures", "texture", "create", "generate", "make",
+  "show", "draw", "ek", "ki", "ka", "ke", "ko", "mein", "banao", "banana", "wala",
+  "wali", "aur", "hai", "jisme", "saath", "no", "not", "without", "pure", "flat",
+  "solid", "isolated", "subject", "background", "backdrop", "white", "cutout",
+  "website", "landing", "page", "app", "modern", "serene", "luxury", "premium",
+  "artisanal", "minimalist", "minimal", "calm", "cozy", "intimate", "sweeping",
+  "delicate", "dynamic", "range", "shadows", "colors", "blurred", "blurry",
+  "dark", "bright", "mood", "dramatic", "ambient", "glowing", "gleaming",
+  "sleek", "spacious", "open", "matte", "polished", "brushed", "raw",
+  "architectural", "editorial", "aesthetic", "vibrant", "stunning", "beautiful",
+  "gorgeous", "epic", "realistic", "photorealistic", "hyperrealistic", "intricate",
+]);
+
+function buildCleanPhotoQueries(rawPrompt: string): string[] {
+  const words = (rawPrompt || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !PHOTO_SEARCH_STOPWORDS.has(w));
+  const unique = Array.from(new Set(words));
+  const queries: string[] = [];
+  if (unique.length >= 2) {
+    queries.push(unique.slice(0, 3).join(" "));
+    queries.push(unique.slice(0, 2).join(" "));
+  }
+  if (unique.length >= 1) {
+    queries.push(unique[0]);
+  }
+  return Array.from(new Set(queries.filter((q) => q.trim().length >= 3)));
+}
+
+const recentCcPhotoUrls = new Set<string>();
+let openverseCooldownUntil = 0;
+
+async function downloadVerifiedImageUrl(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ dataUrl: string; mimeType: string } | null> {
+  if (!url || !url.startsWith("https://")) return null;
+  try {
+    const resp = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: {
+          "User-Agent": "ImbrisApp/1.0 (https://imbris.app; support@imbris.app)",
+          Accept: "image/jpeg,image/png,image/webp,image/*;q=0.8",
+        },
+      },
+      12000,
+      signal
+    );
+    if (!resp.ok) return null;
+    const contentLen = Number(resp.headers.get("content-length") || 0);
+    if (contentLen > MAX_IMAGE_BYTES) return null;
+    const rawBuf = Buffer.from(await resp.arrayBuffer());
+    if (rawBuf.length < 4096 || rawBuf.length > MAX_IMAGE_BYTES) return null;
+    const mime = detectImageMimeFromBytes(rawBuf);
+    if (!mime) return null;
+    return {
+      dataUrl: `data:${mime};base64,${rawBuf.toString("base64")}`,
+      mimeType: mime,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zero-key, zero-watermark CC-licensed real photo fallback using Openverse and Wikimedia Commons.
+ * Used only when all free neural GPU servers are busy or rate-limited.
+ */
+async function generateViaOpenPhotoFallback(params: {
+  prompt: string;
+  seed: number;
+  signal?: AbortSignal;
+}): Promise<{ dataUrl: string; mimeType: string; engine: "cc-photo"; sourceLabel: string } | null> {
+  const queries = buildCleanPhotoQueries(params.prompt);
+  if (queries.length === 0) return null;
+
+  // 1) Openverse (CC commercial photography, zero API key)
+  if (Date.now() >= openverseCooldownUntil) {
+    for (const q of queries.slice(0, 3)) {
+      if (params.signal?.aborted) {
+        throw Object.assign(new Error("Image generation canceled."), { name: "AbortError" });
+      }
+      try {
+        const apiUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=8&license_type=commercial`;
+        const resp = await fetchWithTimeout(
+          apiUrl,
+          {
+            method: "GET",
+            headers: {
+              "User-Agent": "ImbrisApp/1.0 (https://imbris.app)",
+              Accept: "application/json",
+            },
+          },
+          8000,
+          params.signal
+        );
+        if (resp.status === 429) {
+          openverseCooldownUntil = Date.now() + 60_000;
+          break;
+        }
+        if (!resp.ok) continue;
+        const data = (await resp.json().catch(() => null)) as {
+          results?: Array<{ url?: string; width?: number; height?: number; title?: string }>;
+        } | null;
+        const candidates = (data?.results || []).filter(
+          (item) =>
+            typeof item.url === "string" &&
+            item.url.startsWith("https://") &&
+            (item.width || 0) >= 500 &&
+            (item.height || 0) >= 350 &&
+            !/\.(svg|gif)(\?|$)/i.test(item.url)
+        );
+        if (candidates.length === 0) continue;
+        const start = Math.abs(params.seed) % candidates.length;
+        for (let i = 0; i < Math.min(3, candidates.length); i++) {
+          const pick = candidates[(start + i) % candidates.length];
+          if (!pick.url || recentCcPhotoUrls.has(pick.url)) continue;
+          const downloaded = await downloadVerifiedImageUrl(pick.url, params.signal);
+          if (downloaded) {
+            recentCcPhotoUrls.add(pick.url);
+            if (recentCcPhotoUrls.size > 40) {
+              const first = recentCcPhotoUrls.values().next().value;
+              if (first) recentCcPhotoUrls.delete(first);
+            }
+            return { ...downloaded, engine: "cc-photo", sourceLabel: "Openverse" };
+          }
+        }
+      } catch (err: any) {
+        if (params.signal?.aborted || err?.name === "AbortError") throw err;
+      }
+    }
+  }
+
+  // 2) Wikimedia Commons (zero API key, reliable high-res bitmap search)
+  for (const q of queries.slice(0, 3)) {
+    if (params.signal?.aborted) {
+      throw Object.assign(new Error("Image generation canceled."), { name: "AbortError" });
+    }
+    try {
+      const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
+        q
+      )}&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1280&format=json`;
+      const resp = await fetchWithTimeout(
+        apiUrl,
+        {
+          method: "GET",
+          headers: {
+            "User-Agent": "ImbrisApp/1.0 (https://imbris.app; support@imbris.app)",
+            Accept: "application/json",
+          },
+        },
+        8000,
+        params.signal
+      );
+      if (!resp.ok) continue;
+      const data = (await resp.json().catch(() => null)) as {
+        query?: {
+          pages?: Record<
+            string,
+            {
+              imageinfo?: Array<{
+                thumburl?: string;
+                url?: string;
+                width?: number;
+                height?: number;
+                mime?: string;
+              }>;
+            }
+          >;
+        };
+      } | null;
+      const pages = Object.values(data?.query?.pages || {});
+      const candidates = pages
+        .map((p) => p.imageinfo?.[0])
+        .filter(
+          (info): info is { thumburl?: string; url?: string; width?: number; height?: number; mime?: string } =>
+            Boolean(
+              info &&
+                info.mime &&
+                /^image\/(jpeg|png|webp)$/i.test(info.mime) &&
+                (info.width || 0) >= 600 &&
+                (info.thumburl || info.url)
+            )
+        );
+      if (candidates.length === 0) continue;
+      const start = Math.abs(params.seed) % candidates.length;
+      for (let i = 0; i < Math.min(3, candidates.length); i++) {
+        const pick = candidates[(start + i) % candidates.length];
+        const targetUrl = pick.thumburl || pick.url || "";
+        if (!targetUrl || recentCcPhotoUrls.has(targetUrl)) continue;
+        const downloaded = await downloadVerifiedImageUrl(targetUrl, params.signal);
+        if (downloaded) {
+          recentCcPhotoUrls.add(targetUrl);
+          if (recentCcPhotoUrls.size > 40) {
+            const first = recentCcPhotoUrls.values().next().value;
+            if (first) recentCcPhotoUrls.delete(first);
+          }
+          return { ...downloaded, engine: "cc-photo", sourceLabel: "Wikimedia Commons" };
+        }
+      }
+    } catch (err: any) {
+      if (params.signal?.aborted || err?.name === "AbortError") throw err;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Full 4-stage Imbris Free AI Image Engine entry point:
  * Stage 1 & 2: Prompt Understanding & Layout Planning
@@ -968,11 +1302,12 @@ export async function generateImbrisNeuralImage(params: {
   let pixelResult: {
     dataUrl: string;
     mimeType: string;
-    engine: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl";
+    engine: "flux-hf" | "flux-free" | "ai-horde" | "cf-sdxl" | "cc-photo";
   } | null = null;
   let fallbackUsed = false;
   let fallbackReason: string | undefined;
   let fallbackFrom: { provider: string; model: string; reason: string } | undefined;
+  let ccSourceLabel: string | undefined;
 
   // Optional free-tier Cloudflare Workers AI SDXL if server env vars are configured
   if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) {
@@ -1005,9 +1340,11 @@ export async function generateImbrisNeuralImage(params: {
       });
     } catch (hfErr: any) {
       if (params.signal?.aborted) throw hfErr;
-      console.warn("[Imbris Image Engine] FLUX.1 ZeroGPU fallback:", hfErr?.message || hfErr);
+      const reason =
+        hfErr?.message || "All free FLUX.1 GPU mirrors are temporarily busy.";
+      console.info("[Imbris Image Engine] Routing to backup free queue:", reason);
       fallbackUsed = true;
-      fallbackReason = hfErr?.message || "Primary FLUX.1 free backend busy.";
+      fallbackReason = reason;
       fallbackFrom = {
         provider: "imbris-image",
         model: "flux-hf",
@@ -1067,9 +1404,38 @@ export async function generateImbrisNeuralImage(params: {
     }
   }
 
+  // Automatic zero-key fallback #2: Real CC-licensed photography (Openverse + Wikimedia Commons)
+  if (!pixelResult) {
+    params.onProgress?.({
+      stage: "fallback_queue",
+      message: "Free GPU servers busy — finding a real high-res CC photo...",
+      engine: "cc-photo",
+    });
+    try {
+      const ccMatch = await generateViaOpenPhotoFallback({
+        prompt,
+        seed,
+        signal: params.signal,
+      });
+      if (ccMatch) {
+        pixelResult = {
+          dataUrl: ccMatch.dataUrl,
+          mimeType: ccMatch.mimeType,
+          engine: "cc-photo",
+        };
+        ccSourceLabel = ccMatch.sourceLabel;
+        fallbackUsed = true;
+        fallbackReason = `Free GPU servers were temporarily busy — matched a real CC-licensed photo from ${ccMatch.sourceLabel}.`;
+      }
+    } catch (ccErr: any) {
+      if (params.signal?.aborted) throw ccErr;
+      console.warn("[Imbris Image Engine] CC photo fallback:", ccErr?.message || ccErr);
+    }
+  }
+
   if (!pixelResult) {
     throw new Error(
-      "Free watermark-free GPU servers are temporarily busy (rate limit/queue). Please wait ~30 seconds and click Retry — or configure a free HF_TOKEN or Cloudflare SDXL token on the server for instant zero-watermark generation."
+      "Free watermark-free GPU servers are temporarily busy and no matching CC photo was found. Please wait ~30 seconds and click Retry — or configure a free HF_TOKEN or Cloudflare SDXL token on the server for instant zero-watermark generation."
     );
   }
 
@@ -1092,10 +1458,15 @@ export async function generateImbrisNeuralImage(params: {
     generationMs: durationMs,
   };
 
+  const finalSummary =
+    pixelResult.engine === "cc-photo"
+      ? `Matched a real CC-licensed photo from ${ccSourceLabel || "open archives"} (free GPU servers were temporarily busy).`
+      : plan.summary;
+
   // Provide lightweight metadata spec for seamless backward compatibility with Library/saved chats
   const compatSpec: ImageGenerationSpec = {
     title: plan.title,
-    summary: plan.summary,
+    summary: finalSummary,
     aspectRatio: options.aspectRatio,
     width: dims.outputWidth,
     height: dims.outputHeight,
@@ -1130,7 +1501,7 @@ export async function generateImbrisNeuralImage(params: {
 
   return {
     imageGeneration,
-    content: `**${plan.title}** — ${plan.summary}`,
+    content: `**${plan.title}** — ${finalSummary}`,
     provider: "imbris-image",
     model:
       pixelResult.engine === "flux-hf"
@@ -1139,6 +1510,8 @@ export async function generateImbrisNeuralImage(params: {
         ? "imbris-sdxl-free"
         : pixelResult.engine === "ai-horde"
         ? "imbris-horde-free"
+        : pixelResult.engine === "cc-photo"
+        ? "imbris-cc-photo-fallback"
         : "imbris-flux-free",
     fallbackUsed,
     fallbackFrom,

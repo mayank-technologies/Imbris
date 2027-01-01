@@ -2680,6 +2680,72 @@ export function SettingsModal({
                     </button>
                   </div>
 
+                  {/* Training Opt-Out Toggle */}
+                  <div className="py-4 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
+                        Opt out of model training &amp; improvement
+                      </div>
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
+                        Keep your conversations and uploaded files excluded from model training or shared feedback datasets.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.privacyOptOutTraining !== false}
+                      onClick={() =>
+                        onUpdateSettings({
+                          privacyOptOutTraining: settings.privacyOptOutTraining === false,
+                        })
+                      }
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                        settings.privacyOptOutTraining !== false
+                          ? "bg-[#C96A3D]"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                          settings.privacyOptOutTraining !== false ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Pause Automatic Memory Toggle */}
+                  <div className="py-4 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
+                        Pause automatic memory saving
+                      </div>
+                      <div className="text-[12.5px] text-slate-500 dark:text-[#A8A49B]">
+                        Stop Imbris from capturing new personal preferences automatically while keeping existing memories intact.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.autoMemoryEnabled === false}
+                      onClick={() =>
+                        onUpdateSettings({
+                          autoMemoryEnabled: settings.autoMemoryEnabled === false,
+                        })
+                      }
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C96A3D] ${
+                        settings.autoMemoryEnabled === false
+                          ? "bg-[#C96A3D]"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                          settings.autoMemoryEnabled === false ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   {/* Export Conversations */}
                   <div className="py-4 flex flex-wrap items-center justify-between gap-4">
                     <div>

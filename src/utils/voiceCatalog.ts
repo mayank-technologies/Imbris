@@ -25,67 +25,67 @@ export const DEFAULT_VOICE_LANGUAGE: VoiceLanguageCode = "en-IN";
 export const VOICE_PRESETS: VoicePreset[] = [
   {
     id: "Charon",
-    label: "Warm Male",
+    label: "Kabir · Warm Male",
     gender: "male",
     description: "Natural, relaxed conversational tone",
     stylePrompt:
       "Warm, relaxed, natural human conversational male voice with soft pacing, subtle warmth, and authentic everyday phrasing.",
     previewText: {
-      "en-IN": "Hey! I'm Imbris. Kaise madad kar sakta hoon aapki aaj?",
-      "hi-IN": "नमस्ते! मैं इम्ब्रिस हूँ। आज मैं आपकी क्या मदद कर सकता हूँ?",
-      "en-US": "Hey there, I'm Imbris. How can I help you out today?",
+      "en-IN": "Hey! I'm Kabir from Imbris. Kaise madad kar sakta hoon aapki aaj?",
+      "hi-IN": "नमस्ते! मैं कबीर हूँ। आज मैं आपकी क्या मदद कर सकता हूँ?",
+      "en-US": "Hey there, I'm Kabir from Imbris. How can I help you out today?",
     },
   },
   {
     id: "Puck",
-    label: "Friendly Male",
+    label: "Rohan · Friendly Male",
     gender: "male",
     description: "Approachable, upbeat everyday voice",
     stylePrompt:
       "Friendly, approachable, naturally upbeat male voice speaking smoothly like a helpful colleague.",
     previewText: {
-      "en-IN": "Hi there! Tell me what you're working on and let's figure it out together.",
-      "hi-IN": "नमस्ते! बताइए आप किस चीज़ पर काम कर रहे हैं, मिलकर हल करते हैं।",
-      "en-US": "Hi there! Tell me what you're working on and let's tackle it together.",
+      "en-IN": "Hi there, I'm Rohan! Tell me what you're working on and let's figure it out together.",
+      "hi-IN": "नमस्ते, मैं रोहन हूँ! बताइए आप किस चीज़ पर काम कर रहे हैं, मिलकर हल करते हैं।",
+      "en-US": "Hi there, I'm Rohan! Tell me what you're working on and let's tackle it together.",
     },
   },
   {
     id: "Fenrir",
-    label: "Confident Male",
+    label: "Dev · Confident Male",
     gender: "male",
     description: "Rich, steady storyteller clarity",
     stylePrompt:
       "Rich, calm, confident baritone male voice with crisp articulation, measured pauses, and natural human resonance.",
     previewText: {
-      "en-IN": "Hello, I'm Imbris. Ask me anything — from quick ideas to deep research.",
-      "hi-IN": "नमस्ते, मैं इम्ब्रिस हूँ। कोई भी सवाल पूछिए, मैं साफ़ और आसान भाषा में समझाऊँगा।",
-      "en-US": "Hello, I'm Imbris. Ask me anything, from quick ideas to deep research.",
+      "en-IN": "Hello, I'm Dev. Ask me anything — from quick ideas to deep research.",
+      "hi-IN": "नमस्ते, मैं देव हूँ। कोई भी सवाल पूछिए, मैं साफ़ और आसान भाषा में समझाऊँगा।",
+      "en-US": "Hello, I'm Dev. Ask me anything, from quick ideas to deep research.",
     },
   },
   {
     id: "Kore",
-    label: "Warm Female",
+    label: "Aanya · Warm Female",
     gender: "female",
     description: "Clear, reassuring natural delivery",
     stylePrompt:
       "Warm, clear, natural conversational female voice with gentle pacing and poised, human expression.",
     previewText: {
-      "en-IN": "Hi! I'm Imbris. Whenever you're ready, just ask and we'll dive right in.",
-      "hi-IN": "नमस्ते! मैं इम्ब्रिस हूँ। जब आप तैयार हों, बस अपना सवाल पूछिए।",
-      "en-US": "Hi! I'm Imbris. Whenever you're ready, just ask and we'll dive right in.",
+      "en-IN": "Hi! I'm Aanya from Imbris. Whenever you're ready, just ask and we'll dive right in.",
+      "hi-IN": "नमस्ते! मैं आन्या हूँ। जब आप तैयार हों, बस अपना सवाल पूछिए।",
+      "en-US": "Hi! I'm Aanya from Imbris. Whenever you're ready, just ask and we'll dive right in.",
     },
   },
   {
     id: "Zephyr",
-    label: "Calm Female",
+    label: "Meera · Calm Female",
     gender: "female",
     description: "Soft, soothing, easy-listening tone",
     stylePrompt:
       "Soft, calm, soothing female voice with natural breathing rhythm and relaxed conversational flow.",
     previewText: {
-      "en-IN": "Hey, take your time. I'm right here whenever you want to talk.",
-      "hi-IN": "आराम से बताइए, मैं सुन रही हूँ। जब भी बात करनी हो, बस कहिए।",
-      "en-US": "Hey, take your time. I'm right here whenever you want to talk.",
+      "en-IN": "Hey, I'm Meera. Take your time — I'm right here whenever you want to talk.",
+      "hi-IN": "आराम से बताइए, मैं मीरा हूँ। जब भी बात करनी हो, बस कहिए।",
+      "en-US": "Hey, I'm Meera. Take your time — I'm right here whenever you want to talk.",
     },
   },
 ];
@@ -127,6 +127,8 @@ export function cleanTextForSpeech(raw: string, maxChars: number = 2200): string
   const stripped = (raw || "")
     .replace(/<!--\s*IMBRIS_FOLLOWUPS\s*:[\s\S]*?-->/gi, " ")
     .replace(/<!--\s*IMBRIS_FOLLOWUPS[\s\S]*$/gi, " ")
+    .replace(/<!--\s*IMBRIS_BUILD_BRIEF\s*:[\s\S]*?-->/gi, " ")
+    .replace(/<!--\s*IMBRIS_BUILD_BRIEF[\s\S]*$/gi, " ")
     .replace(/<thinking>[\s\S]*?<\/thinking>/gi, " ")
     .replace(/\[\/?TLDR\]/gi, " ")
     .replace(/```[\s\S]*?```/g, " code shown on screen. ")

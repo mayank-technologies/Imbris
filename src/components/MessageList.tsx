@@ -58,7 +58,7 @@ import {
   Headphones,
 } from "lucide-react";
 import { AudioOverviewPlayer } from "./AudioOverviewPlayer";
-import { dedupeById } from "../utils/messageSync";
+import { dedupeById, sortMessagesChronologically } from "../utils/messageSync";
 import {
   playNeuralVoice,
   stopNeuralVoice,
@@ -69,6 +69,12 @@ import {
   parseFollowUpsFromContent,
   stripFollowUpMarker,
 } from "../utils/followUpParser";
+import {
+  parseBuildBriefFromContent,
+  parseConfirmedBriefForDisplay,
+  stripBuildBriefMarker,
+} from "../utils/buildBriefParser";
+import { BuildBriefCard } from "./BuildBriefCard";
 import { AgentRunCard } from "./AgentRunCard";
 import { PdfDocumentCard } from "./PdfDocumentCard";
 import {
@@ -379,7 +385,7 @@ export function MessageList({
       id="nexa-message-list"
     >
       <AnimatePresence initial={false}>
-        {dedupeById(messages).map((msg, idx, uniqueMessages) => {
+        {sortMessagesChronologically(dedupeById(messages)).map((msg, idx, uniqueMessages) => {
           const isModel = msg.role === "assistant";
           const parsedThinking = isModel
             ? parseThinkingContent(msg.content || "")
@@ -401,12 +407,16 @@ export function MessageList({
           const parsedFollowUps = isModel
             ? parseFollowUpsFromContent(parsedPlan.body)
             : { body: msg.content || "", followUps: [] };
-          const displayContent = parsedFollowUps.body;
+          const parsedBuildBrief = isModel
+            ? parseBuildBriefFromContent(parsedFollowUps.body)
+            : { body: parsedFollowUps.body, brief: null };
+          const displayContent = parsedBuildBrief.body;
           const hasExistingFollowUps =
             Array.isArray(msg.followUpQuestions) && msg.followUpQuestions.length > 0;
 
           const hasVisibleModelPayload =
             Boolean(displayContent.trim()) ||
+            Boolean(parsedBuildBrief.brief) ||
             Boolean(thinkingText.trim()) ||
             planSteps.length > 0 ||
             Boolean(msg.compareOptions && msg.compareOptions.length > 0) ||
@@ -444,22 +454,24 @@ export function MessageList({
               className={
                 isModel
                   ? "imbris-msg-row flex flex-col gap-2 py-5 border-b border-slate-100/50 dark:border-[#3A3835]/30 transition-all duration-300 relative w-full last:border-b-0 self-start text-left"
-                  : "imbris-msg-row flex flex-col gap-2 py-3 transition-all duration-300 relative w-full max-w-[92%] md:max-w-[82%] self-end text-left my-1"
+                  : isEditing
+                  ? "imbris-msg-row flex flex-col gap-1.5 py-3 transition-all duration-300 relative w-full max-w-[92%] md:max-w-[78%] self-end text-left my-1"
+                  : "imbris-msg-row flex flex-col items-end gap-1.5 py-3 transition-all duration-300 relative w-fit max-w-[92%] md:max-w-[78%] self-end text-left my-1"
               }
               id={`m-card-${msg.id}`}
             >
             {/* Header: Role Title + Engine badges */}
-            <div className="flex justify-between items-center select-none mb-1">
-              <div className="flex items-center gap-2.5">
+            <div className={`flex items-center select-none mb-0.5 ${isModel ? "justify-between" : "justify-end"}`}>
+              <div className={`flex items-center gap-2.5 ${isModel ? "" : "flex-row-reverse text-right"}`}>
                 {isModel ? (
                   <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-xl bg-slate-50 dark:bg-[#262624] border border-slate-150 dark:border-[#3A3835]/80 shadow-3xs">
                     <Logo size={24} showText={false} animate={false} />
                   </div>
                 ) : (
                   <div
-                    className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border border-[#14213D] shadow-2xs bg-[#14213D] text-white"
+                    className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border border-[#14213D] shadow-2xs bg-[#14213D] text-white"
                   >
-                    <User className="w-4 h-4" />
+                    <User className="w-3.5 h-3.5" />
                   </div>
                 )}
                 <div>
@@ -767,7 +779,7 @@ export function MessageList({
                     )}
 
                     {(parsedTldr.body.trim().length > 0 || (isGenerating && idx === uniqueMessages.length - 1)) && (
-                      <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
+                      <div className="space-y-2.5 text-stone-800 dark:text-[#EAE7E0]" id="nexa-rich-text-container">
                         {parseCustomMarkdown(parsedTldr.body, {
                           messageId: msg.id,
                           activeCanvasArtifactId,
@@ -925,8 +937,8 @@ export function MessageList({
               </div>
             ) : (
               // USER MESSAGE BOX (quiet understated Claude-style warm bubble)
-              <div className="bg-[#EFECE6] dark:bg-[#262624] text-stone-800 dark:text-[#ECEAE4] px-5 py-3.5 rounded-2xl border border-stone-200/80 dark:border-[#3A3835] mt-2 relative w-full self-end leading-relaxed" id={`user-msg-box-${msg.id}`}>
-                <div className="space-y-3 text-[14px] font-normal">
+              <div className="bg-[#EFECE6] dark:bg-[#262624] text-stone-800 dark:text-[#ECEAE4] px-4 py-2.5 rounded-2xl border border-stone-200/80 dark:border-[#3A3835] mt-1 relative w-fit max-w-full self-end leading-relaxed" id={`user-msg-box-${msg.id}`}>
+                <div className="space-y-2.5 text-[14px] font-normal">
                   {/* Inline Image Preview or File Chip */}
                   {msg.attachment && (
                     msg.attachment.type === "image" && (msg.attachment.dataUrl || msg.attachment.signedUrl) ? (
@@ -1000,8 +1012,21 @@ export function MessageList({
                     </div>
                   )}
 
-                  <div className="space-y-3 prose prose-sm max-w-none dark:prose-invert" id="nexa-rich-text-container">
-                    {parseCustomMarkdown(msg.content)}
+                  <div className="text-[14px] leading-relaxed text-stone-800 dark:text-[#EAE7E0] whitespace-pre-wrap break-words" id="nexa-rich-text-container">
+                    {(() => {
+                      const briefDisplay = parseConfirmedBriefForDisplay(msg.content);
+                      if (!briefDisplay.isConfirmedBrief) return msg.content;
+                      return (
+                        <div className="space-y-1">
+                          <div className="font-medium">{briefDisplay.title}</div>
+                          {briefDisplay.summary && (
+                            <div className="text-[12px] text-stone-500 dark:text-[#A8A49B]">
+                              {briefDisplay.summary}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1217,6 +1242,15 @@ export function MessageList({
               })()
             )}
 
+            {/* Interactive Build Brief Discovery Card */}
+            {isModel && parsedBuildBrief.brief && onFollowUpClick && (
+              <BuildBriefCard
+                brief={parsedBuildBrief.brief}
+                isActive={idx === uniqueMessages.length - 1 && !isLoading && !isGenerating}
+                onSubmit={(formattedPrompt) => onFollowUpClick(formattedPrompt)}
+              />
+            )}
+
             {/* Perplexity-Style Related Follow-Up Questions */}
             {isModel &&
               showFollowUps &&
@@ -1257,7 +1291,12 @@ export function MessageList({
                 {/* NEXA MESSAGE ACTIONS (Copy, Audio, Feedback & More) */}
                 <div className="flex items-center gap-3.5">
                   <button
-                    onClick={() => handleCopy(msg.id, stripFollowUpMarker(parsedTldr.body || msg.content))}
+                    onClick={() =>
+                      handleCopy(
+                        msg.id,
+                        stripBuildBriefMarker(stripFollowUpMarker(parsedTldr.body || msg.content))
+                      )
+                    }
                     className="flex items-center hover:text-[#C96A3D] cursor-pointer"
                     title="Copy to Clipboard"
                   >
@@ -2175,32 +2214,32 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
       components={{
         table: ({ children }) => <SortableTable>{children}</SortableTable>,
         h1: ({ children }) => (
-          <h2 className="imbris-serif-reading text-[1.4rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-7 mb-3 first:mt-0 tracking-[-0.015em] leading-snug">
+          <h2 className="imbris-serif-reading text-[1.28rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-6 mb-2 first:mt-0 tracking-[-0.016em] leading-snug">
             {children}
           </h2>
         ),
         h2: ({ children }) => (
-          <h3 className="imbris-serif-reading text-[1.18rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-6 mb-2.5 first:mt-0 tracking-[-0.01em] border-b border-stone-200/70 dark:border-[#3A3835] pb-1.5 leading-snug">
+          <h3 className="imbris-serif-reading text-[1.12rem] font-semibold text-stone-900 dark:text-[#F5F3EE] mt-5 mb-1.5 first:mt-0 tracking-[-0.01em] leading-snug">
             {children}
           </h3>
         ),
         h3: ({ children }) => (
-          <h4 className="imbris-serif-reading text-[1.04rem] font-semibold text-stone-900 dark:text-[#F2F0EA] mt-5 mb-1.5 first:mt-0 leading-snug">
+          <h4 className="imbris-serif-reading text-[1rem] font-semibold text-stone-900 dark:text-[#F2F0EA] mt-4 mb-1.5 first:mt-0 leading-snug">
             {children}
           </h4>
         ),
         h4: ({ children }) => (
-          <h5 className="imbris-serif-reading text-[0.98rem] font-semibold text-stone-800 dark:text-[#ECEAE4] mt-4 mb-1 first:mt-0">
+          <h5 className="imbris-serif-reading text-[0.94rem] font-semibold text-stone-800 dark:text-[#EAE7E0] mt-3.5 mb-1 first:mt-0">
             {children}
           </h5>
         ),
         ul: ({ children }) => (
-          <ul className="imbris-serif-reading list-disc pl-6 my-3 space-y-1.5 text-stone-800 dark:text-[#ECEAE4]">
+          <ul className="imbris-serif-reading list-disc pl-6 my-3.5 space-y-2 text-stone-800 dark:text-[#EAE7E0]">
             {children}
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="imbris-serif-reading list-decimal pl-6 my-3 space-y-1.5 text-stone-800 dark:text-[#ECEAE4]">
+          <ol className="imbris-serif-reading list-decimal pl-6 my-3.5 space-y-2 text-stone-800 dark:text-[#EAE7E0]">
             {children}
           </ol>
         ),
@@ -2221,7 +2260,7 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
           return <input {...props} />;
         },
         blockquote: ({ children }) => (
-          <blockquote className="imbris-serif-reading px-4 py-3 my-4 rounded-xl border border-stone-200 dark:border-[#3A3835] bg-stone-100/70 dark:bg-[#262624] text-stone-700 dark:text-[#D7D4CC] italic">
+          <blockquote className="imbris-serif-reading px-4 py-3 my-4 rounded-xl border-l-2 border-[#C96A3D]/60 bg-stone-100/60 dark:bg-[#262624]/80 text-stone-700 dark:text-[#D7D4CC] italic">
             {renderInlineCitationsInChildren(children, options)}
           </blockquote>
         ),
@@ -2236,7 +2275,7 @@ function parseCustomMarkdown(content: string, options?: ParseMarkdownOptions) {
           </em>
         ),
         p: ({ children }) => (
-          <p className="imbris-serif-reading text-stone-800 dark:text-[#ECEAE4] font-normal my-2.5 break-words">
+          <p className="imbris-serif-reading text-stone-800 dark:text-[#EAE7E0] font-normal my-3 break-words">
             {renderInlineCitationsInChildren(children, options)}
           </p>
         ),

@@ -120,14 +120,20 @@ function computeAttemptTimeoutMs(
     return params.timeoutMs;
   }
 
+  const isHeavyBuild =
+    params.mode === "builder" ||
+    params.thinkingDepth === "high" ||
+    Boolean(params.systemInstruction?.includes("SANDBOX & RUNTIME CONTRACT"));
   const totalBudgetMs =
     params.taskType === "title"
       ? 18_000
       : typeof params.timeoutMs === "number"
         ? params.timeoutMs
         : params.mode === "research"
-          ? 55_000
-          : 52_000;
+          ? 60_000
+          : isHeavyBuild
+            ? 72_000
+            : 52_000;
 
   const elapsedMs = Date.now() - startedAt;
   const remainingMs = totalBudgetMs - elapsedMs;
@@ -144,12 +150,15 @@ function computeAttemptTimeoutMs(
       params.taskType === "title"
         ? 8_000
         : params.mode === "research"
-          ? 26_000
-          : 20_000;
+          ? 30_000
+          : isHeavyBuild
+            ? 45_000
+            : 22_000;
     return Math.min(primaryCap, Math.max(3_000, remainingMs));
   }
 
-  const fallbackCap = params.taskType === "title" ? 8_000 : 18_000;
+  const fallbackCap =
+    params.taskType === "title" ? 8_000 : isHeavyBuild ? 26_000 : 18_000;
   return Math.min(fallbackCap, Math.max(2_500, remainingMs));
 }
 

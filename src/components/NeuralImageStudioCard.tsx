@@ -45,6 +45,7 @@ const ENGINE_LABEL_MAP: Record<string, string> = {
   "flux-free": "Imbris Free Fallback",
   "ai-horde": "Imbris Free Queue",
   "cf-sdxl": "Imbris SDXL Free",
+  "cc-photo": "CC Photo Fallback",
 };
 
 export function NeuralImageStudioCard({

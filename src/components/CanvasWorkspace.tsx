@@ -41,8 +41,10 @@ import {
 } from "lucide-react";
 import { CanvasArtifact } from "../types";
 import {
+  applyResolvedPreviewAssets,
   buildSandboxedPreviewHtml,
   buildStandaloneHtmlBundle,
+  extractPreviewAssetPaths,
   getCanvasLanguageLabel,
   sanitizeArtifactFilename,
 } from "../utils/canvasArtifacts";
@@ -53,6 +55,62 @@ import { SlidesCanvas } from "./canvases/SlidesCanvas";
 import { DocsCanvas } from "./canvases/DocsCanvas";
 import { WhiteboardCanvas } from "./canvases/WhiteboardCanvas";
 import { NotebookCanvas } from "./canvases/NotebookCanvas";
+
+// In-memory parent-window cache mapping `/api/preview-assets/scn_*` -> `data:image/...;base64,...`
+// so isolated `<iframe sandbox="allow-scripts">` previews render photos behind auth proxies.
+const previewAssetDataUrlCache = new Map<string, string>();
+
+async function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = typeof reader.result === "string" ? reader.result : null;
+        resolve(res && res.startsWith("data:image/") ? res : null);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function resolvePreviewAssetsMap(
+  paths: string[]
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const p of paths) {
+    const cached = previewAssetDataUrlCache.get(p);
+    if (cached) {
+      out[p] = cached;
+    } else {
+      missing.push(p);
+    }
+  }
+  if (missing.length > 0) {
+    await Promise.all(
+      missing.map(async (assetPath) => {
+        try {
+          const resp = await fetch(assetPath, { credentials: "same-origin" });
+          if (!resp.ok) return;
+          const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+          if (!contentType.startsWith("image/")) return;
+          const blob = await resp.blob();
+          const dataUrl = await blobToDataUrl(blob);
+          if (dataUrl) {
+            previewAssetDataUrlCache.set(assetPath, dataUrl);
+            out[assetPath] = dataUrl;
+          }
+        } catch {
+          // Ignore network failures; fallback leaves original URL intact.
+        }
+      })
+    );
+  }
+  return out;
+}
 
 interface CanvasWorkspaceProps {
   artifact: CanvasArtifact;
@@ -105,10 +163,15 @@ export function CanvasWorkspace({
   const [renderedMermaidSvg, setRenderedMermaidSvg] = useState<string>("");
   const [mermaidError, setMermaidError] = useState<string | null>(null);
   const [isMermaidRendering, setIsMermaidRendering] = useState(false);
+  const [resolvedAssets, setResolvedAssets] = useState<Record<string, string>>({});
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const onUpdateCodeRef = useRef(onUpdateCode);
+  useEffect(() => {
+    onUpdateCodeRef.current = onUpdateCode;
+  }, [onUpdateCode]);
 
   // Keep local editor synced when switching artifact versions or resetting
   useEffect(() => {
@@ -123,15 +186,69 @@ export function CanvasWorkspace({
   useEffect(() => {
     if (editDraft === artifact.code) return;
     const timer = setTimeout(() => {
-      onUpdateCode(artifact.id, editDraft);
+      onUpdateCodeRef.current(artifact.id, editDraft);
     }, 450);
     return () => clearTimeout(timer);
-  }, [editDraft, artifact.id, artifact.code, onUpdateCode]);
+  }, [editDraft, artifact.id, artifact.code]);
 
   const instanceId = useMemo(
     () => `${artifact.id}::${reloadNonce}::${backdropMode}::${theme}`,
     [artifact.id, reloadNonce, backdropMode, theme]
   );
+
+  // Fetch any `/api/preview-assets/...` images from the authenticated parent window
+  // and inline them as data URLs so the opaque-origin sandboxed iframe can display them.
+  useEffect(() => {
+    if (artifact.language !== "html") {
+      setResolvedAssets((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      return;
+    }
+    const paths = extractPreviewAssetPaths(artifact.code);
+    if (paths.length === 0) {
+      setResolvedAssets((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      return;
+    }
+
+    // Seed synchronously from any already-cached data URLs.
+    const immediate: Record<string, string> = {};
+    let hasMissing = false;
+    for (const p of paths) {
+      const cached = previewAssetDataUrlCache.get(p);
+      if (cached) immediate[p] = cached;
+      else hasMissing = true;
+    }
+    setResolvedAssets((prev) => {
+      const nextKeys = Object.keys(immediate);
+      const prevKeys = Object.keys(prev);
+      if (
+        nextKeys.length === prevKeys.length &&
+        nextKeys.every((k) => prev[k] === immediate[k])
+      ) {
+        return prev;
+      }
+      return immediate;
+    });
+
+    if (!hasMissing) return;
+    let cancelled = false;
+    void resolvePreviewAssetsMap(paths).then((nextMap) => {
+      if (cancelled) return;
+      setResolvedAssets((prev) => {
+        const nextKeys = Object.keys(nextMap);
+        const prevKeys = Object.keys(prev);
+        if (
+          nextKeys.length === prevKeys.length &&
+          nextKeys.every((k) => prev[k] === nextMap[k])
+        ) {
+          return prev;
+        }
+        return nextMap;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [artifact.code, artifact.language]);
 
   const srcDoc = useMemo(() => {
     return buildSandboxedPreviewHtml({
@@ -140,8 +257,9 @@ export function CanvasWorkspace({
       theme,
       backdrop: backdropMode,
       instanceId,
+      resolvedPreviewAssets: resolvedAssets,
     });
-  }, [artifact.code, artifact.language, theme, backdropMode, instanceId]);
+  }, [artifact.code, artifact.language, theme, backdropMode, instanceId, resolvedAssets]);
 
   useEffect(() => {
     setIsFrameLoading(true);
@@ -262,13 +380,18 @@ export function CanvasWorkspace({
       renderedMermaidSvg: artifact.language === "mermaid" ? renderedMermaidSvg : undefined,
     });
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const baseName = sanitizeArtifactFilename(artifact.title, artifact.language).replace(
       /\.[^.]+$/,
       ""
     );
     const filename = `${baseName || "imbris-app"}.html`;
-    const standaloneHtml = getStandaloneHtml();
+    let standaloneHtml = getStandaloneHtml();
+    const assetPaths = extractPreviewAssetPaths(standaloneHtml);
+    if (assetPaths.length > 0) {
+      const assetsMap = await resolvePreviewAssetsMap(assetPaths);
+      standaloneHtml = applyResolvedPreviewAssets(standaloneHtml, assetsMap);
+    }
 
     const blob = new Blob([standaloneHtml], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);

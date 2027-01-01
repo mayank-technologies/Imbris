@@ -14,6 +14,7 @@ import {
   Monitor,
   MonitorOff,
   RefreshCw,
+  Square,
   SwitchCamera,
   Volume2,
   X,
@@ -23,12 +24,18 @@ import {
   DEFAULT_VOICE_LANGUAGE,
   VOICE_LANGUAGE_OPTIONS,
   VOICE_PRESETS,
+  getVoicePreset,
   resolveNeuralVoiceId,
   resolveVoiceLanguage,
   type NeuralVoiceId,
   type VoiceLanguageCode,
 } from "../utils/voiceCatalog";
-import { stopNeuralVoice } from "../utils/neuralVoicePlayer";
+import {
+  playNeuralVoice,
+  stopNeuralVoice,
+  subscribeNeuralVoice,
+  type NeuralVoiceSnapshot,
+} from "../utils/neuralVoicePlayer";
 
 interface LiveVoiceCameraModalProps {
   isOpen: boolean;
@@ -116,8 +123,20 @@ export function LiveVoiceCameraModal({
   const [selectedVoice, setSelectedVoice] = useState<NeuralVoiceId>(() =>
     resolveNeuralVoiceId(voiceId || DEFAULT_NEURAL_VOICE_ID)
   );
+  const [previewState, setPreviewState] = useState<NeuralVoiceSnapshot>({
+    speakerId: null,
+    phase: "idle",
+    error: null,
+  });
   const [transcript, setTranscript] = useState("");
   const [lastAiReply, setLastAiReply] = useState("");
+
+  useEffect(() => {
+    const unsub = subscribeNeuralVoice((snap) => setPreviewState(snap));
+    return () => {
+      unsub();
+    };
+  }, []);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sessionNonce, setSessionNonce] = useState(0);
 
@@ -684,6 +703,46 @@ export function LiveVoiceCameraModal({
                   </option>
                 ))}
               </select>
+              {(() => {
+                const previewKey = `live-preview:${selectedVoice}`;
+                const isPreviewActive = previewState.speakerId === previewKey;
+                const isPreviewLoading = isPreviewActive && previewState.phase === "loading";
+                const isPreviewSpeaking = isPreviewActive && previewState.phase === "speaking";
+                const activePreset = getVoicePreset(selectedVoice);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isPreviewActive) {
+                        stopNeuralVoice();
+                      } else {
+                        playNeuralVoice({
+                          speakerId: previewKey,
+                          text: activePreset.previewText[language],
+                          voiceId: activePreset.id,
+                          language,
+                          speed: 1.0,
+                        });
+                      }
+                    }}
+                    aria-label={isPreviewActive ? `Stop ${activePreset.label} preview` : `Preview ${activePreset.label}`}
+                    title={isPreviewActive ? "Stop voice preview" : `Preview ${activePreset.label}`}
+                    className={`p-1.5 rounded-xl border backdrop-blur-md transition-colors cursor-pointer shrink-0 ${
+                      isPreviewActive
+                        ? "bg-[#C96A3D] border-[#C96A3D] text-white"
+                        : "bg-white/12 hover:bg-white/20 border-white/15 text-white"
+                    }`}
+                  >
+                    {isPreviewLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : isPreviewSpeaking ? (
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
+                  </button>
+                );
+              })()}
               <select
                 value={language}
                 onChange={(e) => {

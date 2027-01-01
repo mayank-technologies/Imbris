@@ -36,20 +36,38 @@ interface PermissionsModalProps {
   };
 }
 
+const DEFAULT_PERMISSION_STATES = {
+  camera: false,
+  photos: false,
+  document: false,
+  microphone: false,
+};
+
 export function PermissionsModal({ 
   isOpen, 
   onClose, 
   onGrantComplete,
-  initialStates = { camera: false, photos: false, document: false, microphone: false }
+  initialStates = DEFAULT_PERMISSION_STATES
 }: PermissionsModalProps) {
   const [states, setStates] = useState(initialStates);
 
   // Sync initial states when modal opens
   useEffect(() => {
     if (isOpen) {
-      setStates(initialStates);
+      setStates({
+        camera: Boolean(initialStates.camera),
+        photos: Boolean(initialStates.photos),
+        document: Boolean(initialStates.document),
+        microphone: Boolean(initialStates.microphone),
+      });
     }
-  }, [isOpen, initialStates]);
+  }, [
+    isOpen,
+    initialStates.camera,
+    initialStates.photos,
+    initialStates.document,
+    initialStates.microphone,
+  ]);
 
   if (!isOpen) return null;
 

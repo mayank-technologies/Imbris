@@ -6,6 +6,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { getPreviewAssetById } from "./scenePhotoPipeline.js";
 
 export interface SharedPreviewRecord {
   id: string;
@@ -115,15 +116,52 @@ export function getSharedPreviewById(id: string): SharedPreviewRecord | null {
   return rec;
 }
 
+const PREVIEW_ASSET_PATH_RE =
+  /\/api\/preview-assets\/(scn_[a-f0-9]{16}\.(?:png|jpg|webp))/gi;
+
+/**
+ * Replaces `/api/preview-assets/scn_*.<ext>` references with inline base64 data URIs
+ * read directly from verified local disk assets so sandboxed share viewers and
+ * downloaded HTML files display photos without relying on proxy session cookies.
+ */
+export function inlinePreviewAssetsFromDisk(html: string): string {
+  if (!html || !html.includes("/api/preview-assets/")) return html;
+  const cache = new Map<string, string>();
+  return html.replace(PREVIEW_ASSET_PATH_RE, (fullMatch, id: string) => {
+    const key = id.toLowerCase();
+    if (cache.has(key)) {
+      return cache.get(key) as string;
+    }
+    const asset = getPreviewAssetById(key);
+    if (!asset) {
+      cache.set(key, fullMatch);
+      return fullMatch;
+    }
+    const dataUri = `data:${asset.mime};base64,${asset.buf.toString("base64")}`;
+    cache.set(key, dataUri);
+    return dataUri;
+  });
+}
+
 /**
  * Renders the host wrapper HTML for `/preview/:id`.
  * The user/AI HTML runs inside an isolated `sandbox="allow-scripts"` iframe with NO
  * `allow-same-origin` so untrusted preview scripts cannot access parent cookies,
  * localStorage, or app state.
  */
-export function renderSharedPreviewViewerHtml(record: SharedPreviewRecord): string {
+export function renderSharedPreviewViewerHtml(
+  record: SharedPreviewRecord,
+  origin?: string
+): string {
   const safeTitle = escapeHtml(record.title);
-  const safeSrcDoc = escapeHtml(record.html);
+  const inlinedHtml = inlinePreviewAssetsFromDisk(record.html);
+  const resolvedHtml = origin
+    ? inlinedHtml.replace(
+        /(["'(])(\/api\/preview-assets\/)/g,
+        `$1${origin.replace(/\/$/, "")}$2`
+      )
+    : inlinedHtml;
+  const safeSrcDoc = escapeHtml(resolvedHtml);
   const downloadHref = `/api/preview/share/${record.id}/download`;
 
   return `<!doctype html>

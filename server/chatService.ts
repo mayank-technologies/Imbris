@@ -8,6 +8,18 @@ import { validateSelectedEngineId } from "./modelConfig.js";
 import { ACTIVE_GEMINI_MODELS, validateRequestedModelId } from "./modelRegistry.js";
 import { parseProviderPreference } from "./providerConfig.js";
 import { buildImbrisSystemInstruction } from "./promptConfig.js";
+import { selectWebDesignSkills } from "./webSkillsRouter.js";
+import {
+  buildInteractiveBriefResponse,
+  shouldAskBuildBrief,
+} from "./buildBriefGenerator.js";
+import {
+  buildScenePhotoPlan,
+  formatSceneTokenPromptBlock,
+  generateScenePhotoSet,
+  injectScenePhotosIntoContent,
+  shouldGenerateScenePhotos,
+} from "./scenePhotoPipeline.js";
 import {
   generateArenaConsensus,
   generateUnifiedContent,
@@ -84,11 +96,23 @@ async function generateFollowUpQuestions(params: {
 }): Promise<string[] | undefined> {
   const prompt = (params.userPrompt || "").trim();
   const answer = (params.assistantText || "").trim();
+  const isTrivial =
+    /^(hi|hii+|hello|hey|yo|sup|namaste|salam|good\s+(morning|afternoon|evening|night)|gm|gn|thanks|thank\s*you|thx|ty|ok|okay|k|cool|nice|great|bye|goodbye|shukriya|dhanyawad|haan|ha|nahi|no|yes|kaise ho|kya haal hai)[\s!.?]*$/i.test(
+      prompt
+    );
+  const isEmotional =
+    /\b(tired|exhausted|anxious|stressed|overwhelmed|lonely|sad|depressed|burnout|burnt out|scared|worried|heartbreak|grief|thak gaya|pareshan|tension|udas|akela|dar lag|mann nahi)\b/i.test(
+      prompt
+    );
+  const isWebBuild = selectWebDesignSkills(prompt, params.mode).shouldActivate;
   if (
     params.signal?.aborted ||
     params.mode === "quiz" ||
-    prompt.length < 2 ||
-    answer.length < 30
+    isWebBuild ||
+    prompt.length < 4 ||
+    isTrivial ||
+    isEmotional ||
+    answer.length < 90
   ) {
     return undefined;
   }
@@ -282,19 +306,38 @@ export function determineThinkingDepth(
   turboMode: boolean,
   overrideEngine?: string
 ): "low" | "medium" | "high" {
+  const trimmed = prompt.trim();
   if (overrideEngine === "reasoning") {
     return "high";
   }
+  const isTrivialGreeting =
+    trimmed.length > 0 &&
+    trimmed.length <= 45 &&
+    /^(hi|hii+|hello|hey|yo|sup|namaste|salam|good\s+(morning|afternoon|evening|night)|gm|gn|thanks|thank\s*you|thx|ty|ok|okay|k|cool|nice|great|bye|goodbye|shukriya|dhanyawad|haan|ha|nahi|no|yes|kaise ho|kya haal hai)[\s!.?]*$/i.test(
+      trimmed
+    );
+  if (isTrivialGreeting && mode === "general" && !hasUrls && !hasAttachments) {
+    return "low";
+  }
+  const isNuancedOrCritical =
+    /\b(why|should i|should we|compare|versus|vs\.?|trade[- ]?off|pros and cons|pros\/cons|critique|review|evaluate|audit|debug|stack trace|root cause|optimize|refactor|edge case|security|architect|architecture|system design|strategy|roadmap|decision|dilemma|advice|opinion|honest|honestly|stuck|confused|burnout|career|job|quit|switch|salary|negotiate|conflict|startup|business|worth it|recommend|suggest|feedback|difference|explain why|prove|algorithm|complexity|concurrency|race condition|kyun|kaise handle|fayda|nuksan|kya better|kaunsa|kya karun|kya sahi|sahi rahega|chhod|faisla|salah|samjhao)\b/i.test(
+      trimmed
+    );
+  const isWebBuild = selectWebDesignSkills(trimmed, mode).shouldActivate;
   if (
     mode === "research" ||
     mode === "factcheck" ||
+    mode === "agent" ||
     engineId === "reasoning" ||
     !turboMode ||
-    prompt.trim().length > 280
+    isNuancedOrCritical ||
+    trimmed.length > 220
   ) {
     return "high";
   }
   if (
+    mode === "builder" ||
+    isWebBuild ||
     mode === "study" ||
     mode === "writing" ||
     mode === "quiz" ||
@@ -302,7 +345,8 @@ export function determineThinkingDepth(
     engineId === "language" ||
     hasUrls ||
     hasAttachments ||
-    prompt.trim().length > 60
+    trimmed.length > 35 ||
+    /[?]/.test(trimmed)
   ) {
     return "medium";
   }
@@ -322,6 +366,12 @@ export function shouldTriggerSmartAutoConsensus(params: {
   if (params.isQuizRequest || params.isFactCheckRequest) return false;
   if (params.mode !== "general" && params.mode !== "arena") return false;
   if (params.requestedProviderPreference !== "auto" || params.hasModelOverride) return false;
+  if (
+    params.prompt.includes("[BUILD BRIEF CONFIRMED]") ||
+    (params.mode !== "arena" && selectWebDesignSkills(params.prompt, params.mode).shouldActivate)
+  ) {
+    return false;
+  }
 
   const availability = getProviderAvailability();
   const usableCount = [
@@ -780,7 +830,7 @@ export async function handleChatRequest(
       messages,
       mode = "general",
       explainLikeIm10 = false,
-      writingStyle = "casual",
+      writingStyle = "thoughtful",
       quizTopic = "",
       quizDifficulty = "medium",
       personalizationContext = "",
@@ -805,10 +855,21 @@ export async function handleChatRequest(
       customStyleName: rawCustomStyleName,
       customStyleSample: rawCustomStyleSample,
       planMode: rawPlanMode,
+      buildMode: rawBuildMode,
+      trendPulse: rawTrendPulse,
+      privacyOptOutTraining: rawPrivacyOptOutTraining,
       routingProfile: rawRoutingProfile,
       pdfOptions: rawPdfOptions,
       personaId: rawPersonaId,
     } = body || {};
+
+    const buildMode: "build" | "ask" | "plan" | "debug" =
+      rawBuildMode === "ask" || rawBuildMode === "plan" || rawBuildMode === "debug"
+        ? rawBuildMode
+        : "build";
+    const trendPulseEnabled = Boolean(rawTrendPulse);
+    const _privacyOptOutTraining = rawPrivacyOptOutTraining !== false;
+    void _privacyOptOutTraining;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return { status: 400, payload: { error: "No messages provided" } };
@@ -932,7 +993,7 @@ ${
           );
 
     const sourceIntent = classifySourceIntent(userPrompt, mode, engineId, hasUrls);
-    const useSearch = sourceIntent.shouldUseSearch;
+    const useSearch = trendPulseEnabled || sourceIntent.shouldUseSearch;
     const searchAvailable = useSearch ? isSearchGroundingAvailable() : true;
     const autoThinkingDepth = determineThinkingDepth(
       userPrompt,
@@ -977,19 +1038,79 @@ ${
           (userPrompt.toLowerCase().includes("fact check") ||
             userPrompt.toLowerCase().includes("verify"))));
 
+    const isConfirmedBuildBrief = userPrompt.includes("[BUILD BRIEF CONFIRMED]");
+
     const isVideoRequest =
       !isQuizRequest &&
       !isFactCheckRequest &&
+      !isConfirmedBuildBrief &&
       mode !== "arena" &&
       mode !== "image" &&
       detectVideoGenerationIntent(userPrompt, mode, hasImage);
+
+    // If user sends a bare follow-up like "website banao" after describing a venue/brand
+    // in the previous turn, carry that topic forward for skill routing & photo selection.
+    const ownSkillCheck = selectWebDesignSkills(userPrompt, mode);
+    const isShortBuildFollowUp =
+      !isConfirmedBuildBrief &&
+      userPrompt.trim().length <= 48 &&
+      (!ownSkillCheck.shouldActivate || ownSkillCheck.archetype === "marketing-site") &&
+      /^(?:ab\s+|toh\s+|phir\s+|ok\s+|okay\s+|please\s+|plz\s+|iske\s+liye\s+|iski\s+|iska\s+)?(?:website|web\s*site|site|landing\s*page|page|banado|banao|bana\s*do|build\s+it|make\s+it|create\s+it)(?:\s+(?:banado|banao|bana\s*do|do|de|plz|please|now|abhi))?[\s!.?]*$/i.test(
+        userPrompt.trim()
+      );
+    const priorSubstantiveUserMsg = isShortBuildFollowUp
+      ? [...boundedMessages.slice(0, -1)]
+          .reverse()
+          .find(
+            (m: any) =>
+              m &&
+              m.role === "user" &&
+              typeof m.content === "string" &&
+              m.content.trim().length > 48
+          )?.content || ""
+      : "";
+    const effectiveWebPrompt = priorSubstantiveUserMsg
+      ? `${priorSubstantiveUserMsg.trim()}\n\nFollow-up command: ${userPrompt.trim()}`
+      : userPrompt;
 
     const isImageRequest =
       !isQuizRequest &&
       !isFactCheckRequest &&
       !isVideoRequest &&
+      !isConfirmedBuildBrief &&
       mode !== "arena" &&
       detectImageGenerationIntent(userPrompt, mode);
+
+    // Claude-style inline Build Brief discovery card on vague fresh build requests
+    if (
+      !isQuizRequest &&
+      !isFactCheckRequest &&
+      !isVideoRequest &&
+      !isImageRequest &&
+      !hasUrls &&
+      !hasAttachments &&
+      mode !== "arena" &&
+      mode !== "research" &&
+      mode !== "agent" &&
+      shouldAskBuildBrief(userPrompt, mode, boundedMessages.slice(0, -1))
+    ) {
+      const briefRes = buildInteractiveBriefResponse(userPrompt, mode);
+      const briefPayload = {
+        content: briefRes.content,
+        engineId,
+        providerUsed: "gemini",
+        modelUsed: "imbris-brief",
+        fallbackUsed: false,
+        durationMs: 2,
+        grounded: false,
+        routingTierUsed: "fast" as const,
+      };
+      if (options?.onStreamEvent) {
+        options.onStreamEvent({ event: "delta", data: { text: briefRes.content } });
+        options.onStreamEvent({ event: "done", data: briefPayload });
+      }
+      return { status: 200, payload: briefPayload };
+    }
 
     let sanitizedSpaceContext:
       | {
@@ -1076,11 +1197,12 @@ ${
           }
         : undefined;
 
-    // Zero-key live multi-source web search fallback & enrichment for Research, Fact Check, news, or 429 search cooldown
+    // Zero-key live multi-source web search fallback & enrichment for Research, Fact Check, Trend Pulse, news, or 429 search cooldown
     const needsLiveWebFallback =
       useSearch &&
       !isQuizRequest &&
-      (mode === "research" ||
+      (trendPulseEnabled ||
+        mode === "research" ||
         mode === "factcheck" ||
         isFactCheckRequest ||
         !searchAvailable ||
@@ -1088,8 +1210,9 @@ ${
     const liveWebResult = needsLiveWebFallback
       ? await runLiveWebSearch({
           query: sourceIntent.topicQuery || userPrompt,
-          intent: sourceIntent.intent,
-          limit: mode === "research" ? 8 : 6,
+          intent: trendPulseEnabled ? "news_factual" : sourceIntent.intent,
+          limit: trendPulseEnabled || mode === "research" ? 8 : 6,
+          trendPulse: trendPulseEnabled,
           signal: options?.signal,
         })
       : null;
@@ -1104,6 +1227,8 @@ ${
       searchAvailable: effectiveSearchAvailable,
       explainLikeIm10,
       writingStyle,
+      userPrompt: effectiveWebPrompt,
+      hasAttachments,
       quizTopic: quizTopic || userPrompt || "General Knowledge",
       quizDifficulty,
       personalizationContext,
@@ -1122,6 +1247,7 @@ ${
       customStyleSample:
         typeof rawCustomStyleSample === "string" ? rawCustomStyleSample.slice(0, 1200) : undefined,
       planMode: Boolean(rawPlanMode),
+      buildMode,
     });
     const activePersona =
       options?.workspaceOwner && typeof rawPersonaId === "string" && rawPersonaId.trim()
@@ -1172,9 +1298,49 @@ ${
       }
     }
 
+    const webSkillsForPhotos =
+      !isQuizRequest &&
+      !isFactCheckRequest &&
+      !isVideoRequest &&
+      !isImageRequest &&
+      buildMode !== "ask" &&
+      buildMode !== "plan" &&
+      mode !== "research" &&
+      mode !== "arena"
+        ? selectWebDesignSkills(effectiveWebPrompt, mode)
+        : null;
+    const scenePhotoPlan =
+      webSkillsForPhotos?.shouldActivate &&
+      webSkillsForPhotos.archetype &&
+      shouldGenerateScenePhotos(webSkillsForPhotos.archetype, effectiveWebPrompt)
+        ? buildScenePhotoPlan(webSkillsForPhotos.archetype, effectiveWebPrompt)
+        : null;
+    const scenePhotosPromise = scenePhotoPlan
+      ? generateScenePhotoSet(scenePhotoPlan, options?.signal).catch((err: any) => {
+          console.warn(
+            "[Imbris Scene Photos] Parallel generation failed:",
+            redactSensitiveText(err?.message || err)
+          );
+          return null;
+        })
+      : null;
+    const finalizeWebBuildContent = async (rawContent: string): Promise<string> => {
+      if (!scenePhotosPromise) return rawContent;
+      const assets = await scenePhotosPromise;
+      return injectScenePhotosIntoContent(
+        rawContent,
+        assets || { scenes: [], succeededCount: 0 }
+      );
+    };
+    const sceneTokenPromptBlock = scenePhotoPlan
+      ? `\n\n${formatSceneTokenPromptBlock(scenePhotoPlan)}`
+      : "";
+
     const systemInstruction = `${baseSystemInstruction}${personaContextBlock}${
-      liveWebResult && liveWebSources.length > 0 ? formatLiveWebContextForPrompt(liveWebResult) : ""
-    }${ragContextBlock}`;
+      liveWebResult && liveWebSources.length > 0
+        ? formatLiveWebContextForPrompt(liveWebResult, { trendPulse: trendPulseEnabled })
+        : ""
+    }${ragContextBlock}${sceneTokenPromptBlock}`;
 
     const mergeWithLiveSources = (primary: GroundingSource[]): GroundingSource[] => {
       if (liveWebSources.length === 0) return primary;
@@ -2362,10 +2528,16 @@ ${
     }
 
     // CASE D: STANDARD / STUDY / WRITING / REASONING / VISION / LANGUAGE CHAT
+    const webBuildPreferredModel =
+      webSkillsForPhotos?.shouldActivate && !commonRoutingFields.requestedModel
+        ? ACTIVE_GEMINI_MODELS.fallbackChat
+        : undefined;
+
     if (options?.stream && options.onStreamEvent) {
       const result = await generateUnifiedStream(
         {
           ...commonRoutingFields,
+          preferredGeminiModel: webBuildPreferredModel,
           contents,
           systemInstruction,
           useSearch,
@@ -2431,8 +2603,10 @@ ${
         rawToEnrichedIndex: enrichedStream.rawToEnrichedIndex,
       });
 
+      const finalStreamContent = await finalizeWebBuildContent(annotatedStreamContent);
+
       const payload = {
-        content: annotatedStreamContent,
+        content: finalStreamContent,
         engineId,
         providerUsed: result.provider,
         modelUsed: result.model,
@@ -2455,6 +2629,7 @@ ${
 
     const result = await generateUnifiedContent({
       ...commonRoutingFields,
+      preferredGeminiModel: webBuildPreferredModel,
       contents,
       systemInstruction,
       useSearch,
@@ -2505,10 +2680,12 @@ ${
       rawToEnrichedIndex: enrichedNonStream.rawToEnrichedIndex,
     });
 
+    const finalNonStreamContent = await finalizeWebBuildContent(annotatedContent);
+
     return {
       status: 200,
       payload: {
-        content: annotatedContent,
+        content: finalNonStreamContent,
         engineId,
         providerUsed: result.provider,
         modelUsed: result.model,

@@ -139,15 +139,15 @@ table.markdown-table tr:last-child td {
 /* Book-grade Serif typography strictly for AI response prose */
 .imbris-serif-reading {
   font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
-  font-size: 15.5px;
-  line-height: 1.76;
+  font-size: 14.5px;
+  line-height: 1.66;
   font-optical-sizing: auto;
-  letter-spacing: 0.002em;
+  letter-spacing: -0.001em;
 }
 
 .dark .imbris-serif-reading {
-  color: #eceae4;
-  letter-spacing: 0.008em;
+  color: #eae7e0;
+  letter-spacing: 0.003em;
 }
 
 /* Smooth 60fps scrolling on long conversations by skipping off-screen layout/paint */
